@@ -247,6 +247,60 @@ try:
     print("5. Editor und Validator-Regeln")
     open_group("Editor")
     d.find_element(By.ID, "validation-settings-btn").click(); time.sleep(0.8)
+    # Groups by severity (Martin, 2026-11-29): Errors, Warnings, Notes, all
+    # closed when the dialog opens.
+    grp = d.execute_script("""return [...document.querySelectorAll('#validation-rules-list .vrule-group')]
+      .map(g => ({ sev: g.dataset.severity, closed: g.classList.contains('collapsed'),
+                   head: g.querySelector('.settings-group-toggle span').textContent,
+                   sevOk: [...g.querySelectorAll('.toggle-row')].every(r =>
+                     _validationRules.find(x => x.id === r.dataset.ruleId).severity === g.dataset.severity),
+                   n: g.querySelectorAll('.toggle-row').length }))""")
+    check("drei Gruppen: Fehler, Warnungen, Hinweise",
+          [g["sev"] for g in grp] == ["error", "warning", "info"]
+          and [g["head"] for g in grp] == [LANG["admin.validation.group.error"],
+                                          LANG["admin.validation.group.warning"],
+                                          LANG["admin.validation.group.info"]], grp)
+    check("alle zugeklappt", all(g["closed"] for g in grp), grp)
+    check("jede Regel in der Gruppe ihres Schweregrads", all(g["sevOk"] and g["n"] > 0 for g in grp), grp)
+    d.execute_script("document.querySelector('.vrule-group[data-severity=warning] .settings-group-toggle').click()")
+    check("Klick auf die Überschrift klappt auf", d.execute_script(
+        "return !document.querySelector('.vrule-group[data-severity=warning]').classList.contains('collapsed')"))
+    gs = lambda sev: d.execute_script("""const g = document.querySelector(`.vrule-group[data-severity=${arguments[0]}]`);
+      const cbs = [...g.querySelectorAll('.toggle-row')].filter(r => r.style.display !== 'none')
+                  .map(r => r.querySelector('input'));
+      return { sw: g.querySelector('.vrule-group-switch input').checked,
+               on: cbs.filter(c => c.checked).length, n: cbs.length,
+               count: g.querySelector('.vrule-off-count').textContent,
+               closed: g.classList.contains('collapsed') }""", sev)
+    st = gs("warning")
+    check("alle an: Gruppenschalter an, keine Zählung", st["sw"] and st["on"] == st["n"] and st["count"] == "", st)
+    d.execute_script("document.querySelector('.vrule-group[data-severity=warning] .toggle-row input').click()")
+    st = gs("warning")
+    check("eine aus: Gruppenschalter aus, „1 von n aus“",
+          not st["sw"] and st["count"] == LANG["admin.validation.groupOffCount"].replace("{0}", "1").replace("{1}", str(st["n"])), st)
+    d.execute_script("document.querySelector('.vrule-group[data-severity=warning] .vrule-group-switch').click()")
+    st = gs("warning")
+    check("Gruppenschalter: alle an", st["sw"] and st["on"] == st["n"], st)
+    check("… Schalter klappt die Gruppe nicht zu", not st["closed"], st)
+    d.execute_script("document.querySelector('.vrule-group[data-severity=warning] .vrule-group-switch').click()")
+    st = gs("warning")
+    check("Gruppenschalter: alle aus, ohne Rückfrage", not st["sw"] and st["on"] == 0
+          and not d.find_elements(By.CSS_SELECTOR, "[data-nd=ok]"), st)
+    d.execute_script("document.querySelector('.vrule-group[data-severity=error] .vrule-group-switch').click()")
+    time.sleep(0.3)
+    ask = d.execute_script("return document.querySelector('[data-nd=ok]')?.closest('.overlay')?.textContent || ''")
+    check("Fehler alle aus: Rückfrage", LANG["admin.validation.errorsOffTitle"] in ask, ask)
+    d.execute_script("document.querySelector('[data-nd=cancel]').click()"); time.sleep(0.3)
+    st = gs("error")
+    check("… Abbrechen lässt alle an", st["sw"] and st["on"] == st["n"], st)
+    d.execute_script("document.querySelector('.vrule-group[data-severity=error] .vrule-group-switch').click()")
+    time.sleep(0.3)
+    d.execute_script("document.querySelector('[data-nd=ok]').click()"); time.sleep(0.3)
+    st = gs("error")
+    check("… Bestätigen schaltet alle aus", not st["sw"] and st["on"] == 0, st)
+    d.execute_script("closeValidationSettings()")
+    d.find_element(By.ID, "validation-settings-btn").click(); time.sleep(0.8)
+    d.execute_script("document.querySelectorAll('#validation-rules-list .vrule-group').forEach(g => g.classList.remove('collapsed'))")
     rules = d.execute_script("""const rows = [...document.querySelectorAll('#validation-rules-list .toggle-row')]
         .filter(r => r.style.display !== 'none');
       return { n: rows.length,
@@ -294,6 +348,7 @@ try:
     d.set_window_size(1280, 600); time.sleep(0.5)
     for btn, overlay, save in (("validation-settings-btn", "validation-settings-overlay", "validation-settings-save"),):
         d.find_element(By.ID, btn).click(); time.sleep(0.8)
+        d.execute_script("document.querySelectorAll('#validation-rules-list .vrule-group').forEach(g => g.classList.remove('collapsed'))")
         st = d.execute_script("""const o = document.getElementById(arguments[0]), l = o.querySelector('.list-dialog-list'),
             s = document.getElementById(arguments[1]).getBoundingClientRect();
           return { scrolls: l.scrollHeight > l.clientHeight, saveVisible: s.bottom <= window.innerHeight && s.top >= 0 };""",

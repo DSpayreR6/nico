@@ -829,6 +829,37 @@ async function openValidationSettings() {
   if (!list) return;
   list.innerHTML = '';
 
+  // Grouped by severity (Martin, 2026-11-29): Errors, Warnings, Notes, each
+  // a folding group that starts closed, with a switch for the whole group
+  // and "n of m off" in the heading. Within a group the catalogue order
+  // (validator.ALL_RULES, roughly by topic) stays.
+  const groups = {};
+  for (const sev of _VRULE_SEVERITIES) {
+    const g = document.createElement('div');
+    g.className = 'settings-group collapsed vrule-group';
+    g.dataset.severity = sev;
+    g.innerHTML = `
+      <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+        <span>${_esc(t(`admin.validation.group.${sev}`))}</span>
+        <span class="vrule-off-count"></span>
+        <label class="toggle-wrap vrule-group-switch" style="margin-left:auto;flex-shrink:0"
+               title="${_esc(t('admin.validation.groupSwitch'))}">
+          <input type="checkbox" aria-label="${_esc(t('admin.validation.groupSwitch'))}">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
+      </div>
+      <div class="settings-group-body"></div>`;
+    const head = g.querySelector('.settings-group-toggle');
+    const flip = () => g.classList.toggle('collapsed');
+    head.addEventListener('click', e => { if (!e.target.closest('.vrule-group-switch')) flip(); });
+    head.addEventListener('keydown', e => {
+      if (e.target === head && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(); }
+    });
+    g.querySelector('.vrule-group-switch input').addEventListener('change', e => _vruleGroupSwitched(g, e.target));
+    groups[sev] = g;
+    list.appendChild(g);
+  }
+
   for (const rule of _validationRules) {
     // Hide flake-only rules when the config is not a flake
     const hidden = rule.flake_only && !_isFlakeConfig;
@@ -862,14 +893,56 @@ async function openValidationSettings() {
         <input type="checkbox" id="${cbId}" data-rule="${rule.id}" ${checked ? 'checked' : ''}>
         <span class="toggle-track"><span class="toggle-thumb"></span></span>
       </span>`;
-    list.appendChild(row);
+    const group = groups[rule.severity] || groups.info;
+    row.querySelector('input').addEventListener('change', () => _vruleGroupRefresh(group));
+    group.querySelector('.settings-group-body').appendChild(row);
   }
+  Object.values(groups).forEach(_vruleGroupRefresh);
 
   // The Flake line of the legend only where a rule carries the badge – a
   // config without flake shows no flake rules (Martin, 2026-11-25).
   document.getElementById('validator-legend-flake')?.classList.toggle('hidden',
     ![...list.querySelectorAll('.toggle-row')].some(r => r.style.display !== 'none' && r.querySelector('.rule-badge')));
   document.getElementById('validation-settings-overlay').classList.remove('hidden');
+}
+
+const _VRULE_SEVERITIES = ['error', 'warning', 'info'];
+
+/** Visible rule switches of a severity group (flake rules of a config
+ *  without flake are hidden and left out). */
+function _vruleInputs(group) {
+  return [...group.querySelectorAll('.toggle-row')]
+    .filter(r => r.style.display !== 'none')
+    .map(r => r.querySelector('input[data-rule]'));
+}
+
+/** Heading of a group after a change: "n of m off", the group switch on
+ *  only when every rule is on (two states, Martin 2026-11-29), and the
+ *  group hidden when it has no visible rule. */
+function _vruleGroupRefresh(group) {
+  const inputs = _vruleInputs(group);
+  const off = inputs.filter(cb => !cb.checked).length;
+  group.classList.toggle('hidden', !inputs.length);
+  group.querySelector('.vrule-off-count').textContent =
+    off ? t('admin.validation.groupOffCount', off, inputs.length) : '';
+  group.querySelector('.vrule-group-switch input').checked = inputs.length > 0 && off === 0;
+}
+
+/** The group switch: all rules of the group on or off. Switching all
+ *  errors off asks first - without them a broken config goes into the
+ *  rebuild unannounced (Martin, 2026-11-29). */
+async function _vruleGroupSwitched(group, sw) {
+  const on = sw.checked;
+  if (!on && group.dataset.severity === 'error') {
+    const ok = await nicoConfirm(t('admin.validation.errorsOffConfirm'), {
+      title: t('admin.validation.errorsOffTitle'),
+      okLabel: t('admin.validation.errorsOffOk'),
+      danger: true,
+    });
+    if (!ok) { _vruleGroupRefresh(group); return; }
+  }
+  _vruleInputs(group).forEach(cb => { cb.checked = on; });
+  _vruleGroupRefresh(group);
 }
 
 function closeValidationSettings() {

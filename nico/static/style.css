@@ -2780,6 +2780,15 @@ button:disabled {
 .settings-group-toggle:hover,
 .settings-group-toggle:focus-visible { color: var(--sapphire, var(--blue)); outline: none; }
 .settings-group.collapsed > .settings-group-body { display: none; }
+/* Validator rules by severity (2026-11-29): "n of m off" and the switch for
+   the whole group sit in the heading. */
+.vrule-off-count {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  color: var(--subtext0);
+}
+.vrule-group .settings-group-body { padding-top: 2px; }
 .settings-label { display: inline-flex; align-items: center; gap: 4px; }
 /* A heading in the look of the settings groups that does not fold (time
    machine): same colour and line, no ▾, room for an ⓘ. */

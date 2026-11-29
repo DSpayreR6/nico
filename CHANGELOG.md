@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New Features
+
+- Validator rules grouped by severity (errors, warnings, notes), each group with a switch for all its rules and "n of m off" in the heading; switching off all error rules asks first
+
 ### Bug Fixes
 
 - Skip in the pre-rebuild check now stops it; the rebuild is no longer refused as already running (also after closing the page during the check)
