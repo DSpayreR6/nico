@@ -801,6 +801,7 @@
   "errors.ERR_MOVE_FAILED": "Le déplacement a échoué – la config est toujours intacte à l’ancien emplacement.",
   "errors.ERR_REBUILD_RUNNING": "Un rebuild est en cours. Attends qu’il soit terminé.",
   "errors.ERR_BUSY_DRYRUN": "Un dry run est en cours. Attends qu’il soit terminé.",
+  "errors.ERR_BUSY_PRECHECK": "NiCo vérifie ce que le rebuild doit construire (analyse préalable). Attends un instant.",
   "errors.ERR_BUSY_GENERATION": "Un état du système (generation) est en train de changer. Attends que ce soit terminé.",
   "errors.ERR_BUSY_UPDATE": "La mise à jour de NiCo est en cours. Attends qu’elle soit terminée.",
   "errors.ERR_BUSY_MOVE": "La configuration est en cours de déplacement. Attends que ce soit terminé.",

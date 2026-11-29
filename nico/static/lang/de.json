@@ -929,6 +929,7 @@
   "errors.ERR_MOVE_FAILED": "Verschieben fehlgeschlagen – die Config liegt unverändert am alten Ort.",
   "errors.ERR_REBUILD_RUNNING": "Gerade läuft ein Rebuild. Bitte warten, bis er fertig ist.",
   "errors.ERR_BUSY_DRYRUN": "Gerade läuft ein Dry-Run. Bitte warten, bis er fertig ist.",
+  "errors.ERR_BUSY_PRECHECK": "Gerade wird geprüft, was der Rebuild bauen muss (Vorab-Analyse). Bitte einen Moment warten.",
   "errors.ERR_BUSY_GENERATION": "Gerade wird ein Systemstand (Generation) gewechselt. Bitte warten, bis das fertig ist.",
   "errors.ERR_BUSY_UPDATE": "Gerade läuft das Update von NiCo. Bitte warten, bis es fertig ist.",
   "errors.ERR_BUSY_MOVE": "Gerade wird die Config verschoben. Bitte warten, bis das fertig ist.",

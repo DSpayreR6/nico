@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Bug Fixes
+
+- Skip in the pre-rebuild check now stops it; the rebuild is no longer refused as already running (also after closing the page during the check)
+
 ## 0.25.0 (2026-11-26)
 
 ### New Features

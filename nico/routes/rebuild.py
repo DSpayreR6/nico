@@ -109,7 +109,26 @@ _BUSY_CODES = {
     "selfupdate": "ERR_BUSY_UPDATE",
     "move":       "ERR_BUSY_MOVE",
     "restart":    "ERR_BUSY_RESTART",
+    "precheck":   "ERR_BUSY_PRECHECK",
 }
+
+# How long a start waits for a forecast it cancelled to give the
+# reservation back: killing it takes up to six seconds (prebuild._kill),
+# the request then still has to return.
+_PREEMPT_WAIT = 10.0
+
+
+def _acquire_preempting(kind: str, timeout: float = 0.0) -> bool:
+    """Take _start_lock. A pre-rebuild forecast holding it is only a
+    forecast (Martin, 2026-11-29): any other action stops it and takes the
+    lock over instead of being refused - "skip" or a closed page may have
+    left one running unseen."""
+    if _start_lock.acquire(timeout=timeout) if timeout else _start_lock.acquire(blocking=False):
+        return True
+    if kind == "precheck" or _holder != "precheck":
+        return False
+    prebuild.cancel()
+    return _start_lock.acquire(timeout=_PREEMPT_WAIT)
 
 
 def _job_kind(mode: str) -> str:
@@ -130,7 +149,7 @@ def _job_kind(mode: str) -> str:
 # such job starts while the action runs. Generation switch and update do
 # not read the config and stay free.
 _config_action: str | None = None
-_READS_CONFIG = {"rebuild", "dryrun", "move", "restart"}
+_READS_CONFIG = {"rebuild", "dryrun", "move", "restart", "precheck"}
 _CONFIG_ACTION_BUSY = "ERR_BUSY_CONFIG_ACTION"
 
 
@@ -138,7 +157,7 @@ def reserve(kind: str) -> str | None:
     """Take the reservation for `kind`. None when taken - the caller must
     release() it - otherwise the error code naming what is running."""
     global _holder
-    if not _start_lock.acquire(blocking=False):
+    if not _acquire_preempting(kind):
         return _BUSY_CODES.get(_holder or "rebuild", "ERR_REBUILD_RUNNING")
     if kind in _READS_CONFIG and _config_action is not None:
         _start_lock.release()
@@ -148,6 +167,9 @@ def reserve(kind: str) -> str | None:
     if running is not None:
         _start_lock.release()
         return _BUSY_CODES[_job_kind(running)]
+    if kind == "precheck":
+        # Before _holder names it: from then on a cancel may come.
+        prebuild.arm()
     _holder = kind
     return None
 
@@ -163,7 +185,7 @@ def reserve_config_action(kind: str) -> str | None:
     from being refused for a generation switch that is just registering.
     """
     global _config_action
-    if not _start_lock.acquire(timeout=2.0):
+    if not _acquire_preempting(kind, timeout=2.0):
         return _BUSY_CODES.get(_holder or "rebuild", "ERR_REBUILD_RUNNING")
     try:
         if _config_action is not None:
@@ -1938,14 +1960,27 @@ def register(app, ctx):
 
         # Stages and evaluates like a dry run: not next to a move, a rebuild
         # or a dry run (reserve(); the interface then starts the rebuild,
-        # which names what is running).
-        busy = reserve("rebuild")
+        # which names what is running). Its own kind since 2026-11-29: any
+        # other start cancels it instead of being refused as "rebuild
+        # running" (_acquire_preempting).
+        busy = reserve("precheck")
         if busy:
             return jsonify({"error": busy}), 409
         try:
             return _precheck_reserved(nixos_dir)
         finally:
             release()
+
+    @app.route("/api/rebuild/precheck/cancel", methods=["POST"])
+    def rebuild_precheck_cancel():
+        """Stop the running forecast: "skip" in its dialog, or the page
+        being closed while it runs (Martin, 2026-11-29). Its result would
+        go nowhere, and it holds the reservation the rebuild needs."""
+        if err := _check_csrf(): return err
+        if _holder != "precheck":
+            return jsonify({"cancelled": False})
+        prebuild.cancel()
+        return jsonify({"cancelled": True})
 
     def _precheck_reserved(nixos_dir: str):
         payload   = request.get_json(silent=True) or {}

@@ -804,6 +804,7 @@
   "errors.ERR_MOVE_FAILED": "Moving failed – the config is still unchanged at the old place.",
   "errors.ERR_REBUILD_RUNNING": "A rebuild is running. Please wait until it has finished.",
   "errors.ERR_BUSY_DRYRUN": "A dry run is running. Please wait until it has finished.",
+  "errors.ERR_BUSY_PRECHECK": "NiCo is checking what the rebuild needs to build (pre-rebuild check). Please wait a moment.",
   "errors.ERR_BUSY_GENERATION": "A system state (generation) is being switched. Please wait until it has finished.",
   "errors.ERR_BUSY_UPDATE": "The NiCo update is running. Please wait until it has finished.",
   "errors.ERR_BUSY_MOVE": "The config is being moved. Please wait until it has finished.",

@@ -801,6 +801,7 @@
   "errors.ERR_MOVE_FAILED": "移动失败——config 仍原封不动地留在原位置。",
   "errors.ERR_REBUILD_RUNNING": "正在进行 rebuild。请等待其完成。",
   "errors.ERR_BUSY_DRYRUN": "正在进行 dry run。请等待其完成。",
+  "errors.ERR_BUSY_PRECHECK": "NiCo 正在检查 rebuild 需要构建的内容(预先检查)。请稍候。",
   "errors.ERR_BUSY_GENERATION": "正在切换系统状态（generation）。请等待其完成。",
   "errors.ERR_BUSY_UPDATE": "正在更新 NiCo。请等待其完成。",
   "errors.ERR_BUSY_MOVE": "正在移动配置。请等待其完成。",

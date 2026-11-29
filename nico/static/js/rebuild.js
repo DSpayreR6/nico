@@ -436,11 +436,22 @@ async function _rebuildPrecheck(hostname, opts) {
   tick();
   const timer = setInterval(tick, 1000);
 
-  // Skipping does not abort the server side (it ends on its own); the
-  // answer is simply ignored.
+  // Skip and closing the page stop the forecast on the server (Martin,
+  // 2026-11-29): it used to run on unseen, hold the reservation, and the
+  // rebuild started right after was refused as "already running".
+  // keepalive lets the request out while the page is going away.
+  const cancelOnServer = () => csrfFetch('/api/rebuild/precheck/cancel',
+    { method: 'POST', keepalive: true }).catch(() => null);
+  window.addEventListener('pagehide', cancelOnServer);
+
   let skipped = false;
   const skipPromise = new Promise(res => {
-    overlay.querySelector('#_rpc-skip').addEventListener('click', () => { skipped = true; res(null); });
+    overlay.querySelector('#_rpc-skip').addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      skipped = true;
+      await cancelOnServer();
+      res(null);
+    });
   });
   const fetchPromise = csrfFetch('/api/rebuild/precheck', {
     method:  'POST',
@@ -449,6 +460,7 @@ async function _rebuildPrecheck(hostname, opts) {
   }).then(r => r.json()).catch(() => null);
 
   const data = await Promise.race([fetchPromise, skipPromise]);
+  window.removeEventListener('pagehide', cancelOnServer);
   clearInterval(timer);
   overlay.remove();
 

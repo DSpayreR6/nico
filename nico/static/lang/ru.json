@@ -801,6 +801,7 @@
   "errors.ERR_MOVE_FAILED": "Перемещение не удалось – config без изменений осталась на старом месте.",
   "errors.ERR_REBUILD_RUNNING": "Сейчас идёт rebuild. Дождитесь окончания.",
   "errors.ERR_BUSY_DRYRUN": "Сейчас идёт dry run. Дождитесь окончания.",
+  "errors.ERR_BUSY_PRECHECK": "NiCo проверяет, что нужно собрать для rebuild (предварительная проверка). Подождите немного.",
   "errors.ERR_BUSY_GENERATION": "Сейчас переключается состояние системы (generation). Дождитесь окончания.",
   "errors.ERR_BUSY_UPDATE": "Сейчас идёт обновление NiCo. Дождитесь окончания.",
   "errors.ERR_BUSY_MOVE": "Сейчас конфигурация перемещается. Дождитесь окончания.",

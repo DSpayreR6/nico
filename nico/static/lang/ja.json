@@ -801,6 +801,7 @@
   "errors.ERR_MOVE_FAILED": "移動に失敗しました – config は元の場所にそのまま残っています。",
   "errors.ERR_REBUILD_RUNNING": "リビルドを実行中です。終わるまでお待ちください。",
   "errors.ERR_BUSY_DRYRUN": "Dry runを実行中です。終わるまでお待ちください。",
+  "errors.ERR_BUSY_PRECHECK": "Rebuild でビルドが必要なものを確認しています(事前チェック)。少しお待ちください。",
   "errors.ERR_BUSY_GENERATION": "システム状態（generation）を切り替え中です。終わるまでお待ちください。",
   "errors.ERR_BUSY_UPDATE": "NiCo の更新を実行中です。終わるまでお待ちください。",
   "errors.ERR_BUSY_MOVE": "設定を移動中です。終わるまでお待ちください。",

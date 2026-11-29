@@ -17,8 +17,11 @@ Kept free of Flask so it can be used without the web interface.
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import subprocess
+import threading
 from pathlib import Path
 
 DRY_BUILD_TIMEOUT = 600   # evaluating a large config can take minutes
@@ -127,10 +130,13 @@ def heavy_from_show(shown: dict) -> list[dict]:
     return sorted(found.values(), key=lambda d: d["name"])
 
 
-def heavy_builds(drvs: list[str]) -> list[dict]:
-    """Ask nix about the derivations and keep the real packages."""
+def heavy_builds(drvs: list[str], stop=None) -> list[dict]:
+    """Ask nix about the derivations and keep the real packages. `stop`:
+    a callable, checked before each call to nix - True ends the loop."""
     out: list[dict] = []
     for i in range(0, len(drvs), _SHOW_CHUNK):
+        if stop is not None and stop():
+            break
         chunk = drvs[i:i + _SHOW_CHUNK]
         try:
             r = subprocess.run(
@@ -147,23 +153,94 @@ def heavy_builds(drvs: list[str]) -> list[dict]:
     return [d for d in out if not (d["name"] in seen or seen.add(d["name"]))]
 
 
+# Cancelling the forecast (Martin, 2026-11-29). "Skip" in the interface used
+# to close only the dialog: the dry build ran on for minutes, held the
+# reservation, and the rebuild the user wanted was refused as "already
+# running". Now skip, closing the page and any other start stop it. One
+# forecast at a time - the caller's reservation sees to that.
+_proc: subprocess.Popen | None = None
+_proc_lock = threading.Lock()
+_cancelled = threading.Event()
+
+_UNAVAILABLE = {"ok": False, "heavy": [], "build_count": 0, "fetch_mib": 0.0}
+
+
+def arm() -> None:
+    """Called when a forecast is reserved, before anything of it runs: a
+    cancel from then on reaches it, even before its process exists."""
+    _cancelled.clear()
+
+
+def cancel() -> bool:
+    """Stop the running forecast. True when there was a process to stop."""
+    _cancelled.set()
+    with _proc_lock:
+        proc = _proc
+    if proc is None or proc.poll() is not None:
+        return False
+    _kill(proc)
+    return True
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    # nixos-rebuild starts nix as a child: the whole group goes.
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except (ProcessLookupError, PermissionError, OSError):
+            return
+        try:
+            proc.wait(timeout=3)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def _run_cancellable(cmd: list[str], cwd: str, timeout: float):
+    """(returncode, output) of cmd, or None when cancelled, timed out or not
+    startable."""
+    global _proc
+    with _proc_lock:
+        if _cancelled.is_set():
+            return None
+        try:
+            proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True,
+                                    start_new_session=True)
+        except OSError:
+            return None
+        _proc = proc
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill(proc)
+        return None
+    finally:
+        with _proc_lock:
+            _proc = None
+    if _cancelled.is_set():
+        return None
+    return proc.returncode, out or ""
+
+
 def precheck(nixos_dir: str, use_flake: bool, flake_arg: str = "",
              update_flake: bool = False) -> dict:
     """Run the dry build and summarise it.
 
     Never raises. `ok` is False when the forecast is not available – nix
-    missing, evaluation failed, timeout. The caller then simply starts the
-    rebuild, which reports a real error far better than a forecast could.
+    missing, evaluation failed, timeout, cancelled (then also
+    `cancelled: True`). The caller then simply starts the rebuild, which
+    reports a real error far better than a forecast could.
     """
     cmd = dry_build_cmd(nixos_dir, use_flake, flake_arg, update_flake)
-    try:
-        r = subprocess.run(cmd, cwd=nixos_dir, capture_output=True, text=True,
-                           timeout=DRY_BUILD_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired):
-        return {"ok": False, "heavy": [], "build_count": 0, "fetch_mib": 0.0}
-    text = (r.stdout or "") + "\n" + (r.stderr or "")
+    res = _run_cancellable(cmd, nixos_dir, DRY_BUILD_TIMEOUT)
+    if res is None:
+        return {**_UNAVAILABLE, "cancelled": _cancelled.is_set()}
+    code, text = res
+    if code != 0:
+        return dict(_UNAVAILABLE)
     drvs, mib = parse_dry_build(text)
-    if r.returncode != 0:
-        return {"ok": False, "heavy": [], "build_count": 0, "fetch_mib": 0.0}
-    return {"ok": True, "heavy": heavy_builds(drvs) if drvs else [],
-            "build_count": len(drvs), "fetch_mib": mib}
+    heavy = heavy_builds(drvs, stop=_cancelled.is_set) if drvs else []
+    if _cancelled.is_set():
+        return {**_UNAVAILABLE, "cancelled": True}
+    return {"ok": True, "heavy": heavy, "build_count": len(drvs), "fetch_mib": mib}
