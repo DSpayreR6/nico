@@ -1853,6 +1853,32 @@ const Sidebar = (() => {
     _paintTextEditor?.();
   }
 
+  /** Open `path` at the line Nix named after a failed rebuild or dry run
+   *  (2026-12-03). In text mode the line gets the same mark as a file Nix
+   *  cannot read on save, and is scrolled into view. A file in the panel
+   *  only opens: switching it to text mode would rewrite it. `line` counts
+   *  over the whole file, like unmappable_reason, so NiCo's header lines
+   *  are taken off as in _markParseError. */
+  async function revealLine(path, line, col) {
+    await selectFile(path, path.split('/').pop());
+    if (activeFile?.path !== path || _rawEditPath !== path || !line) return;
+    const ta = document.getElementById('raw-file-editor');
+    if (!ta) return;
+    const hdr = _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
+    const l = line - hdr;
+    const lines = ta.value.split('\n');
+    if (l < 1 || l > lines.length) return;
+    _parseErr = { line: l, col: col || null };
+    _paintTextEditor?.();
+    let at = 0;
+    for (let i = 0; i < l - 1; i++) at += lines[i].length + 1;
+    at += Math.min(Math.max((col || 1) - 1, 0), lines[l - 1].length);
+    ta.focus();
+    ta.setSelectionRange(at, at);
+    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 22;
+    ta.scrollTop = Math.max(0, (l - 1) * lh - ta.clientHeight / 2);
+  }
+
   /** The error line tinted in the text and the line numbers, the character
    *  Nix stopped at inverted. The bands sit inside the scrolled layers, so
    *  they follow the scrolling without their own code. */
@@ -2120,6 +2146,7 @@ const Sidebar = (() => {
   return {
     init,
     selectFile,
+    revealLine,
     flakeSave: _flakeSave,
     setActiveFile,
     closeTreeContextMenu: _closeTreeContextMenu,

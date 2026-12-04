@@ -748,6 +748,7 @@ function attachRebuildMonitor(fromIndex = 0) {
     // vanishes when the new run reports done.
     document.getElementById('rebuild-failed-units')?.remove();
     document.getElementById('rebuild-error-lines')?.remove();
+    document.getElementById('rebuild-explain')?.remove();
     document.getElementById('rebuild-unrestarted-units')?.remove();
     resultEl.className     = 'rebuild-result hidden';
     resultEl.textContent   = '';
@@ -1102,6 +1103,12 @@ function attachRebuildMonitor(fromIndex = 0) {
       const unitsNamed = activatedWarn && Array.isArray(msg.unrestarted_units)
                          && msg.unrestarted_units.length > 0;
       _showErrorLines(msg.error_lines, msg.error_lines_dropped, msg.success || unitsNamed);
+      // Plain words above the raw lines: inserted last, so it ends up on top.
+      document.getElementById('rebuild-explain')?.remove();
+      if (!msg.success && !unitsNamed) {
+        const box = nixExplainBox(msg.explain, 'rebuild-explain', closeRebuild);
+        if (box) resultEl.insertAdjacentElement('afterend', box);
+      }
       document.getElementById('rebuild-unrestarted-units')?.remove();
       if (activatedWarn) _showUnrestartedUnits(msg.unrestarted_units);
       // Saved while it built (decision Martin 2026-11-26): the build is the
@@ -1344,6 +1351,81 @@ function _colorizedOutput(text) {
   }).join('\n');
 }
 
+// ── Nix errors in plain words (2026-12-03) ───────────────────────────────────
+// Codes from nico/nixerrors.py and which of their data fill {0}, {1} of the
+// title. A code missing here is shown as `unknown`, so a newer backend
+// cannot leave a raw key in the interface.
+const _NIXERR_ARGS = {
+  syntax: [], option_missing: ['option'], option_type: ['option', 'type'],
+  option_conflict: ['option'], option_undefined: ['option'],
+  renamed: ['old', 'new'], removed: ['name'],
+  undefined_variable: ['name'], attr_missing: ['name'],
+  pkg_unfree: ['pkg'], pkg_insecure: ['pkg'], pkg_broken: ['pkg'], pkg_platform: ['pkg'],
+  assertion: [], path_missing: ['path'], not_in_git: ['path'],
+  build_failed: ['drv'], hash_mismatch: ['drv'], download: [], disk_full: [],
+  recursion: [], channel_missing: ['name'], unknown: [],
+};
+
+/** The "What happened?" box for the findings of nixerrors.explain: per
+ *  finding what failed, where (a click opens the file there), what usually
+ *  helps, nix's own line and, for a failed build, the last lines of its
+ *  output. `close` hides the window the box sits in before the file opens.
+ *  Built from elements, not markup: every value comes from nix output. */
+function nixExplainBox(findings, id, close) {
+  if (!Array.isArray(findings) || !findings.length) return null;
+  const box = document.createElement('div');
+  box.id = id;
+  box.className = 'rebuild-failed-units';
+  const div = (text, css) => {
+    const el = document.createElement('div');
+    if (css) el.style.cssText = css;
+    el.textContent = text;
+    return el;
+  };
+  const pre = text => {
+    const el = document.createElement('pre');
+    el.style.cssText = 'margin:4px 0 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.85em';
+    el.textContent = text;
+    return el;
+  };
+  box.appendChild(div(t('nixerr.title'), 'color:var(--red);font-weight:600'));
+  findings.forEach((f, i) => {
+    const code = _NIXERR_ARGS[f.code] ? f.code : 'unknown';
+    const d    = f.data || {};
+    const item = document.createElement('div');
+    item.style.marginTop = i ? '12px' : '6px';
+    item.appendChild(div(t(`nixerr.${code}`, ..._NIXERR_ARGS[code].map(k => d[k] || '?')),
+                         'font-weight:600;overflow-wrap:anywhere'));
+    if (f.file) {
+      const a = document.createElement('a');
+      a.href = '#';
+      a.className = 'type-panel-link';
+      a.textContent = f.line ? t('nixerr.location', f.file, String(f.line))
+                             : t('nixerr.locationFile', f.file);
+      a.title = t('nixerr.open');
+      a.addEventListener('click', ev => {
+        ev.preventDefault();
+        close?.();
+        Sidebar.revealLine(f.file, f.line || 0, f.col || 0);
+      });
+      item.appendChild(a);
+    }
+    item.appendChild(div(t(`nixerr.${code}.hint`), 'margin-top:4px;opacity:0.8'));
+    if (code === 'attr_missing' && d.suggest) item.appendChild(div(t('nixerr.didYouMean', d.suggest), 'margin-top:4px'));
+    if (code === 'hash_mismatch' && d.got)    item.appendChild(div(t('nixerr.hashGot', d.got), 'margin-top:4px;overflow-wrap:anywhere'));
+    if (f.msg) {
+      item.appendChild(div(t('nixerr.nixSays'), 'margin-top:4px;opacity:0.8'));
+      item.appendChild(pre(f.msg));
+    }
+    if (Array.isArray(f.tail) && f.tail.length) {
+      item.appendChild(div(t('nixerr.buildTail'), 'margin-top:4px;opacity:0.8'));
+      item.appendChild(pre(f.tail.join('\n')));
+    }
+    box.appendChild(item);
+  });
+  return box;
+}
+
 // ── Dry-Run / Syntax-Prüfung ─────────────────────────────────────────────────
 
 function _dryRunResetStatus() {
@@ -1351,6 +1433,7 @@ function _dryRunResetStatus() {
   const status = document.getElementById('dryrun-status');
   if (logo)   { logo.className = 'modal-logo'; }
   if (status) { status.className = 'dryrun-status hidden'; status.textContent = ''; }
+  document.getElementById('dryrun-explain')?.remove();
 }
 
 function _dryRunShowStatus(ok) {
@@ -1533,8 +1616,14 @@ function waitDryRunResult(jobId) {
  *  changed while it ran (decision Martin 2026-11-26). */
 function _showDryRunResult(output, data, header = '') {
   output.style.color = '';
+  document.getElementById('dryrun-explain')?.remove();
   if (!data) { output.textContent = t('dryrun.networkError'); return; }
   output.innerHTML = _colorizedOutput(header + (data.output ? tErr(data.output) : ''));
+  if (!data.ok) {
+    const box = nixExplainBox(data.explain, 'dryrun-explain',
+      () => document.getElementById('dryrun-overlay')?.classList.add('hidden'));
+    if (box) output.insertAdjacentElement('beforebegin', box);
+  }
   if (data.changed_during) {
     const note = document.createElement('div');
     note.className = 'validate-hint';

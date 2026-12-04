@@ -12,11 +12,12 @@ import subprocess
 import threading
 import time
 import uuid
+from collections import deque as _deque
 from pathlib import Path
 
 from flask import Response, jsonify, request
 
-from .. import buildlimits, config_manager, git_manager, prebuild
+from .. import buildlimits, config_manager, git_manager, nixerrors, prebuild
 from ..core import (
     clean_nix_error as _clean_nix_error,
     get_flake_hosts as _get_flake_hosts,
@@ -363,6 +364,13 @@ _RE_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # announce a failure count.
 _RE_BUILD_ERR = re.compile(r"(?:^|\s)(?:error|fatal error):|failed with exit code",
                            re.IGNORECASE)
+# Build tools that announce a failure in their own words. gittyup, 2026-12-03:
+# the one line naming the cause read `CMake Error at cmake/FindPkgLibraries
+# .cmake:17 (message):` and the box showed only the `Cannot build` cascade.
+_RE_BUILD_ERR_TOOL = re.compile(
+    r"^CMake Error\b"
+    r"|^make(?:\[\d+\])?: \*\*\* "
+    r"|^ninja: build stopped")
 _RE_BUILD_ERR_CASED = re.compile(r"^(?:FAILED|ERROR)\b")
 
 # The activation phase writes plain text, not `@nix` JSON: switch-to-configuration
@@ -420,6 +428,10 @@ class _ErrorLines:
     def __init__(self):
         self.lines: list[str] = []
         self.dropped = 0
+        # nix's own error messages, whole, for nixerrors.explain. Builder
+        # lines are left out: a failed build is recognised from nix's
+        # `Cannot build` message, and its output comes from the build tails.
+        self.messages: list[str] = []
 
     def add(self, line: str, pkg: str = "") -> None:
         text = _RE_ANSI.sub("", line).rstrip()
@@ -446,7 +458,12 @@ class _ErrorLines:
         if not isinstance(level, int) or level > 0:
             return False
         self.add(line)
+        self._message(line)
         return True
+
+    def _message(self, line: str) -> None:
+        if len(self.messages) < self._ERR_MAX:
+            self.messages.append(_RE_ANSI.sub("", line))
 
     def consider_raw(self, line: str) -> bool:
         """Keep a plain stderr line that announces a failure."""
@@ -454,12 +471,17 @@ class _ErrorLines:
         if not plain or not _RE_RAW_ERR.search(plain):
             return False
         self.add(line)
+        # A plain `error:` is nix (non-flake, outside the JSON stream);
+        # systemd's lines have their own box (failed units).
+        if re.search(r"(?:^|\s)error:", plain) and not plain.startswith("debug:"):
+            self._message(plain)
         return True
 
     def consider_build(self, line: str, pkg: str = "") -> bool:
         """Keep a builder output line that announces a failure."""
         plain = _RE_ANSI.sub("", line).strip()
-        if not (_RE_BUILD_ERR.search(plain) or _RE_BUILD_ERR_CASED.search(plain)):
+        if not (_RE_BUILD_ERR.search(plain) or _RE_BUILD_ERR_CASED.search(plain)
+                or _RE_BUILD_ERR_TOOL.search(plain)):
             return False
         self.add(line, pkg)
         return True
@@ -1341,6 +1363,13 @@ def register(app, ctx):
             activation  = _Activation()
             # nixos-rebuild's debug lines and tracebacks – see _OwnChatter
             chatter     = _OwnChatter()
+            # The last lines each builder wrote, by .drv path: nix prints them
+            # under a failed build in the terminal, but not in the JSON log
+            # format read here (gittyup, 2026-12-03). Bounded twice: lines per
+            # build, and builds kept – a failed one stops just before its
+            # error message, so the most recent are the ones asked for.
+            build_tails = {}
+            _TAILS_KEPT = 200
 
             # nix activity types
             ACT_BUILD         = 105  # individual derivation build
@@ -1479,9 +1508,13 @@ def register(app, ctx):
 
                     if act_id is not None:
                         was_active = phase and any(v['phase'] == phase for v in active_acts.values())
+                        act_fields = data.get('fields') or []
+                        drv = act_fields[0] if (nix_type == ACT_BUILD and act_fields
+                                                and isinstance(act_fields[0], str)
+                                                and act_fields[0].endswith('.drv')) else ''
                         active_acts[act_id] = {
                             'phase': phase, 'pkg': pkg, 'nix_type': nix_type,
-                            'dl_done': 0, 'dl_expected': 0,
+                            'dl_done': 0, 'dl_expected': 0, 'drv': drv,
                         }
                         if phase and not was_active:
                             yield _emit_phase(phase, True, pkg)
@@ -1536,6 +1569,14 @@ def register(app, ctx):
                         text = _build_log_text(data)
                         if not text.strip():
                             return
+                        drv = (active_acts.get(act_id) or {}).get('drv') or ''
+                        if drv:
+                            tail = build_tails.get(drv)
+                            if tail is None:
+                                if len(build_tails) >= _TAILS_KEPT:
+                                    build_tails.pop(next(iter(build_tails)))
+                                tail = build_tails[drv] = _deque(maxlen=nixerrors.TAIL_LINES)
+                            tail.append(text)
                         pkg = (active_acts.get(act_id) or {}).get('pkg') or ''
                         if err_lines.consider_build(text, pkg):
                             label = f"{pkg}> " if pkg else "> "
@@ -1704,7 +1745,17 @@ def register(app, ctx):
                 # outcome, shown as a warning. `success` stays the exit code.
                 activated_warn = (not success) and activation.partial
                 changed_during = configfiles.nix_state(nixos_dir) != state_before
-                yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during})}\n\n"
+                # Plain words for the failure (2026-12-03) – never on success:
+                # a dirty-tree warning is no reason for a box.
+                explained = []
+                if not success:
+                    try:
+                        explained = nixerrors.explain(
+                            err_lines.messages, nixos_dir,
+                            {k: list(v) for k, v in build_tails.items()})
+                    except Exception:
+                        explained = []
+                yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'explain': explained, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during})}\n\n"
             except FileNotFoundError:
                 msg = "ERR_NO_NIXOS_REBUILD"   # translated in the interface
                 yield f"data: {_json.dumps({'type': 'error', 'message': msg})}\n\n"
@@ -2186,6 +2237,14 @@ def register(app, ctx):
             before = configfiles.nix_state(nixos_dir)
             result = _dry_run_compute(nixos_dir, body)
             result["changed_during"] = configfiles.nix_state(nixos_dir) != before
+            # Plain words for nix's message, like under a failed rebuild
+            # (2026-12-03). An ERR_ code is NiCo's own and already translated.
+            out = result.get("output") or ""
+            if not result.get("ok") and out and not out.startswith("ERR_"):
+                try:
+                    result["explain"] = nixerrors.explain_text(out, nixos_dir)
+                except Exception:
+                    result["explain"] = []
             yield ("data: " + _json.dumps({"type": "done", "kind": "dryrun",
                                            "success": bool(result.get("ok")),
                                            "dry": result}) + "\n\n")

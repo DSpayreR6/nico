@@ -5,10 +5,12 @@
 ### New Features
 
 - Validator rules grouped by severity (errors, warnings, notes), each group with a switch for all its rules and "n of m off" in the heading; switching off all error rules asks first
+- Failed rebuild or dry run: a "What happened?" box explains the Nix error in plain words (syntax error, unknown option, wrong value, unfree/broken package, failed package build with the last lines of its output, …) and names file and line; a click opens the file there
 
 ### Bug Fixes
 
 - Skip in the pre-rebuild check now stops it; the rebuild is no longer refused as already running (also after closing the page during the check)
+- Error lines of a failed rebuild now include `CMake Error`, `make: ***` and `ninja: build stopped` – the actual cause of a failed package build was missing
 
 ## 0.25.0 (2026-11-26)
 
