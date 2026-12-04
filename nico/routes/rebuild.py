@@ -995,6 +995,26 @@ def _terminal_tidy(d: Path) -> None:
             pass
 
 
+def lock_restore_offered(nixos_dir: str, update_flake: bool, success: bool,
+                         activated_warn: bool) -> bool:
+    """Ask whether flake.lock goes back to the last checkpoint (2026-12-04)?
+
+    A rebuild with `nix flake update` that failed left the new flake.lock on
+    disk, never built, and the next commit took it along: on 2026-11-29 a
+    nixpkgs that broke VirtualBox ended up in a checkpoint as "NiCo: local
+    changes". Asked, not done: the failure may come from the user's own
+    change, and then the new lock is worth keeping. Built and switched with
+    some units not restarted (status 4) counts as success. Without a
+    repository there is no checkpoint and nothing is offered.
+    """
+    if not update_flake or success or activated_warn:
+        return False
+    try:
+        return git_manager.differs_from_head(nixos_dir, "flake.lock")
+    except Exception:
+        return False
+
+
 def register(app, ctx):
     _check_csrf    = ctx["check_csrf"]
     _require_setup = ctx["require_setup"]
@@ -1755,7 +1775,9 @@ def register(app, ctx):
                             {k: list(v) for k, v in build_tails.items()})
                     except Exception:
                         explained = []
-                yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'explain': explained, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during})}\n\n"
+                lock_restorable = lock_restore_offered(
+                    nixos_dir, update_flake, success, activated_warn)
+                yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'explain': explained, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during, 'lock_restorable': lock_restorable})}\n\n"
             except FileNotFoundError:
                 msg = "ERR_NO_NIXOS_REBUILD"   # translated in the interface
                 yield f"data: {_json.dumps({'type': 'error', 'message': msg})}\n\n"
@@ -2213,6 +2235,20 @@ def register(app, ctx):
         return Response(content, mimetype="text/plain; charset=utf-8")
 
 
+    @app.route("/api/rebuild/restore-lock", methods=["POST"])
+    def rebuild_restore_lock():
+        """flake.lock back from the last checkpoint, nothing else, no commit.
+
+        The answer to the question after a failed rebuild with flake update
+        (lock_restore_offered). One file, so a normal write for writeguard.
+        """
+        if err := _check_csrf(): return err
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        ok, msg = git_manager.restore_from_head(nixos_dir, "flake.lock")
+        return jsonify({"success": ok, "message": msg})
+
     @app.route("/api/dry-run", methods=["POST"])
     def dry_run():
         """Start a dry run as a job (revision 2026-11-25, D1).
@@ -2276,29 +2312,11 @@ def register(app, ctx):
 
         stored = config_manager.load_config(nixos_dir) or {}
         use_flake    = config_manager.flake_mode(nixos_dir)
-        update_flake = bool(body.get("update_flake", False)) and use_flake
 
         # ── Flake mode ────────────────────────────────────────────────────
+        # No `nix flake update` here (removed 2026-12-04): the interface never
+        # asked for it, and a dry run that rewrites flake.lock is no dry run.
         if use_flake:
-            # Optionales flake update vor dem Dry-Run
-            if update_flake:
-                try:
-                    upd = subprocess.run(
-                        ["nix", "flake", "update"],
-                        cwd=nixos_dir,
-                        capture_output=True,
-                        text=True,
-                        timeout=120,
-                    )
-                    if upd.returncode != 0:
-                        combined = (upd.stdout + upd.stderr).strip()
-                        return ({"ok": False, "mode": "flake",
-                                        "output": chr(0x1f).join(["ERR_DRY_UPDATE_FAILED", combined])})
-                except subprocess.TimeoutExpired:
-                    return ({"ok": False, "mode": "flake", "output": "ERR_UPDATE_TIMEOUT"})
-                except FileNotFoundError:
-                    return ({"ok": False, "mode": "none",  "output": "ERR_DRY_NO_NIX"})
-
             all_hosts  = bool(body.get("all_hosts", False))
             hostname_p = (body.get("hostname") or "").strip()
 

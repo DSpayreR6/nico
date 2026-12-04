@@ -1005,6 +1005,41 @@ function attachRebuildMonitor(fromIndex = 0) {
     resultEl.insertAdjacentElement('afterend', box);
   }
 
+  // A failed rebuild with flake update left a new, unbuilt flake.lock on
+  // disk; the next checkpoint would take it along (2026-12-04). Ask whether
+  // it goes back to the last checkpoint – only this file, nothing committed.
+  function _showLockRestore() {
+    const box = document.createElement('div');
+    box.id = 'rebuild-lock-restore';
+    box.className = 'rebuild-failed-units';
+    box.innerHTML = `<div style="color:var(--yellow)">${escHtml(t('rebuild.lockRestore.text'))}</div>
+                     <div class="confirm-buttons" style="margin-top:8px">
+                       <button type="button" class="btn-secondary" data-act="keep">${escHtml(t('rebuild.lockRestore.keep'))}</button>
+                       <button type="button" class="btn-yellow" data-act="restore">${escHtml(t('rebuild.lockRestore.restore'))}</button>
+                     </div>`;
+    box.querySelector('[data-act="keep"]').addEventListener('click', () => box.remove());
+    const restoreBtn = box.querySelector('[data-act="restore"]');
+    restoreBtn.addEventListener('click', async () => {
+      restoreBtn.disabled = true;
+      try {
+        const res  = await csrfFetch('/api/rebuild/restore-lock', { method: 'POST' });
+        const data = await res.json();
+        if (!data.success) {
+          if (handleBusy(data.error)) return;
+          showToast(tErr(data.message || data.error), 'error');
+          return;
+        }
+        box.innerHTML = `<div style="color:var(--green)">${escHtml(t('rebuild.lockRestore.done'))}</div>`;
+        if (_gitSync || _gitStatusOnly) checkGitStatus();
+      } catch {
+        showToast(t('toast.error'), 'error');
+      } finally {
+        restoreBtn.disabled = false;
+      }
+    });
+    resultEl.insertAdjacentElement('afterend', box);
+  }
+
   // `success` is true, false or 'warning' (built and active, see above).
   function _finishMonitor(success, message) {
     isRunning = false;
@@ -1095,6 +1130,10 @@ function attachRebuildMonitor(fromIndex = 0) {
         closeBtn.textContent = t('rebuild.later');
         closeBtn.className   = 'btn-secondary';
       }
+      // The flake.lock question goes in first, so it ends up below the cause
+      // (every later box inserts right after the result line, on top).
+      document.getElementById('rebuild-lock-restore')?.remove();
+      if (msg.lock_restorable && !isGeneration && !isSelfupdate) _showLockRestore();
       // Units first, error lines second: both insert right after the result
       // line, so the later call ends up on top – and the cause belongs above
       // the consequence.

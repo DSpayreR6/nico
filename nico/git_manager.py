@@ -498,6 +498,45 @@ def _head_bytes(nixos_dir: str, rel: str) -> "bytes | None":
     return r.stdout if r.returncode == 0 else None
 
 
+def differs_from_head(nixos_dir: str, rel: str) -> bool:
+    """True when `rel` is a regular file whose bytes differ from the last commit.
+
+    False without a repository, without the file in HEAD, and for a link: a
+    file linked in from outside the config is never NiCo's to touch
+    (vorgaben.txt, decision 2026-11-26).
+    """
+    if not is_git_repo(nixos_dir):
+        return False
+    p = Path(nixos_dir) / rel
+    if p.is_symlink() or not p.is_file():
+        return False
+    head = _head_bytes(nixos_dir, rel)
+    if head is None:
+        return False
+    try:
+        return p.read_bytes() != head
+    except OSError:
+        return False
+
+
+def restore_from_head(nixos_dir: str, rel: str) -> tuple[bool, str]:
+    """Take one file back from the last commit, worktree and index; no commit.
+
+    Used for flake.lock after a failed rebuild with `nix flake update`
+    (2026-12-04): only this file, the user's other unbuilt changes stay.
+    Nothing to do (already equal, a link, not in HEAD) counts as success, so
+    a second click after a reload is harmless.
+    """
+    if not is_git_repo(nixos_dir):
+        return False, ERR_NO_GIT_REPO
+    if not differs_from_head(nixos_dir, rel):
+        return True, ""
+    rc, out = _run(["checkout", "HEAD", "--", rel], cwd=nixos_dir)
+    if rc != 0:
+        return False, _err(ERR_GIT_FAILED_OUT, f"git checkout HEAD -- {rel}", out)
+    return True, ""
+
+
 def backup_before_write(nixos_dir: str, rels: list[str], label: str) -> "tuple[str, str]":
     """Secure the current state of `rels` before NiCo overwrites them.
 

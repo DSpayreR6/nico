@@ -213,6 +213,10 @@
   "dryrun.networkError": "Netzwerkfehler – Server erreichbar?",
   "dryrun.changedDuring": "Die Config wurde während der Prüfung geändert – das Ergebnis gilt für den vorigen Stand.",
   "rebuild.changedDuring": "Die Config wurde während des Rebuilds geändert – gebaut wurde der vorige Stand, die Änderung kommt mit dem nächsten Rebuild.",
+  "rebuild.lockRestore.text": "Die neue flake.lock aus dem Flake-Update wurde nicht gebaut. Aus dem letzten Sicherungspunkt wiederherstellen? Deine übrigen Änderungen bleiben.",
+  "rebuild.lockRestore.restore": "Wiederherstellen",
+  "rebuild.lockRestore.keep": "Behalten",
+  "rebuild.lockRestore.done": "flake.lock aus dem letzten Sicherungspunkt wiederhergestellt.",
 
   "brix.insertTitle":    "Nix-Brick einfügen",
   "brix.insertInfo":     "Nix-Brix sind manuelle Nix-Abschnitte die NiCo <strong>nie verändert</strong>. NiCo weist automatisch eine eindeutige ID zu.",
@@ -786,7 +790,6 @@
   "errors.ERR_PKG_BAD_OUTPUT": "Unerwartete Ausgabe von nix search: {0}",
   "errors.ERR_FLAKE_UPDATE_FAILED": "nix flake update ist fehlgeschlagen (Exit-Code {0}).",
   "errors.ERR_INSIDE_OTHER_REPO": "Das Config-Verzeichnis liegt als Unterverzeichnis in einem größeren Git-Repository ({0}). NiCo legt darin kein eigenes Repository an – das äußere könnte die Config sonst nicht mehr aufnehmen. Sicherungspunkte gibt es für diese Config deshalb nicht; wer sie braucht, legt die Config in ein eigenes Verzeichnis.",
-  "errors.ERR_DRY_UPDATE_FAILED": "nix flake update ist fehlgeschlagen:\n{0}",
   "errors.ERR_DRY_GONE": "Das Ergebnis dieses Dry-Runs ist nicht mehr verfügbar – inzwischen liefen weitere. Bitte den Dry-Run erneut starten.",
   "errors.ERR_NO_NIXOS_REBUILD": "nixos-rebuild wurde nicht gefunden. Läuft NiCo auf einem NixOS-System?",
   "errors.ERR_DRY_NO_NIX":       "nix-instantiate nicht gefunden. Bitte NiCo in einer NixOS-Umgebung starten.",

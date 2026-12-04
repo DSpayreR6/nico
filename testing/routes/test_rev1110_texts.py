@@ -141,11 +141,13 @@ if callable(texts_fn):
         check("keine offenen Platzhalter", not re.search(r"\bT_[A-Z]+\b|MINI_PORT|PREF_PORT|RESTART_TOKEN|THEME_CSS", page))
         evil = main._running_page.__wrapped__ if hasattr(main._running_page, "__wrapped__") else None
 for lang, texts in LANGS.items():
-    for k in KEYS + ("errors.ERR_DRY_UPDATE_FAILED",):
+    for k in KEYS:
         check(f"{lang}: {k}", bool(texts.get(k)) and texts.get(k) != "__TODO__")
 
 src = (ROOT / "nico" / "routes" / "rebuild.py").read_text(encoding="utf-8")
-check("Dry-Run: gescheitertes flake update als Code", "ERR_DRY_UPDATE_FAILED" in src)
+# ERR_DRY_UPDATE_FAILED went away on 2026-12-04 together with the flake
+# update in the dry run, which the interface never asked for.
+check("Dry-Run: kein flake update mehr", "ERR_DRY_UPDATE_FAILED" not in src)
 check("Dry-Run: unbekannter Fehler als Code", '"output": combined or "ERR_UNKNOWN"' in src)
 js = (ROOT / "nico" / "static" / "js" / "rebuild.js").read_text(encoding="utf-8")
 # Since 2026-11-26 both ways (and the restore after a reload) go through
