@@ -86,6 +86,36 @@ def flake_inputs(nixos_dir: str) -> list[str]:
                   if isinstance(target, str) and _RE_INPUT_NAME.fullmatch(name))
 
 
+def flake_input_ages(nixos_dir: str) -> dict[str, int]:
+    """When each updatable input was last changed upstream, as a Unix time:
+    `locked.lastModified` of its node in flake.lock (2026-12-06, shown in
+    the rebuild dialog next to the input). Same reading rules as
+    flake_inputs(); an input without the field is left out."""
+    from nico import configfiles
+    root = Path(nixos_dir)
+    lock = root / "flake.lock"
+    try:
+        if configfiles.link_leaves(lock, root):
+            return {}
+        data = json.loads(lock.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    nodes = data.get("nodes") if isinstance(data, dict) else None
+    if not isinstance(nodes, dict):
+        return {}
+    root_node = nodes.get(data.get("root") or "root") or {}
+    inputs = root_node.get("inputs") if isinstance(root_node, dict) else None
+    ages: dict[str, int] = {}
+    for name in flake_inputs(nixos_dir):
+        target = (inputs or {}).get(name)
+        node = nodes.get(target) if isinstance(target, str) else None
+        locked = node.get("locked") if isinstance(node, dict) else None
+        ts = locked.get("lastModified") if isinstance(locked, dict) else None
+        if isinstance(ts, int) and ts > 0:
+            ages[name] = ts
+    return ages
+
+
 def pick_inputs(nixos_dir: str, requested) -> tuple[list[str], str | None]:
     """The inputs a rebuild should update: ([], None) for all of them.
 

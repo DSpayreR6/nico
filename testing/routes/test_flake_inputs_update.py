@@ -59,8 +59,8 @@ def check(label, cond, got=None):
 LOCK = {
     "nodes": {
         "home-manager": {"inputs": {"nixpkgs": ["nixpkgs"]}, "locked": {"rev": "a"}},
-        "nixpkgs": {"locked": {"rev": "b"}},
-        "solidcraft": {"locked": {"rev": "c"}},
+        "nixpkgs": {"locked": {"rev": "b", "lastModified": 1796087880}},
+        "solidcraft": {"locked": {"rev": "c", "lastModified": 1796316197}},
         "root": {"inputs": {"home-manager": "home-manager", "nixpkgs": "nixpkgs",
                             "solidcraft": "solidcraft", "pkgs2": ["nixpkgs"]}},
     },
@@ -127,11 +127,13 @@ H = {"X-CSRF-Token": csrf, "Content-Type": "application/json"}
 
 print("4. Route flake-inputs")
 r = c.get("/api/rebuild/flake-inputs")
-check("ohne flake.nix: leer", r.get_json() == {"inputs": []}, r.get_json())
+check("ohne flake.nix: leer", r.get_json() == {"inputs": [], "modified": {}}, r.get_json())
 (cfg / "flake.nix").write_text("{ outputs = { ... }: { }; }\n", encoding="utf-8")
 r = c.get("/api/rebuild/flake-inputs")
-check("mit flake.nix: Liste", r.get_json() == {"inputs": ["home-manager", "nixpkgs", "solidcraft"]},
-      r.get_json())
+d = r.get_json() or {}
+check("mit flake.nix: Liste", d.get("inputs") == ["home-manager", "nixpkgs", "solidcraft"], d)
+check("Datum je Eingang aus flake.lock (ohne Feld: weggelassen)",
+      d.get("modified") == {"nixpkgs": 1796087880, "solidcraft": 1796316197}, d.get("modified"))
 
 print("5. Terminal-Skript und Ablehnung")
 rb.switch_unit_busy = lambda: False

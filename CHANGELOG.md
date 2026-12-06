@@ -7,7 +7,7 @@
 - Validator rules grouped by severity (errors, warnings, notes), each group with a switch for all its rules and "n of m off" in the heading; switching off all error rules asks first
 - Failed rebuild or dry run: a "What happened?" box explains the Nix error in plain words (syntax error, unknown option, wrong value, unfree/broken package, failed package build with the last lines of its output, …) and names file and line; a click opens the file there
 - Rebuild dialog: only *Update flake* and *Safe rebuild* (with a line naming its limits) are shown; mode, limits, Nix messages, terminal and command line moved to *More options*, closed the first time – while closed, the defaults apply
-- Update flake: under *More options* single inputs can be picked (`nix flake update <input> …`), e.g. only one input while nixpkgs stays; the choice applies to this rebuild only
+- Update flake: under *More options* single inputs can be picked (`nix flake update <input> …`), e.g. only one input while nixpkgs stays; the choice applies to this rebuild only; each input shows how old its locked state is (from flake.lock)
 
 - Foreign-file dialog: besides *Include* and *Exclude* a file can be *Deleted* (in red, one confirmation for all of them before anything is removed)
 

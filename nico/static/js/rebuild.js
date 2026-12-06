@@ -159,6 +159,21 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
   let defaultVerbose  = false;    // likewise
   let moreOpen        = false;    // "Weitere Optionen" open at the start
   let flakeInputs     = [];       // names from flake.lock, for single updates
+  let inputModified   = {};       // name → Unix time of its locked state
+  // How old an input's locked state is, next to its name (Martin,
+  // 2026-12-06: only here, not in the flake panel – its layout has no room
+  // and the inputs there are Nix-Brix). Weeks from 14 days, months from 60,
+  // so only "1 day" needs a singular.
+  const _inputAge = name => {
+    const ts = inputModified[name];
+    if (!Number.isInteger(ts)) return '';
+    const days = Math.max(0, Math.floor((Date.now() / 1000 - ts) / 86400));
+    if (days === 0) return t('rebuild.ageToday');
+    if (days === 1) return t('rebuild.ageDay');
+    if (days < 14)  return t('rebuild.ageDays', String(days));
+    if (days < 60)  return t('rebuild.ageWeeks', String(Math.floor(days / 7)));
+    return t('rebuild.ageMonths', String(Math.floor(days / 30)));
+  };
   // Limits of the safe rebuild. `safeHint` is what NiCo suggests for this
   // machine (buildlimits.py), `stored*` what the user typed in earlier;
   // null means "automatic", so the suggestion is recalculated every time.
@@ -183,6 +198,7 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
         : null,
     ]);
     if (Array.isArray(inp?.inputs)) flakeInputs = inp.inputs.filter(n => typeof n === 'string');
+    if (inp?.modified && typeof inp.modified === 'object') inputModified = inp.modified;
     moreOpen           = !!app.rebuild_more_open;
     // The suggestion reads /proc/meminfo – only once the safe rebuild is
     // chosen, which is the user's consent (Martin, 2026-11-21); the line
@@ -279,7 +295,9 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
           <div style="display:flex;flex-direction:column;gap:2px;padding-left:14px;border-left:2px solid var(--border,#444)">
             ${flakeInputs.map(n => `
             <label class="toggle-row" style="cursor:pointer">
-              <span>${escHtml(n)}</span>
+              <span>${escHtml(n)}${_inputAge(n)
+                ? ` <span class="_rbo-input-age" style="color:var(--subtext0);font-size:0.9em">· ${escHtml(_inputAge(n))}</span>`
+                : ''}</span>
               <span class="toggle-wrap">
                 <input type="checkbox" class="_rbo-input" data-name="${escHtml(n)}" checked>
                 <span class="toggle-track"><span class="toggle-thumb"></span></span>

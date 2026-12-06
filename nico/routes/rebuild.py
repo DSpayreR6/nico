@@ -1057,13 +1057,16 @@ def register(app, ctx):
     @app.route("/api/rebuild/flake-inputs")
     def rebuild_flake_inputs():
         """Inputs of the flake for "update only these" in the rebuild dialog
-        (prebuild.flake_inputs); empty without flakes or flake.lock."""
+        (prebuild.flake_inputs), with `modified`: name → Unix time of the
+        locked state (prebuild.flake_input_ages) for the age shown next to
+        each. Empty without flakes or flake.lock."""
         nixos_dir, err = _require_setup()
         if err:
             return err
         if not config_manager.flake_mode(nixos_dir):
-            return jsonify({"inputs": []})
-        return jsonify({"inputs": prebuild.flake_inputs(nixos_dir)})
+            return jsonify({"inputs": [], "modified": {}})
+        return jsonify({"inputs": prebuild.flake_inputs(nixos_dir),
+                        "modified": prebuild.flake_input_ages(nixos_dir)})
 
     @app.route("/api/rebuild/safe-suggest")
     def rebuild_safe_suggest():

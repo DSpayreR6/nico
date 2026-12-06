@@ -144,7 +144,9 @@ try:
     print("\n5. Einzelne Flake-Eingänge")
     (cfg / "flake.nix").write_text("{ outputs = { ... }: { }; }\n", encoding="utf-8")
     (cfg / "flake.lock").write_text(json.dumps({
-        "nodes": {"home-manager": {}, "nixpkgs": {}, "solidcraft": {},
+        "nodes": {"home-manager": {},
+                  "nixpkgs": {"locked": {"lastModified": int(time.time()) - 5 * 86400 - 60}},
+                  "solidcraft": {"locked": {"lastModified": int(time.time()) - 70 * 86400}},
                   "root": {"inputs": {"home-manager": "home-manager", "nixpkgs": "nixpkgs",
                                       "solidcraft": "solidcraft", "x": ["nixpkgs"]}}},
         "root": "root", "version": 7}), encoding="utf-8")
@@ -152,6 +154,13 @@ try:
     open_dialog()
     names = d.execute_script("return [...document.querySelectorAll('._rbo-input')].map(c => c.dataset.name);")
     check("drei Eingänge, follows weggelassen", names == ["home-manager", "nixpkgs", "solidcraft"], names)
+    ages = d.execute_script(
+        "return Object.fromEntries([...document.querySelectorAll('._rbo-input')].map(c => ["
+        "  c.dataset.name, c.closest('label').querySelector('._rbo-input-age')?.textContent.trim() || '']));")
+    check("Alter hinter dem Namen (5 Tage, 2 Monate)",
+          "5" in ages.get("nixpkgs", "") and "2" in ages.get("solidcraft", "")
+          and not any("{0}" in v or "rebuild." in v for v in ages.values()), ages)
+    check("ohne Datum kein Alter", ages.get("home-manager") == "", ages)
     flake_on = checked("_rbo-flake-update")
     if flake_on:
         click("_rbo-flake-update")
