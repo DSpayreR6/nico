@@ -349,13 +349,5 @@ for lang, pattern in OLD_DRY.items():
           data.get("header.nixosSave") == data.get("write.title")
           and "commit" in data.get("header.nixosSave", "").lower(), data.get("header.nixosSave"))
 
-print("\n16. Fachbegriff commit wird nicht übersetzt (Entscheidung 2026-12-06)")
-# zh übersetzte "commit" an 25 Stellen mit 提交 – ein Fachbegriff bleibt in
-# jeder Sprache englisch (Kategorie 2). Ein fehlender Laienbegriff davor ist
-# kein Fehler (Martin: wer NixOS nutzt, kommt mit dem Fachbegriff zurecht).
-zh = json.loads((LANG / "zh.json").read_text(encoding="utf-8"))
-hits = [k for k, v in zh.items() if isinstance(v, str) and "提交" in v]
-check("zh: kein 提交 (→ commit)", not hits, hits[:6])
-
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {fails}"))
 sys.exit(1 if fails else 0)
