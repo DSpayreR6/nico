@@ -124,9 +124,11 @@ try:
         return d.execute_async_script("""
             const done = arguments[arguments.length - 1];
             const csrf = document.querySelector('meta[name=csrf-token]').content;
-            fetch('/api/file/' + encodeURIComponent('raw.nix'), {method:'POST',
+            // The text mode's only write path since 2026-12-06 (T15).
+            fetch('/api/file', {method:'POST',
               headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
-              body: JSON.stringify({content: arguments[0], force: arguments[1]})
+              body: JSON.stringify({files: [{path: 'raw.nix', content: arguments[0]}],
+                                    force: arguments[1]})
             }).then(r=>r.json()).then(done);
         """, nested_text, force)
 

@@ -2027,15 +2027,18 @@ const Sidebar = (() => {
     }
 
     try {
-      const send = async overwrite => {
+      // overwrite: answer to "changed outside"; force: answer to a new nesting.
+      let overwrite = false;
+      let force = false;
+      const send = async () => {
         const res = await csrfFetch('/api/file', {
           method:  'POST',
           headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ files: [{ path, content, base: _rawEditBase }], overwrite }),
+          body:    JSON.stringify({ files: [{ path, content, base: _rawEditBase }], overwrite, force }),
         });
         return res.json();
       };
-      let data = await send(false);
+      let data = await send();
       // Changed outside NiCo since the editor was filled (F3): the user
       // decides. Cancel leaves the disk as it is and the text in the editor.
       if (data.error === 'ERR_CHANGED_OUTSIDE') {
@@ -2055,13 +2058,29 @@ const Sidebar = (() => {
           return false;
         }
         if (choice !== 'overwrite') return false;
-        data = await send(true);
+        overwrite = true;
+        data = await send();
+      }
+      // The text brings in a brick inside a brick (lost on 2026-11-20, back
+      // 2026-12-06): not a refusal – the markers are visible right here and
+      // keeping them can be deliberate. The user decides; back = nothing saved.
+      if (data.error === 'ERR_BRICK_NESTED') {
+        if (!await _showNestedBricksModal(data.nested, 'confirm')) return false;
+        force = true;
+        data = await send();
       }
       if (data.success) {
+        reportNestedBricks(data.nested);
         if (data.bases?.[path]) _rawEditBase = data.bases[path];
         _rawEditOrig = body;
         refreshUnsaved();
-        showToast(t('sidebar.rawSaveOk'), 'success');
+        // Uploaded afterwards like a form save, when both switches ask for it.
+        if (data.pushed) {
+          showToast(t('git.pushAutoSuccess'), 'success');
+        } else {
+          showToast(t('sidebar.rawSaveOk'), 'success');
+          if (data.push_error) _showGitPushErrorModal(data.push_error, data.push_error_code);
+        }
         await _recheckMappable(path);
         return true;
       } else {

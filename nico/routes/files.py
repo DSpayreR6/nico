@@ -33,7 +33,9 @@ from ..core import (
     restructured_text as _restructured_text,
     restructure_file as _restructure_file,
     restructure_unfaithful as _restructure_unfaithful,
+    push_after_save as _push_after_save,
 )
+from ..brix import find_nested_bricks as _find_nested_bricks, new_nested_bricks as _new_nested_bricks
 from ..fidelity import NotFaithful
 
 
@@ -678,6 +680,10 @@ def register(app, ctx):
             except git_manager.BackupError as exc:
                 return jsonify({"error": "ERR_RESTRUCTURE_BACKUP", "detail": str(exc)}), 500
 
+        # Every file is checked and prepared before the first one is written:
+        # a refusal (managed file, new nesting) must not leave the files
+        # before it saved and the rest not.
+        prepared: list[tuple[str, Path, str, str]] = []   # rel, target, content, before
         for f in files:
             rel  = (f.get("path") or "").strip()
             content = f.get("content", "")
@@ -691,40 +697,65 @@ def register(app, ctx):
             if target.suffix != '.nix':
                 return jsonify({"error": "ERR_NOT_NIX"}), 400
             try:
-                # Refuse to overwrite NiCo-managed files unless explicitly in raw mode.
-                # A file NiCo cannot represent has no other mode: there the
-                # raw editor is the only way to change it at all.
-                if target.name in ('configuration.nix', 'flake.nix'):
-                    try:
-                        existing = target.read_text(encoding='utf-8')
-                    except OSError:
-                        existing = ''
-                    if _effective_panel_mode(nixos_dir, existing) != 'r' and \
-                            not _file_unmappable(nixos_dir, rel, existing):
-                        return jsonify({"error": "ERR_MANAGED_FILE"}), 400
+                existing = target.read_text(encoding='utf-8') if target.exists() else ''
+            except OSError:
+                existing = ''
+            # Refuse to overwrite NiCo-managed files unless explicitly in raw mode.
+            # A file NiCo cannot represent has no other mode: there the
+            # raw editor is the only way to change it at all.
+            if target.name in ('configuration.nix', 'flake.nix'):
+                if _effective_panel_mode(nixos_dir, existing) != 'r' and \
+                        not _file_unmappable(nixos_dir, rel, existing):
+                    return jsonify({"error": "ERR_MANAGED_FILE"}), 400
 
-                _cfg_s   = config_manager.load_config_settings(nixos_dir)
-                _hm_dir  = _cfg_s.get("hm_dir", "home").strip() or "home"
-                _rel_parts = Path(rel).parts
-                is_hm_path = len(_rel_parts) >= 2 and _rel_parts[0] == _hm_dir
-                if is_hm_path or _classify_filename(target.name) == 'hm':
-                    content, _ = _normalize_hm_content(content)
-                # Recompute nico-version hash for NiCo-managed files saved in raw mode
-                ftype = _get_nico_type(content)
-                if ftype:
-                    content = _set_type_in_content(content, ftype)
+            _cfg_s   = config_manager.load_config_settings(nixos_dir)
+            _hm_dir  = _cfg_s.get("hm_dir", "home").strip() or "home"
+            _rel_parts = Path(rel).parts
+            is_hm_path = len(_rel_parts) >= 2 and _rel_parts[0] == _hm_dir
+            if is_hm_path or _classify_filename(target.name) == 'hm':
+                content, _ = _normalize_hm_content(content)
+            # Recompute nico-version hash for NiCo-managed files saved in raw mode
+            ftype = _get_nico_type(content)
+            if ftype:
+                content = _set_type_in_content(content, ftype)
+            prepared.append((rel, target, content, existing))
+
+        # A brick start marker inside an open brick hides the inner brick
+        # from NiCo, and it dies with the outer one (b60eaec, 2026-09-16).
+        # A nesting this save introduces is a question, not a refusal: the
+        # markers are visible in the editor and keeping them can be
+        # deliberate; `force` is the answer. One already on disk is written
+        # and reported, or a single nesting would lock the file. Lost from
+        # the text mode on 2026-11-20 (24571f9), when the editor that asked
+        # went and this route, which never checked, was left (found
+        # 2026-12-06 while checking revision finding T15).
+        if not body.get("force"):
+            introduced = [{**n, "file": rel} for rel, _t, content, before in prepared
+                          for n in _new_nested_bricks(before, content)]
+            if introduced:
+                return jsonify({"error": "ERR_BRICK_NESTED", "nested": introduced}), 409
+
+        for rel, target, content, _before in prepared:
+            try:
                 atomic.write_text(target, content)
-                written.append(rel)
-                # The file as this save left it (hash, Home Manager
-                # normalisation) is the editor's new base.
-                bases[rel] = outside.loaded(target, content)
             except OSError:
                 return jsonify({"error": "ERR_FILE_WRITE"}), 500
+            written.append(rel)
+            # The file as this save left it (hash, Home Manager
+            # normalisation) is the editor's new base.
+            bases[rel] = outside.loaded(target, content)
 
+        result: dict = {"success": True, "written": written, "bases": bases}
         if written:
             git_manager.auto_commit(nixos_dir)
-
-        return jsonify({"success": True, "written": written, "bases": bases})
+            nested = [{**n, "file": rel} for rel, _t, content, _b in prepared
+                      for n in _find_nested_bricks(content)]
+            if nested:
+                result["nested"] = nested
+            # Upload like the form does, when both switches ask for it
+            # (core.push_after_save); the text mode never did.
+            result.update(_push_after_save(nixos_dir))
+        return jsonify(result)
 
     @app.route("/api/file/set-type", methods=["POST"])
     def set_file_type():

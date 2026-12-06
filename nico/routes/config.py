@@ -12,12 +12,10 @@ from flask import jsonify, request
 from .. import atomic, buildlimits, config_manager, generator, git_manager, importer, outside, validator
 from ..brix import extract_brick_blocks, brix_content_to_bricks
 from ..core import (
-    NestedBricksError as _NestedBricksError,
     file_in_raw_mode as _file_in_raw_mode,
     flake_is_managed as _flake_is_managed,
     keep_unmodelled as _keep_unmodelled,
     read_config_file as _read_config_file,
-    write_raw_config_file as _write_raw_config_file,
     load_and_normalize_config as _load_and_normalize_config,
     push_after_save as _push_after_save,
     run_enabled_validation as _run_enabled_validation,
@@ -589,28 +587,10 @@ def register(app, ctx):
             return jsonify({"error": "ERR_FILE_READ"}), 500
         return jsonify(result)
 
-    @app.route("/api/file/<path:rel_path>", methods=["POST"])
-    def write_file_raw(rel_path):
-        if err := _check_csrf():
-            return err
-        nixos_dir, err = _require_setup()
-        if err:
-            return err
-        body = request.get_json(silent=True) or {}
-        try:
-            result = _write_raw_config_file(nixos_dir, rel_path,
-                                            body.get("content", ""),
-                                            label=body.get("label", ""),
-                                            force=bool(body.get("force")))
-        except _NestedBricksError as exc:
-            # 409: the write is possible, it just needs a decision first.
-            return jsonify({"error": "ERR_BRICK_NESTED", "nested": exc.nested}), 409
-        except ValueError as exc:
-            return _core_file_error(exc, suffix_code="ERR_FILE_TYPE",
-                                    outside_code="ERR_PATH_OUTSIDE")
-        except OSError:
-            return jsonify({"error": "ERR_WRITE"}), 500
-        return jsonify(result)
+    # POST /api/file/<path> removed 2026-12-06 (revision finding T15): no
+    # caller since 2026-11-20, and the one text-mode write path left is
+    # POST /api/file (routes/files.py), which now asks about a new nesting
+    # and uploads after saving like this route did.
 
     @app.route("/api/config/left-out")
     def config_left_out():
