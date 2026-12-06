@@ -19,7 +19,21 @@ Create one directory per test configuration under `testing/configs/`. Put the
 complete original configuration into `original/`. The runner clears and rewrites
 `result/`.
 
-## Run
+## Run everything (roundtrip and all route tests)
+
+```bash
+nix-shell shell.nix --run "python testing/check.py"
+```
+
+Runs `testing/run.py` and then every `testing/routes/test_*.py` – collected
+by name, so a new test file is part of it as soon as it exists. Each route
+test gets an empty `XDG_CONFIG_HOME` of its own. Exit code 0 only when all
+pass; failed ones are listed at the end with the tail of their output.
+`--no-roundtrip` skips the roundtrip, `-k detach` runs only route tests
+whose file name contains `detach`. The browser tests are separate, see
+`testing/ui/README.md`.
+
+## Run the roundtrip only
 
 ```bash
 python3 testing/run.py
