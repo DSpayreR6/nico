@@ -52,7 +52,7 @@ class Rule:
     reads: str = ""
 
 
-from .hostread import HARDWARE as _RH, VALIDATOR as _RV  # noqa: E402
+from .hostread import HARDWARE as _RH, VALIDATOR as _RV, GENERATIONS as _RG  # noqa: E402
 # The config's own .nix files - no links out of it, no hidden directories
 # (configfiles.py, revision 2026-11-25 S1/S2: the rules used to read the file
 # at the other end of such a link, which is reading outside the config).
@@ -247,6 +247,10 @@ ALL_RULES: list[Rule] = [
          "Swapfile in Snapshot-Subvolume",
          "Warnt wenn ein Btrfs-Swapfile im selben Subvolume liegt wie eine Snapper-Config – Btrfs kann dieses Subvolume dann nicht mehr snapshotten.",
          "warning", host_local=True, reads=_RV),
+    Rule("old_generations_no_gc",
+         "Alte Systemstände ohne Aufräumen",
+         "Weist darauf hin, wenn auf diesem Rechner Systemstände älter als 30 Tage liegen und in der Config kein automatisches Aufräumen (nix.gc) eingeschaltet ist.",
+         "info", host_local=True, reads=_RG),
     Rule("host_checks_pending",
          "Ungeprüfte Hosts",
          "Meldet Hosts, deren rechnerabhängige Prüfungen noch nie oder nur mit einem älteren Config-Stand gelaufen sind.",
@@ -381,6 +385,17 @@ def _host_read_off(kind: str, rule_ids: list) -> Finding:
     """
     from . import hostread
     labels = ", ".join(RULE_MAP[r].label for r in rule_ids if r in RULE_MAP)
+    if kind == hostread.GENERATIONS:
+        # Since 2026-12-06 (old_generations_no_gc): its own key, so the
+        # button releases the generation list, not the validator reads.
+        return Finding(
+            rule_id=HOST_READ_OFF, severity="info",
+            message="Alte Systemstände nicht geprüft – NiCo darf die Systemstände "
+                    "dieses Rechners nicht lesen.",
+            message_key="validator.f.host_read_off_generations", params=[],
+            detail=f"Übersprungen: {labels}.",
+            detail_key="validator.d.host_read_off", detail_params=[],
+        )
     if kind == hostread.HARDWARE:
         return Finding(
             rule_id=HOST_READ_OFF, severity="info",
@@ -3545,6 +3560,70 @@ def _rule_btrfs_without_btrfs(nixos_dir: str, config: dict, is_flake: bool,
 
 # ── Rules: host-local swap / snapshot conflict ────────────────────────────────
 
+GC_OLD_DAYS = 30
+
+
+def _gc_automatic(nixos_dir: str, host: str | None) -> bool:
+    """Is automatic garbage collection on in the written config of `host`?
+    `nix.gc.automatic = true` in any spelling, form or Nix-Brick; only active
+    assignments (a deactivated brick or a commented-out line does not)."""
+    from . import nix_parser as _np
+    for _f, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            if a.path == ("nix", "gc", "automatic") and \
+                    _active_value(a.value_text or "").strip() == "true":
+                return True
+    return False
+
+
+def _rule_old_generations_no_gc(nixos_dir: str, config: dict, is_flake: bool,
+                                host: str | None = None,
+                                _generations=None, _now=None) -> list[Finding]:
+    """System states older than GC_OLD_DAYS on this machine, and no automatic
+    garbage collection in the config (Martin, 2026-12-06).
+
+    Every rebuild keeps the previous system; without `nix.gc` nothing ever
+    goes, the disk fills up quietly and the boot menu grows. NiCo has the
+    switch in the form already (Nix settings → garbage collection) - a tool
+    of its own for cleaning up would be a second one. Reads the generation
+    list of this machine (release read_host_generations, vorgaben.txt) and
+    stays quiet for another host: its states are not here to see.
+    `_generations`/`_now` are for the tests.
+    """
+    from datetime import datetime
+    this_host = running_host()
+    if host and this_host and host != this_host:
+        return []
+    if _gc_automatic(nixos_dir, host):
+        return []
+    if _generations is None:
+        from . import generations as _gen
+        _generations = _gen.list_generations()
+    now = _now or datetime.now()
+    old = []
+    for g in _generations:
+        try:
+            when = datetime.strptime(g.date, "%Y-%m-%d %H:%M")
+        except (TypeError, ValueError):
+            continue
+        if (now - when).days > GC_OLD_DAYS:
+            old.append(g)
+    if not old:
+        return []
+    oldest = min(g.date for g in old)[:10]
+    return [Finding(
+        rule_id="old_generations_no_gc",
+        severity="info",
+        message=f"{len(old)} Systemstände sind älter als {GC_OLD_DAYS} Tage, "
+                "und automatisches Aufräumen ist aus.",
+        message_key="validator.f.old_generations_no_gc", params=[len(old), GC_OLD_DAYS],
+        detail=f"Der älteste ist vom {oldest}. Alte Systemstände belegen Platz und "
+               "verlängern das Bootmenü. Einschalten im Panel unter Nix & System → "
+               "Automatische Garbage Collection.",
+        detail_key="validator.d.old_generations_no_gc", detail_params=[oldest],
+    )]
+
+
 def _rule_swap_in_snapshot(nixos_dir: str, config: dict, is_flake: bool,
                            host: str | None = None) -> list[Finding]:
     # The written state, not the form: Snapper in a Nix-Brick counts too.
@@ -3881,6 +3960,7 @@ _RULE_FNS: dict[str, object] = {
     "snapper_btrfs":          _rule_snapper_btrfs,
     "btrfs_without_btrfs":    _rule_btrfs_without_btrfs,
     "swap_in_snapshot":       _rule_swap_in_snapshot,
+    "old_generations_no_gc":  _rule_old_generations_no_gc,
     "host_checks_pending":    _rule_host_checks_pending,
     "snapper_in_host":        _rule_snapper_in_host,
     "git_missing_gitignore":  _rule_git_missing_gitignore,

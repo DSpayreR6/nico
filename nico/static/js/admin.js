@@ -1135,7 +1135,9 @@ function _showValidationResults(findings, opts = {}) {
              data-i18n="admin.gitignore.goToSettings">${t('admin.gitignore.goToSettings')}</button>`
         : f.rule_id === 'host_read_off'
           ? hostReadButton(f.message_key === 'validator.f.host_read_off_hardware'
-                           ? 'read_host_hardware' : 'read_host_validator')
+                           ? 'read_host_hardware'
+                           : f.message_key === 'validator.f.host_read_off_generations'
+                           ? 'read_host_generations' : 'read_host_validator')
           : '';
       return `<div class="git-guard-card" style="align-items:flex-start">
         <span style="color:${color};font-size:16px;flex-shrink:0;margin-top:1px">${icon}</span>

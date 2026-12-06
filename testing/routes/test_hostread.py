@@ -113,7 +113,8 @@ off = [f for f in found if f["rule_id"] == "host_read_off"]
 check("keine Falle ausgelöst", not calls, calls)
 check("je Freigabe ein Hinweis",
       sorted(f["message_key"] for f in off)
-      == ["validator.f.host_read_off_hardware", "validator.f.host_read_off_validator"], off)
+      == ["validator.f.host_read_off_generations",      # since 2026-12-06
+          "validator.f.host_read_off_hardware", "validator.f.host_read_off_validator"], off)
 check("Hinweis ist info", all(f["severity"] == "info" for f in off))
 skipped_ids = {"user_no_password", "user_uid_system", "group_gid_system", "hardware_matches",
                "state_version_future", "snapper_btrfs", "btrfs_without_btrfs", "swap_in_snapshot"}
@@ -131,7 +132,12 @@ calls.clear()
 found = validator.run_validation(str(cfg), ALL, config_manager.load_config(str(cfg)) or {})
 check("liest wieder (uids, gids, Hardware)",
       {"_system_uids", "_system_gids", "local_device_ids"} <= set(calls), sorted(set(calls)))
-check("kein Hinweis host_read_off", not [f for f in found if f["rule_id"] == "host_read_off"])
+# Since 2026-12-06 a third release (system states, old_generations_no_gc)
+# has its own notice; this step releases validator and hardware only.
+check("kein Hinweis host_read_off für Validator und Hardware",
+      not [f for f in found if f["rule_id"] == "host_read_off"
+           and f["message_key"] != "validator.f.host_read_off_generations"],
+      [f["message_key"] for f in found if f["rule_id"] == "host_read_off"])
 client.patch("/api/app/settings", headers=hdr,
              data=json.dumps({"read_host_validator": False, "read_host_hardware": False}))
 
