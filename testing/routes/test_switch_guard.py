@@ -1,7 +1,24 @@
-"""Test: Zweiter Rebuild wird abgelehnt, solange die Umstellung noch läuft."""
-import sys, json, pathlib, subprocess, types
+"""Test: Zweiter Rebuild wird abgelehnt, solange die Umstellung noch läuft.
+
+Legt seine Wegwerf-Config und sein XDG_CONFIG_HOME selbst an (2026-12-06):
+vorher lief er gegen die Einstellungen, die gerade galten, und schlug mit
+leerem Einstellungsverzeichnis fehl – die Routen antworteten ERR_NOT_SETUP,
+bevor die Prüfung auf ERR_SWITCH_RUNNING drankam.
+"""
+import os, sys, json, pathlib, subprocess, tempfile, types
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
+
+xdg = pathlib.Path(tempfile.mkdtemp(prefix="nico-xdg-"))
+os.environ["XDG_CONFIG_HOME"] = str(xdg)
+cfg = pathlib.Path(tempfile.mkdtemp(prefix="nico-cfg-"))
+(xdg / "nico").mkdir(parents=True)
+(xdg / "nico" / "settings.json").write_text(
+    json.dumps({"nixos_config_dir": str(cfg), "language": "de", "git_sync": False}),
+    encoding="utf-8")
+(cfg / "config.json").write_text(json.dumps({"hosts_dir": "hosts"}), encoding="utf-8")
+(cfg / "configuration.nix").write_text("{ ... }: { }\n", encoding="utf-8")
+
 from nico.routes import rebuild as rb
 
 fails = []
