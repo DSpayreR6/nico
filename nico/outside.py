@@ -33,12 +33,29 @@ Memory only, by design: the state belongs to the forms open in this process.
 """
 from __future__ import annotations
 
+import contextvars
 import difflib
 import hashlib
 import threading
 from pathlib import Path
 
-_known: dict[str, str] = {}
+# Which browser tab the current request comes from (X-NiCo-Tab, set by
+# server.py before every request). None outside a request and for clients
+# that do not send it. Found 2026-12-06 (Martin, two tabs): NiCo's own last
+# write counted as "not from outside" whichever tab had made it, so tab 2
+# took tab 1's save for its own and overwrote it - a new user created in
+# tab 1 was gone after tab 2 saved. Now that exemption holds for the tab
+# that wrote only.
+_tab: contextvars.ContextVar[str | None] = contextvars.ContextVar("nico_tab", default=None)
+
+
+def set_tab(tab: str | None) -> None:
+    """The tab of the request being handled (server.py, before_request)."""
+    _tab.set(tab or None)
+
+
+# path → (content NiCo wrote last, tab that wrote it or None)
+_known: dict[str, tuple[str, str | None]] = {}
 # Contents forms were filled from, by (file, digest): what the diff for a
 # stale form compares against. A few per file are enough - one per open tab.
 _loaded: dict[str, dict[str, str]] = {}
@@ -62,24 +79,27 @@ def digest(content: str | bytes) -> str:
 
 
 def remember(path: str | Path, content: str | bytes) -> None:
-    """Record `content` as the state NiCo itself wrote to `path`."""
+    """Record `content` as the state NiCo itself wrote to `path`, and the
+    tab whose request wrote it."""
     if Path(path).suffix != ".nix":
         return
     with _lock:
-        _known[_key(path)] = _text(content)
+        _known[_key(path)] = (_text(content), _tab.get())
 
 
-def set_known(path: str | Path, content: str | None) -> None:
-    """Put back what known() said before - for atomic.Rollback, whose
+def set_known(path: str | Path, record) -> None:
+    """Put back what known() returned before - for atomic.Rollback, whose
     restoring write must not make an old state count as written by NiCo."""
     with _lock:
-        if content is None:
+        if record is None:
             _known.pop(_key(path), None)
         else:
-            _known[_key(path)] = content
+            _known[_key(path)] = record
 
 
-def known(path: str | Path) -> str | None:
+def known(path: str | Path):
+    """What NiCo wrote last to `path`: (content, tab) or None. Opaque to
+    callers - hand it back to set_known() as it is."""
     with _lock:
         return _known.get(_key(path))
 
@@ -98,9 +118,16 @@ def loaded(path: str | Path, content: str | bytes) -> str:
 
 
 def changed_outside(path: str | Path, base: str | None = None) -> bool:
-    """True if `path` on disk is neither the form's base nor NiCo's last write."""
-    mine = known(path)
-    if base is None and mine is None:
+    """True if `path` on disk is neither the form's base nor a state this
+    tab wrote itself.
+
+    NiCo's last write is exempt only when it came from the same tab as this
+    request, or when one of the two carries no tab (an older client, a job
+    without a request) - as before. Written by another tab, the disk state
+    is compared with this form's base like any other change.
+    """
+    record = known(path)
+    if base is None and record is None:
         return False
     try:
         now = Path(path).read_text(encoding="utf-8")
@@ -109,8 +136,10 @@ def changed_outside(path: str | Path, base: str | None = None) -> bool:
         # from old values. Counted as unchanged before (finding 4). Only
         # with a base - without one no form says it was loaded from it.
         return base is not None
-    if mine is not None and now == mine:
-        return False
+    if record is not None and now == record[0]:
+        writer, me = record[1], _tab.get()
+        if writer is None or me is None or writer == me or base is None:
+            return False
     if base is None:
         return True
     return digest(now) != base
@@ -154,7 +183,8 @@ def diff(path: str | Path, label: str, base: str | None = None) -> dict:
     with _lock:
         before = _loaded.get(_key(path), {}).get(base or "")
     if before is None:
-        before = known(path) or ""
+        record = known(path)
+        before = record[0] if record else ""
     try:
         now = Path(path).read_text(encoding="utf-8")
     except OSError:

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template, request
 
-from . import config_manager, git_manager, routes, validator
+from . import config_manager, git_manager, outside, routes, validator
 from .core import apply_import_result as _apply_import_result_core
 from .core import reimport_flake as _reimport_flake_core
 from .core import validate_user_path as _validate_user_path
@@ -109,6 +109,14 @@ def create_app() -> Flask:
     # resolve to 127.0.0.1 and read API responses from a browser. Reject any
     # request whose Host header is not a local one.
     _ALLOWED_HOST_NAMES = {"127.0.0.1", "localhost", "[::1]", "::1"}
+
+    @app.before_request
+    def _note_tab():
+        # Which browser tab this request comes from (core.js sends it with
+        # every /api/ request): NiCo's own last write is "not from outside"
+        # for the tab that made it only (outside.py, two-tab bug 2026-12-06).
+        tab = request.headers.get("X-NiCo-Tab", "")
+        outside.set_tab(tab[:64] if tab else None)
 
     @app.before_request
     def _check_host_header():

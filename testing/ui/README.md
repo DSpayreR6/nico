@@ -297,3 +297,13 @@ löscht nichts und lässt den Dialog offen; bestätigt wird gelöscht, der Rest
 wie gewählt behandelt. Legt in der Wegwerf-Config ein git-Repository an.
 Standard-Profil, Port 8851. Gegenstück ohne Browser:
 `testing/routes/test_t19_paket_b.py`.
+
+## test_two_tabs_ui.py
+
+Zwei Tabs, ein Formular (Martins Fund 2026-12-06), 7 Prüfungen: jeder Tab
+hat seine eigene Kennung (`NICO_TAB`, Kopfzeile `X-NiCo-Tab`); Tab A
+speichert ohne Rückfrage; Tab B mit älterem Formular bekommt das Fenster
+„Datei außerhalb von NiCo geändert“, der Stand von Tab A bleibt; „Neu
+laden“ zeigt ihn in Tab B; Tab A speichert danach weiter ohne Rückfrage.
+Zwei echte Fenster im selben Browser. Standard-Profil, Port 8853.
+Gegenstück ohne Browser: `testing/routes/test_two_tabs.py`.

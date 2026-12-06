@@ -74,12 +74,20 @@ function csrfFetch(url, options = {}) {
 // kinds released with "Allow once" go along as X-NiCo-Read-Once with every
 // request to NiCo until the page is reloaded. Nothing is stored.
 const _readOnce = new Set();
+// This page load's identity (two-tab bug, Martin 2026-12-06): NiCo's own
+// last write to a file is "not from outside" only for the tab that made it,
+// so a second tab with an older form gets the "changed meanwhile" question
+// instead of silently overwriting the first one's save (outside.py).
+// A reload is a new tab – it loads the form afresh anyway.
+const NICO_TAB = (crypto.randomUUID ? crypto.randomUUID()
+                  : String(Date.now()) + Math.random().toString(16).slice(2));
 const _plainFetch = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
   const url = typeof input === 'string' ? input : (input?.url || '');
-  if (_readOnce.size && (url.startsWith('/api/') || url.startsWith(location.origin + '/api/'))) {
+  if (url.startsWith('/api/') || url.startsWith(location.origin + '/api/')) {
     const headers = new Headers(init.headers || (typeof input === 'string' ? undefined : input.headers));
-    headers.set('X-NiCo-Read-Once', [..._readOnce].join(','));
+    headers.set('X-NiCo-Tab', NICO_TAB);
+    if (_readOnce.size) headers.set('X-NiCo-Read-Once', [..._readOnce].join(','));
     init = { ...init, headers };
   }
   return _plainFetch(input, init);
