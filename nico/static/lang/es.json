@@ -414,7 +414,7 @@
   "summary.needsReleaseNow": "NiCo muestra qué programas han cambiado si puede leer los estados del sistema de este equipo; tras dar el permiso aparecen aquí.",
   "summary.flatpak": "Los programas Flatpak se actualizan por separado y no aparecen aquí.",
   "summary.dontShow": "No volver a mostrar",
-  "rebuild.optSummary": "Mostrar después lo que ha cambiado",
+  "rebuild.optSummary": "Mostrar resumen al terminar",
   "rebuild.waiting": "Listo",
   "rebuild.running": "⏳ Rebuild en curso …",
   "rebuild.success": "Rebuild exitoso",

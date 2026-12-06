@@ -414,7 +414,7 @@
   "summary.needsReleaseNow": "NiCo shows which programs changed when it may read this machine’s system states – after the release they appear here.",
   "summary.flatpak": "Flatpak programs are updated separately and do not appear here.",
   "summary.dontShow": "Don't show again",
-  "rebuild.optSummary": "Show what changed afterwards",
+  "rebuild.optSummary": "Show summary when finished",
   "rebuild.waiting": "Ready",
   "rebuild.running": "⏳ Rebuild running …",
   "rebuild.success": "Rebuild successful",

@@ -82,6 +82,12 @@ try:
     check("Freigabe-Knöpfe", bool(js("return !!document.querySelector('.overlay [data-host-read=\"read_host_generations\"]');")))
     check("keine offenen Platzhalter", bool(txt) and "{0}" not in txt and "summary." not in txt, txt)
     check("Dauer 12 min 34 s", bool(txt) and "12 min 34 s" in txt, txt)
+    pos = js("const cb = document.getElementById('_sum-off'); const row = cb.closest('label');"
+             "const span = row.querySelector('span'); const a = span.getBoundingClientRect(),"
+             "  b = cb.closest('.toggle-wrap').getBoundingClientRect();"
+             "return {textTop: a.top, switchTop: b.top, textRight: a.right, switchLeft: b.left};")
+    check("Schalter rechts neben dem Text, nicht darunter (Martin)",
+          abs(pos["textTop"] - pos["switchTop"]) < 12 and pos["switchLeft"] >= pos["textRight"], pos)
     print("1b. Einmal erlauben: Versionen im selben Fenster")
     js("document.querySelector('.overlay [data-host-read-once=\"read_host_generations\"]').click();")
     time.sleep(1.5)

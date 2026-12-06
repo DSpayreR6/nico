@@ -414,7 +414,7 @@
   "summary.needsReleaseNow": "NiCo покажет, какие программы изменились, если ему разрешено читать состояния системы этого компьютера – после разрешения они появятся здесь.",
   "summary.flatpak": "Программы Flatpak обновляются отдельно и здесь не показываются.",
   "summary.dontShow": "Больше не показывать",
-  "rebuild.optSummary": "Показать потом, что изменилось",
+  "rebuild.optSummary": "Показать сводку по завершении",
   "rebuild.waiting": "Готов",
   "rebuild.running": "⏳ Rebuild выполняется …",
   "rebuild.success": "Rebuild успешен",

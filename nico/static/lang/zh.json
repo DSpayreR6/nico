@@ -414,7 +414,7 @@
   "summary.needsReleaseNow": "如果允许 NiCo 读取本机的系统状态，它会显示哪些程序发生了变化——授权后会显示在这里。",
   "summary.flatpak": "Flatpak 程序单独更新，不会在此显示。",
   "summary.dontShow": "以后不再显示",
-  "rebuild.optSummary": "完成后显示有哪些变化",
+  "rebuild.optSummary": "完成后显示摘要",
   "rebuild.waiting": "就绪",
   "rebuild.running": "⏳ Rebuild 运行中…",
   "rebuild.success": "Rebuild 成功",

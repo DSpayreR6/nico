@@ -414,7 +414,7 @@
   "summary.needsReleaseNow": "このコンピューターのシステム状態を読み取れる場合、どのプログラムが変わったかを NiCo が表示します。許可するとここに表示されます。",
   "summary.flatpak": "Flatpak のプログラムは別に更新されるため、ここには表示されません。",
   "summary.dontShow": "今後は表示しない",
-  "rebuild.optSummary": "終了後に変更内容を表示する",
+  "rebuild.optSummary": "完了後にまとめを表示",
   "rebuild.waiting": "準備完了",
   "rebuild.running": "⏳ Rebuild実行中 …",
   "rebuild.success": "Rebuild成功",

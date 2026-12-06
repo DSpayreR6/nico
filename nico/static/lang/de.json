@@ -424,7 +424,7 @@
   "summary.needsReleaseNow": "Welche Programme sich geändert haben, zeigt NiCo, wenn es die Systemstände dieses Rechners lesen darf – nach der Freigabe erscheinen sie hier.",
   "summary.flatpak": "Flatpak-Programme werden getrennt aktualisiert und erscheinen hier nicht.",
   "summary.dontShow": "Künftig nicht mehr anzeigen",
-  "rebuild.optSummary": "Danach zeigen, was sich geändert hat",
+  "rebuild.optSummary": "Nach Abschluss Zusammenfassung zeigen",
   "rebuild.waiting":          "Bereit",
   "rebuild.running":          "⏳ Rebuild läuft …",
   "rebuild.success":          "Rebuild erfolgreich",
