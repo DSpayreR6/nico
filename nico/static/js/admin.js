@@ -432,7 +432,7 @@ async function _remoteFlow() {
   const node = document.createElement('div');
   node.innerHTML = `
     <p class="dialog-info">${rs.remote_url ? '' : escHtml(t('git.setRemoteHint'))}
-      <a href="/help#k7-3" target="_blank" class="flow-help-link">${escHtml(t('git.setRemoteHelpLink'))}</a></p>
+      <a href="/help#k5-3" target="_blank" class="flow-help-link">${escHtml(t('git.setRemoteHelpLink'))}</a></p>
     <select class="settings-path-input flow-remote-platform">
       <option value="github">GitHub</option>
       <option value="gitlab">GitLab</option>

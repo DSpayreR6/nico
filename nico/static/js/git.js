@@ -718,7 +718,7 @@ function showForeignFilesDialog(files, mode) {
       <div class="modal">
         <div class="modal-logo">${escHtml(t(isCleanup ? 'git.foreign.cleanupTitle' : 'git.foreign.title'))}</div>
         <p>${escHtml(t(isCleanup ? 'git.foreign.cleanupBody' : 'git.foreign.body'))}
-          <a href="/help#k7-4" target="_blank"
+          <a href="/help#k5-4" target="_blank"
              style="font-size:0.85em;color:var(--blue);text-decoration:none;opacity:0.8">${escHtml(t('git.foreign.helpLink'))}</a></p>
         <div class="gsi"><div class="gsi-block">
           <div class="gsi-block-body gsi-file-list">${rows}</div>
