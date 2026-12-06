@@ -323,8 +323,8 @@ Browser: `testing/routes/test_rebuild_summary.py`.
 ## test_flake_guide_ui.py
 
 Fremde flake.nix (Martin, 2026-12-06), 9 Prüfungen: eine flake.nix mit
- im outputs-Kopf öffnet im Textmodus, links stehen Grund in Worten
+`@inputs` im outputs-Kopf öffnet im Textmodus, links stehen Grund in Worten
 und der Link „Wie wird diese flake.nix panel-fähig?“ auf
-; bei einem Syntaxfehler kein Link. Nimmt das
+`/help#k4-flake-panel`; bei einem Syntaxfehler kein Link. Nimmt das
 Beispiel aus der Hilfe als Grundlage. Legt Config und XDG selbst an,
-Port 8857. Gegenstück ohne Browser: .
+Port 8857. Gegenstück ohne Browser: `testing/routes/test_flake_panel_guide.py`.
