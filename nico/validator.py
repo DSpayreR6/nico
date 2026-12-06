@@ -3027,9 +3027,45 @@ def _rule_hm_allowunfree(nixos_dir: str, config: dict, is_flake: bool,
     )]
 
 
+_RE_PLAIN_NIX_STRING = re.compile(r'"([^"\\$]*)"')
+
+
+def _snapper_subvolumes(nixos_dir: str, host: str | None = None) -> list[dict]:
+    """Every Snapper config of the written state: [{"name", "mountpoint"}].
+
+    Read from the files rather than from the form (open list 2026-12-06,
+    item 1): Snapper set up in a Nix-Brick – usual after an import – has no
+    form entry, and both Snapper rules stayed silent for it. What the form
+    writes is in the file as well, so nothing changes for form users. Only
+    active assignments count (a deactivated brick or a commented-out line
+    does not), in any spelling, nested or dotted. A SUBVOLUME that is not a
+    plain string ("${base}/home") is left out: checking it would be a guess.
+    The files of other hosts stay out (_scoped_nix_files).
+    """
+    from . import nix_parser as _np
+    found: list[dict] = []
+    seen: set = set()
+    # Not strict: a flake config always comes with a host (the interface sends
+    # it), and a classic one builds every file for this one machine.
+    for _nix_file, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            p = a.path
+            if len(p) != 5 or p[:3] != ("services", "snapper", "configs") or p[4] != "SUBVOLUME":
+                continue
+            m = _RE_PLAIN_NIX_STRING.fullmatch(_active_value(a.value_text or "").strip())
+            if not m or not m.group(1).strip():
+                continue
+            entry = (p[3].strip('"'), m.group(1).strip())
+            if entry not in seen:
+                seen.add(entry)
+                found.append({"name": entry[0], "mountpoint": entry[1]})
+    return found
+
+
 def _rule_snapper_btrfs(nixos_dir: str, config: dict, is_flake: bool,
                         host: str | None = None) -> list[Finding]:
-    if not config.get("snapper_enable"):
+    snapper_configs = _snapper_subvolumes(nixos_dir, host)
+    if not snapper_configs:
         return []
 
     def _snapper_target(name: str, mount: str) -> str:
@@ -3039,11 +3075,9 @@ def _rule_snapper_btrfs(nixos_dir: str, config: dict, is_flake: bool,
         return label
 
     findings = []
-    for entry in (config.get("snapper_configs") or []):
-        mount = (entry.get("mountpoint") or "").strip()
-        name  = (entry.get("name") or "").strip()
-        if not mount:
-            continue
+    for entry in snapper_configs:
+        mount = entry["mountpoint"]
+        name  = entry["name"]
         target = _snapper_target(name, mount)
         if not os.path.exists(mount):
             findings.append(Finding(
@@ -3513,10 +3547,8 @@ def _rule_btrfs_without_btrfs(nixos_dir: str, config: dict, is_flake: bool,
 
 def _rule_swap_in_snapshot(nixos_dir: str, config: dict, is_flake: bool,
                            host: str | None = None) -> list[Finding]:
-    if not config.get("snapper_enable"):
-        return []
-    snapper_configs = [e for e in (config.get("snapper_configs") or [])
-                       if (e.get("mountpoint") or "").strip()]
+    # The written state, not the form: Snapper in a Nix-Brick counts too.
+    snapper_configs = _snapper_subvolumes(nixos_dir, host)
     if not snapper_configs:
         return []
 

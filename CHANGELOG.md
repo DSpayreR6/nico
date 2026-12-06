@@ -14,6 +14,7 @@
 - Skip in the pre-rebuild check now stops it; the rebuild is no longer refused as already running (also after closing the page during the check)
 - Error lines of a failed rebuild now include `CMake Error`, `make: ***` and `ninja: build stopped` – the actual cause of a failed package build was missing
 - Failed rebuild with flake update: NiCo asks whether to restore flake.lock from the last checkpoint – the unbuilt lock file was taken into the next checkpoint
+- Validator: the Snapper rules (mountpoint exists and is btrfs, swap file in a snapshotted subvolume) also see Snapper set up in a Nix-Brick – they only looked at the form before
 
 ## 0.25.0 (2026-11-26)
 
