@@ -22,6 +22,7 @@ testing/**/__pycache__/
 AGENTS.md
 CLAUDE.md
 manifest.md
+manifest.old*
 .claude/
 .claudeignore
 .codex
