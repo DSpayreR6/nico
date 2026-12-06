@@ -1624,13 +1624,19 @@ def write_config_files(
     # HM files are managed separately in hm_dir/<username>.nix.
 
     skipped_large: list[str] = []
+    unchanged = None
     if commit:
         try:
+            head_before = git_manager.get_log(nixos_dir, 1)
             _, _, skipped_large = git_manager.auto_commit(nixos_dir, label=label)
+            unchanged = git_manager.checkpoint_unchanged(nixos_dir, head_before)
         except Exception:
             pass
 
     result: dict = {"success": True, "written": written}
+    if unchanged:
+        # Nothing new to save: say which checkpoint already holds this state.
+        result["unchanged"] = unchanged
     # Never blocking here: the form write carries existing bricks along and the
     # user has no way to fix a nesting from a form – it would just refuse to save.
     nested: list[dict] = []

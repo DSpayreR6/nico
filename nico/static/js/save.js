@@ -576,7 +576,12 @@ async function _writeFilesRun() {
   });
   const data = await res.json();
   if (data.success) {
-    if (data.pushed) {
+    if (data.unchanged) {
+      // Nothing new since the last checkpoint – say so instead of a success
+      // that left no trace in the time machine (Martin's VM test 2026-12-06).
+      const when = String(data.unchanged.date || '').slice(0, 16);
+      await nicoAlert(t('write.unchanged', data.unchanged.hash, when, data.unchanged.message || ''));
+    } else if (data.pushed) {
       showToast(t('git.pushAutoSuccess'), 'success');
     } else {
       showToast(t('write.success', data.written.join(', ')));

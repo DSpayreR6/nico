@@ -185,8 +185,8 @@ check("aus gespeichert", config_manager.get_app_settings().get("rebuild_summary"
 
 print("7. Texte")
 KEYS = ["rebuild.optSummary", "summary.title", "summary.boot", "summary.downloaded", "summary.built",
-        "summary.builtNone", "summary.mine", "summary.system", "summary.rest", "summary.added",
-        "summary.removed", "summary.noVersionChange", "summary.needsRelease", "summary.flatpak",
+        "summary.builtNone", "summary.mine", "summary.system", "summary.rest", "summary.colName", "summary.colBefore",
+        "summary.colAfter", "summary.noVersionChange", "summary.needsRelease", "summary.flatpak",
         "summary.dontShow", "admin.settings.rebuildSummary", "admin.settings.rebuildSummaryHint",
         "summary.duration", "summary.durS", "summary.durMS", "summary.durHM", "summary.needsReleaseNow"]
 for p in sorted((ROOT / "nico" / "static" / "lang").glob("*.json")):

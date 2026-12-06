@@ -92,7 +92,7 @@ try:
     js("document.querySelector('.overlay [data-host-read-once=\"read_host_generations\"]').click();")
     time.sleep(1.5)
     txt = dialog_text() or ""
-    check("Versionen erscheinen ohne neuen Rebuild", "firefox" in txt and "142.0 → 143.0" in txt, txt)
+    check("Versionen erscheinen ohne neuen Rebuild", "firefox" in txt and "142.0" in txt and "143.0" in txt, txt)
     js("document.getElementById('_sum-close').click();")
     time.sleep(0.5)
     check("schließt per Knopf", dialog_text() is None)
@@ -103,8 +103,15 @@ try:
     fill("j2", True)
     close_monitor()
     txt = dialog_text() or ""
-    check("deine Programme: firefox", "firefox" in txt and "142.0 → 143.0" in txt, txt)
-    check("Kernel", "linux" in txt, txt)
+    rows = js("return [...document.querySelectorAll('.overlay .summary-table tbody tr')]"
+              ".map(r => [...r.cells].map(c => c.textContent.trim()));")
+    check("Spalten: Programm | vorher | nachher, ohne Pfeil (Martin)",
+          ["firefox", "142.0", "143.0"] in rows and "→" not in txt, rows)
+    heads = js("const m = document.getElementById('_sum-close').closest('.modal');"
+               "return [...m.querySelectorAll('.settings-rubrik')].map(h => h.textContent.trim());")
+    check("Kernel und NixOS vor deinen Programmen", len(heads) >= 2 and "Kernel" in heads[0], heads)
+    title = js("return document.getElementById('_sum-close').closest('.modal').querySelector('.modal-logo').textContent.trim();")
+    check("Titel „Zusammenfassung“", title == "Zusammenfassung", title)
     rest = js("const g = document.getElementById('_sum-rest'); return g ? g.classList.contains('collapsed') : null;")
     check("Rest eingeklappt", rest is True, rest)
 

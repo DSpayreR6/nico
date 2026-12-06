@@ -3005,9 +3005,28 @@ def _rule_hm_orphan_root(nixos_dir: str, config: dict, is_flake: bool,
     )]
 
 
+def _hm_global_pkgs(nixos_dir: str, config: dict, host: str | None) -> bool:
+    """home-manager.useGlobalPkgs = true – form field or any active line."""
+    if config.get("hm_use_global_pkgs"):
+        return True
+    from . import nix_parser as _np
+    for _f, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            if a.path == ("home-manager", "useGlobalPkgs") and \
+                    _active_value(a.value_text or "").strip() == "true":
+                return True
+    return False
+
+
 def _rule_hm_allowunfree(nixos_dir: str, config: dict, is_flake: bool,
                          host: str | None = None) -> list[Finding]:
     if not config.get("allowUnfree"):
+        return []
+    # With useGlobalPkgs Home Manager takes the system's nixpkgs, allowUnfree
+    # included, and ignores its own nixpkgs.config (with a warning at the
+    # rebuild). The rule used to fire anyway and advise exactly that wrong
+    # line (Martin's VM test, 2026-12-06).
+    if _hm_global_pkgs(nixos_dir, config, host):
         return []
 
     from . import config_manager as _cm
@@ -3037,7 +3056,8 @@ def _rule_hm_allowunfree(nixos_dir: str, config: dict, is_flake: bool,
         message="nixpkgs.config.allowUnfree fehlt in der HM-Konfiguration.", message_key="validator.f.hm_allowunfree", params=[],
         detail=f"allowUnfree ist in NiCo aktiviert, aber in {hm_hint} "
                "ist nixpkgs.config.allowUnfree = true nicht gesetzt. "
-               "Unfree-Pakete in Home Manager werden sonst abgelehnt.",
+               "Unfree-Pakete in Home Manager werden sonst abgelehnt. Einfacher: "
+               "home-manager.useGlobalPkgs = true – dann gilt die Einstellung des Systems.",
         detail_key="validator.d.hm_allowunfree", detail_params=[hm_hint],
     )]
 

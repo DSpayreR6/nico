@@ -550,13 +550,18 @@ def register(app, ctx):
             return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": duplicates}), 409
         atomic.write_text(host_nix, host_text)
 
+        unchanged = None
         if do_commit:
             try:
+                head_before = git_manager.get_log(nixos_dir, 1)
                 git_manager.auto_commit(nixos_dir, label=body.get("label", ""))
+                unchanged = git_manager.checkpoint_unchanged(nixos_dir, head_before)
             except Exception:
                 pass
 
-        return jsonify({"success": True, "written": [f"{hosts_dir_name}/{host_name}/default.nix"], **_maybe_auto_push(nixos_dir)})
+        return jsonify({"success": True, "written": [f"{hosts_dir_name}/{host_name}/default.nix"],
+                        **({"unchanged": unchanged} if unchanged else {}),
+                        **_maybe_auto_push(nixos_dir)})
 
     # ── Datei-Viewer / Roh-Editor ─────────────────────────────────────────────
     # Suffix-Regeln leben in core (_READABLE_SUFFIXES/_WRITABLE_SUFFIXES)

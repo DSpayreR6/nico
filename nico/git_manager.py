@@ -1489,6 +1489,24 @@ def check_close_state(nixos_dir: str) -> dict:
     }
 
 
+def checkpoint_unchanged(nixos_dir: str, head_before: dict | None) -> dict | None:
+    """After a requested checkpoint: the last one, if no new one was made.
+
+    git makes no commit when nothing changed, and the "Checkpoint (commit)"
+    action reported plain success anyway - in Martin's VM test (2026-12-06)
+    a checkpoint "was not created", because the state was already saved by
+    the last rebuild. Returns {"hash", "message", "date"} of the existing
+    checkpoint when HEAD did not move, else None. `head_before` is
+    get_log(nixos_dir, 1) taken before the commit.
+    """
+    if not head_before:
+        return None
+    now = get_log(nixos_dir, 1)
+    if now and now[0]["hash"] == head_before[0]["hash"]:
+        return {**now[0], "hash": now[0]["hash"][:7]}
+    return None
+
+
 def get_log(nixos_dir: str, n: int = 30, skip: int = 0) -> list[dict]:
     """Return n commits as a list of {hash, message, date} dicts, newest
     first, leaving out the newest `skip` (time machine "Load more",

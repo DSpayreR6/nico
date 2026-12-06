@@ -1469,27 +1469,33 @@ async function openRebuildSummary() {
   if (!s?.available || _summaryShown.has(s.job_id)) return;
   _summaryShown.add(s.job_id);
 
-  const row = e => {
-    const what = !e.before ? t('summary.added', e.after)
-               : !e.after  ? t('summary.removed', e.before)
-               : `${e.before} → ${e.after}`;
-    return `<div class="summary-row" style="display:flex;gap:10px;margin:2px 0">
-      <strong style="min-width:9em;overflow-wrap:anywhere">${escHtml(e.name)}</strong>
-      <span style="overflow-wrap:anywhere">${escHtml(what)}</span></div>`;
-  };
+  // Columns instead of an arrow (Martin, 2026-12-06): name | before | after,
+  // "–" where a package was not there – no direction to misread, also when
+  // a restored older state takes a version back down.
+  const cell = 'padding:2px 12px 2px 0;vertical-align:top;overflow-wrap:anywhere';
+  const table = entries => `<table class="summary-table" style="border-collapse:collapse;width:100%">
+    <thead><tr style="color:var(--subtext0);font-size:0.85em;text-align:left">
+      <th style="${cell}">${escHtml(t('summary.colName'))}</th>
+      <th style="${cell}">${escHtml(t('summary.colBefore'))}</th>
+      <th style="${cell}">${escHtml(t('summary.colAfter'))}</th></tr></thead>
+    <tbody>${entries.map(e => `<tr>
+      <td style="${cell}"><strong>${escHtml(e.name)}</strong></td>
+      <td style="${cell}">${escHtml(e.before || '–')}</td>
+      <td style="${cell}">${escHtml(e.after || '–')}</td></tr>`).join('')}</tbody></table>`;
   const block = (title, entries) => entries.length
-    ? `<div class="settings-rubrik" style="margin-top:12px">${escHtml(title)}</div>${entries.map(row).join('')}`
+    ? `<div class="settings-rubrik" style="margin-top:12px">${escHtml(title)}</div>${table(entries)}`
     : '';
 
   const versionsHtml = s => {
     if (s.versions) {
       const v = s.versions;
-      let html = block(t('summary.mine'), v.mine) + block(t('summary.system'), v.system);
+      // Kernel and NixOS first, then your programs, the rest folded (Martin).
+      let html = block(t('summary.system'), v.system) + block(t('summary.mine'), v.mine);
       if (v.rest.length) {
         html += `<div class="settings-group collapsed" style="margin-top:12px" id="_sum-rest">
           <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
             <span>${escHtml(t('summary.rest', String(v.rest.length)))}</span></div>
-          <div class="settings-group-body">${v.rest.map(row).join('')}</div></div>`;
+          <div class="settings-group-body">${table(v.rest)}</div></div>`;
       }
       if (!v.mine.length && !v.system.length && !v.rest.length) {
         html = `<p>${escHtml(t('summary.noVersionChange'))}</p>`;
