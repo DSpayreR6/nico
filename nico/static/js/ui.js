@@ -131,6 +131,7 @@ const _PUSH_ERR_MSGS = {
   NOT_FOUND:        'git.pushErr.NOT_FOUND',
   NO_NETWORK:       'git.pushErr.NO_NETWORK',
   NOT_FAST_FORWARD: 'git.pushErr.NOT_FAST_FORWARD',
+  REMOTE_CHANGED:   'git.pushErr.REMOTE_CHANGED',
   AUTH_FAILED:      'git.pushErr.AUTH_FAILED',
   FILE_TOO_LARGE:   'git.pushErr.FILE_TOO_LARGE',
   TIMEOUT:          'git.pushErr.TIMEOUT',

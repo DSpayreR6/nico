@@ -283,11 +283,16 @@ def register(app, ctx):
         body    = request.get_json(silent=True) or {}
         include = [f for f in body.get("include", []) if isinstance(f, str)]
         exclude = [f for f in body.get("exclude", []) if isinstance(f, str)]
+        delete  = [f for f in body.get("delete", []) if isinstance(f, str)]
+        # Deleted first: a file marked twice must not be staged and then gone.
+        ok0, deleted = git_manager.delete_foreign_files(nixos_dir, delete, tracked=False)
+        include = [f for f in include if f not in delete]
+        exclude = [f for f in exclude if f not in delete]
         ok1, msg1 = git_manager.include_foreign_files(nixos_dir, include)
         ok2, msg2 = git_manager.exclude_foreign_files(nixos_dir, exclude)
-        if not (ok1 and ok2):
-            return jsonify({"success": False, "error": msg1 or msg2}), 500
-        return jsonify({"success": True})
+        if not (ok0 and ok1 and ok2):
+            return jsonify({"success": False, "error": msg1 or msg2 or "ERR_DELETE_FAILED"}), 500
+        return jsonify({"success": True, "deleted": deleted})
 
     @app.route("/api/git/foreign-cleanup", methods=["POST"])
     def git_foreign_cleanup():
@@ -299,6 +304,12 @@ def register(app, ctx):
         body    = request.get_json(silent=True) or {}
         untrack = [f for f in body.get("untrack", []) if isinstance(f, str)]
         keep    = [f for f in body.get("keep", []) if isinstance(f, str)]
+        delete  = [f for f in body.get("delete", []) if isinstance(f, str)]
+        ok0, deleted = git_manager.delete_foreign_files(nixos_dir, delete, tracked=True)
+        if not ok0:
+            return jsonify({"success": False, "error": "ERR_DELETE_FAILED"}), 500
+        untrack = [f for f in untrack if f not in delete]
+        keep    = [f for f in keep if f not in delete]
         if keep:
             tracked  = set(git_manager.list_tracked_foreign(nixos_dir))
             settings = config_manager.load_config_settings(nixos_dir)
@@ -308,7 +319,7 @@ def register(app, ctx):
         ok, msg = git_manager.untrack_foreign_files(nixos_dir, untrack)
         if not ok:
             return jsonify({"success": False, "error": msg}), 500
-        return jsonify({"success": True})
+        return jsonify({"success": True, "deleted": deleted})
 
     # ── Git-Hygiene (start check) ─────────────────────────────────────────
     # These three problems used to be reported by validator rules only, which

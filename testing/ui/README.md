@@ -287,3 +287,13 @@ offen/zu wird sofort gemerkt, auch bei Abbrechen; Eingänge aus flake.lock
 Auswahl; Zeile mit den Grenzen des abgesicherten Rebuilds. Legt flake.nix
 und flake.lock in der Wegwerf-Config selbst an. Standard-Profil, Port 8849.
 Gegenstück ohne Browser: `testing/routes/test_flake_inputs_update.py`.
+
+## test_foreign_delete_ui.py
+
+„Löschen“ im Fremddatei-Dialog (T19, Martin 2026-12-06), 12 Prüfungen: drei
+Antworten je Datei (Aufnehmen, Ausnehmen, Löschen in Rot); vor dem Ausführen
+eine Sammelfrage mit rotem Knopf, die die Dateien nennt; „Abbrechen“ dort
+löscht nichts und lässt den Dialog offen; bestätigt wird gelöscht, der Rest
+wie gewählt behandelt. Legt in der Wegwerf-Config ein git-Repository an.
+Standard-Profil, Port 8851. Gegenstück ohne Browser:
+`testing/routes/test_t19_paket_b.py`.

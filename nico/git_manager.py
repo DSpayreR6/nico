@@ -33,7 +33,27 @@ from . import atomic
 # the user may paste into a bug report, where English is the more useful of
 # the two.
 _GIT_LANG = {"LC_ALL": "C", "LANG": "C", "LC_MESSAGES": "C"}
-_BASE_ENV = {**os.environ, **_GIT_LANG}
+
+
+def _identity_env() -> dict:
+    """Author and committer of every commit NiCo makes: user@hostname.
+
+    So a checkpoint shows which machine it came from, and the start guard can
+    say so (decided 2026-11-21). Passed per git call, not written into
+    .git/config (T19, Martin 2026-12-06): written there it applied to the
+    user's own terminal commits too and overwrote a name and e-mail set on
+    purpose for this repository on every save. Older NiCo versions wrote it;
+    such an entry stays as it is - it cannot be told from one set by hand.
+    """
+    import socket
+    user = os.environ.get("USER") or os.environ.get("LOGNAME") or "nico"
+    host = socket.gethostname() or "localhost"
+    email = f"{user}@{host}"
+    return {"GIT_AUTHOR_NAME": user, "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": user, "GIT_COMMITTER_EMAIL": email}
+
+
+_BASE_ENV = {**os.environ, **_GIT_LANG, **_identity_env()}
 
 _SSH_ENV = {
     **_BASE_ENV,
@@ -200,16 +220,6 @@ def inside_other_repo(nixos_dir: str) -> str:
     return "" if top == Path(nixos_dir).resolve() else str(top)
 
 
-def _ensure_identity(nixos_dir: str) -> None:
-    """Always set a local git identity using system user@hostname so commits show machine origin."""
-    import os
-    import socket
-    user = os.environ.get("USER") or os.environ.get("LOGNAME") or "nico"
-    host = socket.gethostname() or "localhost"
-    _run(["config", "user.email", f"{user}@{host}"], cwd=nixos_dir)
-    _run(["config", "user.name",  user],              cwd=nixos_dir)
-
-
 def _get_primary_remote_name(nixos_dir: str) -> str:
     """Return the configured primary remote name, preferring the upstream remote, then origin."""
     rc, current_branch = _run(["rev-parse", "--abbrev-ref", "HEAD"], cwd=nixos_dir)
@@ -285,7 +295,6 @@ def init_repo(nixos_dir: str) -> tuple[bool, str]:
     if rc != 0:
         return False, _err(ERR_GIT_FAILED_OUT, "git init", out)
 
-    _ensure_identity(nixos_dir)
     create_gitignore(nixos_dir)  # ensure .gitignore exists before first commit
 
     _run(["add", "-A"], cwd=nixos_dir)
@@ -453,7 +462,6 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, []
 
-    _ensure_identity(nixos_dir)
     skipped = _stage_for_commit(nixos_dir)
 
     # Check if there's actually something to commit. -uno: undecided foreign
@@ -625,7 +633,6 @@ def untrack_foreign_files(nixos_dir: str, files: list[str]) -> tuple[bool, str]:
     chosen  = [f for f in files if f in allowed]
     if not chosen:
         return True, ""
-    _ensure_identity(nixos_dir)
     rc, out = _run(["rm", "--cached", "--"] + chosen, cwd=nixos_dir)
     if rc != 0:
         return False, out or _err(ERR_GIT_FAILED, "git rm --cached")
@@ -636,6 +643,49 @@ def untrack_foreign_files(nixos_dir: str, files: list[str]) -> tuple[bool, str]:
     if rc != 0:
         return False, _err(ERR_GIT_FAILED_OUT, "git commit", out)
     return True, ""
+
+
+def delete_foreign_files(nixos_dir: str, files: list[str], tracked: bool) -> tuple[bool, list[str]]:
+    """Delete foreign files the user marked "Löschen" in the foreign-file
+    dialog (T19, Martin 2026-12-06). Returns (ok, deleted rel paths).
+
+    Only names the dialog was offered: untracked foreign files (list_untracked_
+    foreign) or, with tracked=True, tracked ones (list_tracked_foreign) – the
+    lists are the allowlist, a name from the browser outside them is ignored.
+    An untracked file is gone for good, which the dialog asks first; a tracked
+    one leaves the index in a commit and stays in the history. A symlink is
+    removed itself, never what it points at.
+    """
+    if not is_git_repo(nixos_dir):
+        return False, []
+    allowed = set(list_tracked_foreign(nixos_dir) if tracked else list_untracked_foreign(nixos_dir))
+    chosen = sorted({f for f in files if f in allowed})
+    if not chosen:
+        return True, []
+    root = Path(nixos_dir).resolve()
+    if tracked:
+        rc, out = _run(["rm", "-q", "--"] + chosen, cwd=nixos_dir)
+        if rc != 0:
+            return False, []
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M")
+        rc, out = _run(["commit", "-m", f"NiCo: foreign files deleted ({ts})"], cwd=nixos_dir)
+        return rc == 0, chosen if rc == 0 else []
+    deleted: list[str] = []
+    for rel in chosen:
+        p = root / rel
+        try:
+            # The directory it sits in must be inside the config; the entry
+            # itself is not resolved, so a link is unlinked, not followed.
+            p.parent.resolve().relative_to(root)
+        except (OSError, ValueError):
+            continue
+        try:
+            if p.is_symlink() or p.is_file():
+                p.unlink()
+                deleted.append(rel)
+        except OSError:
+            continue
+    return True, deleted
 
 
 def _remote_label(nixos_dir: str) -> tuple[str, str]:
@@ -760,6 +810,10 @@ def classify_push_error(output: str) -> str:
         return 'NOT_FOUND'
     if 'could not resolve' in o or 'connection refused' in o or 'timed out' in o or 'network is unreachable' in o:
         return 'NO_NETWORK'
+    # --force-with-lease refused: the remote is no longer where NiCo last saw
+    # it. Before the generic rejection - the line reads "[rejected] (stale info)".
+    if 'stale info' in o:
+        return 'REMOTE_CHANGED'
     if 'rejected' in o and ('non-fast-forward' in o or 'fetch first' in o):
         return 'NOT_FAST_FORWARD'
     if 'authentication failed' in o or 'invalid username or password' in o or 'bad credentials' in o:
@@ -955,7 +1009,6 @@ def clean_large_files(nixos_dir: str, paths: list[str], delete_from_disk: bool =
     if not paths:
         return False, "ERR_NO_FILE", {}
 
-    _ensure_identity(nixos_dir)
     result = {"backup_branch": "", "commit": "", "removed": [], "deleted": []}
 
     in_commits = [p for p, _ in report["local"] if p in paths]
@@ -1066,8 +1119,17 @@ def set_remote(nixos_dir: str, url: str) -> tuple[bool, str]:
     return True, ''
 
 
+# Untracked files are left alone by both (T19, Martin 2026-12-06). Until then
+# `git clean -fd` followed the reset and deleted every file git did not know –
+# undecided foreign files, a parked config.json.kaputt-*, a new .nix from an
+# editor – for good and without a word, although the cards only promised to
+# reset changes. Now they stay, and the foreign-file dialog asks about them at
+# the next checkpoint, where "Löschen" is one of the answers. A flake sees only
+# files git knows, a classic config only what it imports: a leftover does not
+# change the build.
+
 def git_reset_hard(nixos_dir: str) -> tuple[bool, str]:
-    """Reset to the configured upstream branch and remove untracked files."""
+    """Reset tracked files to the configured upstream branch."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO
     rc, upstream = _run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=nixos_dir)
@@ -1076,18 +1138,16 @@ def git_reset_hard(nixos_dir: str) -> tuple[bool, str]:
     rc, out = _run(["reset", "--hard", upstream.strip()], cwd=nixos_dir)
     if rc != 0:
         return False, out or _err(ERR_GIT_FAILED, "git reset")
-    _run(["clean", "-fd"], cwd=nixos_dir)
     return True, out
 
 
 def git_discard_changes(nixos_dir: str) -> tuple[bool, str]:
-    """Discard uncommitted changes and untracked files. Local commits stay intact."""
+    """Discard uncommitted changes to tracked files. Local commits stay intact."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO
     rc, out = _run(["reset", "--hard", "HEAD"], cwd=nixos_dir)
     if rc != 0:
         return False, out or _err(ERR_GIT_FAILED, "git reset")
-    _run(["clean", "-fd"], cwd=nixos_dir)
     return True, out
 
 
@@ -1098,7 +1158,6 @@ def git_commit_push(nixos_dir: str, label: str = "") -> tuple[bool, str, str, di
     info lists what was transferred (collected before the push, see push_info)."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, ERR_NO_GIT_REPO, {}
-    _ensure_identity(nixos_dir)
     ok_commit, msg_commit, _skipped = auto_commit(nixos_dir, label=label or "NiCo: local changes")
     if not ok_commit and "nothing to commit" not in msg_commit:
         return False, msg_commit, "", {}   # commit failed, not a push error
@@ -1360,17 +1419,25 @@ def check_start_guard(nixos_dir: str, fetch: bool = True) -> dict:
 
 
 def git_push_force(nixos_dir: str) -> tuple[bool, str, str]:
-    """Run git push --force on the current branch.
-    Returns (success, raw_output, error_code) – same contract as git_push."""
+    """Overwrite the remote branch with the local one – but only the state the
+    user saw. Returns (success, raw_output, error_code) like git_push.
+
+    --force-with-lease instead of --force (T19, Martin 2026-12-06): the start
+    guard fetched and showed the remote, then the user clicked "upload
+    forcibly". If another machine pushed in between, --force would have wiped
+    that too, unseen. The lease is the remote-tracking ref from that fetch;
+    a changed remote is refused as REMOTE_CHANGED and the guard looks again.
+    """
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, ERR_NO_GIT_REPO
     if not _get_primary_remote_name(nixos_dir):
         return False, ERR_NO_REMOTE, ERR_NO_REMOTE
     if blobs := oversized_blobs_to_push(nixos_dir):
         return False, _oversized_push_message(blobs), "FILE_TOO_LARGE"
-    rc, out = _run(["push", "--force"], cwd=nixos_dir, timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
+    rc, out = _run(["push", "--force-with-lease"], cwd=nixos_dir,
+                   timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
     if rc != 0:
-        return False, out or _err(ERR_GIT_FAILED, "git push --force"), classify_push_error(out)
+        return False, out or _err(ERR_GIT_FAILED, "git push --force-with-lease"), classify_push_error(out)
     return True, out, ""
 
 
@@ -1379,7 +1446,6 @@ def git_commit_push_force(nixos_dir: str) -> tuple[bool, str, str, dict]:
     Returns (success, message, error_code, info) – see git_commit_push."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, ERR_NO_GIT_REPO, {}
-    _ensure_identity(nixos_dir)
     ok_commit, msg_commit, _skipped = auto_commit(nixos_dir, label="NiCo: local changes")
     if not ok_commit and "nothing to commit" not in msg_commit:
         return False, msg_commit, "", {}   # commit failed, not a push error
@@ -1456,7 +1522,6 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO
 
-    _ensure_identity(nixos_dir)
 
     rc, target_list = _run_paths(["ls-tree", "-r", "--name-only", commit_hash],
                                  cwd=nixos_dir)

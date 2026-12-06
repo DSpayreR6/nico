@@ -348,6 +348,13 @@ function showGitStartGuard(check, configDir) {
           const data = await res.json();
           if (data.success) {
             location.reload();
+          } else if (data.error_code === 'REMOTE_CHANGED') {
+            // --force-with-lease refused: the remote changed after this
+            // guard looked (e.g. the laptop uploaded meanwhile). Look again,
+            // so the user decides on what is there now (T19, 2026-12-06).
+            showToast(t('git.pushErr.REMOTE_CHANGED'), 'warning');
+            finish('retry-check');
+            return;
           } else {
             errEl.textContent   = t(errKeyMap[cardId], data.message ? tErr(data.message) : '');
             errEl.style.display = '';
@@ -701,6 +708,8 @@ function showForeignFilesDialog(files, mode) {
           <input type="radio" name="ff-${i}" value="in" style="margin:0">${escHtml(inLabel)}</label>
         <label style="white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0">
           <input type="radio" name="ff-${i}" value="out" style="margin:0" checked>${escHtml(outLabel)}</label>
+        <label style="white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--red)">
+          <input type="radio" name="ff-${i}" value="del" style="margin:0">${escHtml(t('git.foreign.delete'))}</label>
       </div>`).join('');
 
     const overlay = document.createElement('div');
@@ -726,13 +735,21 @@ function showForeignFilesDialog(files, mode) {
 
     overlay.querySelector('#ff-cancel').addEventListener('click', () => _close(false));
     overlay.querySelector('#ff-ok').addEventListener('click', async () => {
-      const ins = [], outs = [];
+      const ins = [], outs = [], dels = [];
       files.forEach((f, i) => {
         const v = overlay.querySelector(`input[name="ff-${i}"]:checked`)?.value;
-        (v === 'in' ? ins : outs).push(f);
+        (v === 'in' ? ins : v === 'del' ? dels : outs).push(f);
       });
+      // "Löschen" (T19, Martin 2026-12-06): one question for all of them.
+      // An untracked file is gone for good; a tracked one stays in the history.
+      if (dels.length) {
+        const text = t(isCleanup ? 'git.foreign.deleteConfirmTracked' : 'git.foreign.deleteConfirm',
+                       String(dels.length), dels.join(', '));
+        if (!(await nicoConfirm(text, { okLabel: t('git.foreign.delete'), danger: true }))) return;
+      }
       const url  = isCleanup ? '/api/git/foreign-cleanup' : '/api/git/foreign-decide';
-      const body = isCleanup ? { keep: ins, untrack: outs } : { include: ins, exclude: outs };
+      const body = isCleanup ? { keep: ins, untrack: outs, delete: dels }
+                             : { include: ins, exclude: outs, delete: dels };
       try {
         const res  = await csrfFetch(url, {
           method:  'POST',
