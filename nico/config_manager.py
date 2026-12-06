@@ -131,6 +131,9 @@ DEFAULT_APP_SETTINGS = {
     # "Weitere Optionen" in the rebuild dialog open (2026-12-06): closed the
     # first time; while closed, the defaults apply to what is inside.
     "rebuild_more_open": False,
+    # The window "what changed" after a successful rebuild (2026-12-06): on
+    # unless switched off - in the window, the monitor or the admin area.
+    "rebuild_summary": True,
     # Reading this machine outside the config directory (Martin, 2026-11-21:
     # "lesen außerhalb ist nicht zulässig" – only with the user's consent).
     # All off until switched on, see hostread.py.

@@ -9,6 +9,7 @@
 - Rebuild dialog: only *Update flake* and *Safe rebuild* (with a line naming its limits) are shown; mode, limits, Nix messages, terminal and command line moved to *More options*, closed the first time – while closed, the defaults apply
 - Update flake: under *More options* single inputs can be picked (`nix flake update <input> …`), e.g. only one input while nixpkgs stays; the choice applies to this rebuild only; each input shows how old its locked state is (from flake.lock)
 
+- After a successful rebuild, closing the monitor opens a window *What changed*: how long it took, how much was downloaded, what had to be built on this machine, and – with the release *Read this machine → system states* – which of your programs (package lists and enabled `programs.*`/`services.*` modules) went from which version to which, plus kernel and NixOS, the rest folded away (released in the window itself, the versions appear right away); can be switched off in the window, in the monitor and in the admin area
 - New Validator rule (note): system states older than 30 days on this machine while automatic garbage collection is off – points to *Nix & System → Automatic garbage collection*; needs the release *Read this machine → system states*, without it the run says it was skipped
 - Foreign-file dialog: besides *Include* and *Exclude* a file can be *Deleted* (in red, one confirmation for all of them before anything is removed)
 

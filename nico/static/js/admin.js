@@ -36,6 +36,8 @@ function _loadAdminSettings() {
     if (cbRebuildTerminal) cbRebuildTerminal.checked = !!data.rebuild_terminal;
     const cbPrefetchDryRun = document.getElementById('setting-prefetch-dry-run');
     if (cbPrefetchDryRun) cbPrefetchDryRun.checked = data.prefetch_dry_run !== false;
+    const cbSummary = document.getElementById('setting-rebuild-summary');
+    if (cbSummary) cbSummary.checked = data.rebuild_summary !== false;
     const cbGitSync = document.getElementById('setting-git-sync');
     if (cbGitSync) cbGitSync.checked = data.git_sync !== false;
     const cbGitStatusOnly = document.getElementById('setting-git-status-only');
@@ -168,6 +170,20 @@ function _loadAdminSettings() {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ prefetch_dry_run: cbPrefetchDryRun.checked }),
+      }).then(() => showToast(t('admin.settings.saved'), 'success'))
+        .catch(() => showToast(t('toast.error'), 'error'));
+    });
+  }
+
+  // Auto-save Checkbox: rebuild_summary (window "what changed", 2026-12-06)
+  const cbSummary = document.getElementById('setting-rebuild-summary');
+  if (cbSummary && !cbSummary.dataset.listenerAttached) {
+    cbSummary.dataset.listenerAttached = '1';
+    cbSummary.addEventListener('change', () => {
+      csrfFetch('/api/app/settings', {
+        method:  'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ rebuild_summary: cbSummary.checked }),
       }).then(() => showToast(t('admin.settings.saved'), 'success'))
         .catch(() => showToast(t('toast.error'), 'error'));
     });

@@ -307,3 +307,15 @@ speichert ohne Rückfrage; Tab B mit älterem Formular bekommt das Fenster
 laden“ zeigt ihn in Tab B; Tab A speichert danach weiter ohne Rückfrage.
 Zwei echte Fenster im selben Browser. Standard-Profil, Port 8853.
 Gegenstück ohne Browser: `testing/routes/test_two_tabs.py`.
+
+## test_rebuild_summary_ui.py
+
+Fenster „Was sich geändert hat“ nach dem Rebuild (Martin, 2026-12-06), 17
+Prüfungen: Dauer; „Einmal erlauben“ lädt die Versionen ins selbe Fenster; erscheint nach dem Schließen des erfolgreichen Monitors; ohne
+Freigabe nur Download und Bau samt Freigabe-Knöpfen, mit Freigabe deine
+Programme, Kernel, Rest eingeklappt; pro Lauf nur einmal; „Künftig nicht
+mehr anzeigen“ schaltet die Einstellung aus, danach kein Fenster mehr;
+Schalter im Monitor und in der Administration auf dieselbe Einstellung.
+Füllt die Daten des Laufs direkt (kein echter Rebuild, `diff-closures` und
+`nix derivation show` ersetzt). Standard-Profil, Port 8855. Gegenstück ohne
+Browser: `testing/routes/test_rebuild_summary.py`.

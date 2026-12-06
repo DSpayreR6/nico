@@ -1591,6 +1591,13 @@
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </span>
       </label>
+      <label class="toggle-row" style="margin:0 0 6px;cursor:pointer">
+        <span data-i18n="rebuild.optSummary">Danach zeigen, was sich geändert hat</span>
+        <span class="toggle-wrap">
+          <input type="checkbox" id="rebuild-summary-toggle">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </span>
+      </label>
       <div id="rebuild-monitor" class="rebuild-monitor">
         <div class="rebuild-phases">
           <div id="rph-analysing" class="rebuild-phase-col" data-phase="analysing">
@@ -2032,6 +2039,16 @@
               </span>
               <span class="toggle-wrap">
                 <input type="checkbox" id="setting-prefetch-dry-run">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </span>
+            </label>
+            <label class="toggle-row" for="setting-rebuild-summary" style="margin-top:8px">
+              <span class="settings-label">
+                <span data-i18n="admin.settings.rebuildSummary">Zusammenfassung nach dem Rebuild</span>
+                <button type="button" class="info-tip" data-tip="admin.settings.rebuildSummaryHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </span>
+              <span class="toggle-wrap">
+                <input type="checkbox" id="setting-rebuild-summary">
                 <span class="toggle-track"><span class="toggle-thumb"></span></span>
               </span>
             </label>

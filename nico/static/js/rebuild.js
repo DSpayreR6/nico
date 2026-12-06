@@ -825,6 +825,8 @@ function attachRebuildMonitor(fromIndex = 0) {
   const fetchRemainEl= document.getElementById('rph-fetch-remain');
   const fetchCopyEl  = document.getElementById('rph-fetch-copy');
   const verboseEl    = document.getElementById('rebuild-verbose-toggle');
+  const summaryEl    = document.getElementById('rebuild-summary-toggle');
+  _summaryPending = false;
 
   // Detail messages of nix. The same remembered choice as in the options
   // dialog; here it also reaches the running job, so the lines start or
@@ -832,8 +834,19 @@ function attachRebuildMonitor(fromIndex = 0) {
   // `onchange`, not addEventListener: the monitor is attached again after a
   // reload or tab switch and must not stack handlers.
   csrfFetch('/api/app/settings').then(r => r.json())
-    .then(a => { verboseEl.checked = !!a.rebuild_verbose; })
+    .then(a => { verboseEl.checked = !!a.rebuild_verbose;
+                 summaryEl.checked = a.rebuild_summary !== false; })
     .catch(() => {});
+  // The window "what changed" after closing (Martin, 2026-12-06): same
+  // setting as in that window and in the admin area.
+  summaryEl.onchange = () => {
+    const on = summaryEl.checked;
+    csrfFetch('/api/app/settings', {
+      method:  'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ rebuild_summary: on }),
+    }).catch(() => { summaryEl.checked = !on; showToast(t('toast.error'), 'error'); });
+  };
   verboseEl.onchange = () => {
     const on = verboseEl.checked;
     csrfFetch('/api/rebuild/verbose', {
@@ -1234,6 +1247,9 @@ function attachRebuildMonitor(fromIndex = 0) {
         ? niIcon('alert-triangle') + ' ' + escHtml(t('rebuild.activatedWarn'))
         : niIcon('x-circle') + ' ' + t('rebuild.failed') + (firstErrorLine ? ': ' + escHtml(firstErrorLine.substring(0, 80)) : '');
       _finishMonitor(activatedWarn ? 'warning' : msg.success, label);
+      // A rebuild that built and switched: the summary window follows when
+      // the monitor is closed. Not for a system state switch or an update.
+      _summaryPending = (msg.success || activatedWarn) && !isGeneration && !isSelfupdate;
       // Updated NiCo: offer the restart right here (Martin, 2026-11-25).
       if (msg.success && isSelfupdate) {
         document.getElementById('rebuild-restart-btn')?.classList.remove('hidden');
@@ -1422,6 +1438,126 @@ function closeRebuild() {
     openAdmin();
     _switchAdminTab('zeitmaschine');
   }
+  if (_summaryPending) {
+    _summaryPending = false;
+    openRebuildSummary();
+  }
+}
+
+// ── Summary after the rebuild (Martin, 2026-12-06) ──────────────────────────
+// Its own window after the monitor (the monitor is full enough): downloaded,
+// built here, your programs from version a to b, kernel and NixOS, the rest
+// folded. Once per rebuild; the setting rebuild_summary switches it off
+// here, in the monitor and in the admin area.
+
+let _summaryPending = false;
+const _summaryShown = new Set();
+
+function _fmtBytes(n) {
+  if (!n) return '0 MB';
+  const mb = n / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+}
+
+async function openRebuildSummary() {
+  let app, s;
+  try {
+    app = await csrfFetch('/api/app/settings').then(r => r.json());
+    if (app.rebuild_summary === false) return;
+    s = await csrfFetch('/api/rebuild/summary').then(r => r.json());
+  } catch { return; }
+  if (!s?.available || _summaryShown.has(s.job_id)) return;
+  _summaryShown.add(s.job_id);
+
+  const row = e => {
+    const what = !e.before ? t('summary.added', e.after)
+               : !e.after  ? t('summary.removed', e.before)
+               : `${e.before} → ${e.after}`;
+    return `<div class="summary-row" style="display:flex;gap:10px;margin:2px 0">
+      <strong style="min-width:9em;overflow-wrap:anywhere">${escHtml(e.name)}</strong>
+      <span style="overflow-wrap:anywhere">${escHtml(what)}</span></div>`;
+  };
+  const block = (title, entries) => entries.length
+    ? `<div class="settings-rubrik" style="margin-top:12px">${escHtml(title)}</div>${entries.map(row).join('')}`
+    : '';
+
+  const versionsHtml = s => {
+    if (s.versions) {
+      const v = s.versions;
+      let html = block(t('summary.mine'), v.mine) + block(t('summary.system'), v.system);
+      if (v.rest.length) {
+        html += `<div class="settings-group collapsed" style="margin-top:12px" id="_sum-rest">
+          <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+            <span>${escHtml(t('summary.rest', String(v.rest.length)))}</span></div>
+          <div class="settings-group-body">${v.rest.map(row).join('')}</div></div>`;
+      }
+      if (!v.mine.length && !v.system.length && !v.rest.length) {
+        html = `<p>${escHtml(t('summary.noVersionChange'))}</p>`;
+      }
+      return html;
+    }
+    if (!s.allowed) {
+      // switch/boot: the versions follow right after the release (the
+      // generation before is found afterwards); test: from the next rebuild.
+      const text = s.mode === 'test' ? t('summary.needsRelease') : t('summary.needsReleaseNow');
+      return `<p class="hint" style="margin-top:12px">${escHtml(text)}</p>
+        ${hostReadButton('read_host_generations')}`;
+    }
+    return '';
+  };
+  const versions = versionsHtml(s);
+  const dur = s.duration || 0;
+  const durText = dur < 60   ? t('summary.durS', String(dur))
+                : dur < 3600 ? t('summary.durMS', String(Math.floor(dur / 60)), String(dur % 60))
+                : t('summary.durHM', String(Math.floor(dur / 3600)), String(Math.floor((dur % 3600) / 60)));
+
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  overlay.innerHTML = `
+    <div class="modal modal-wide" style="max-height:85vh;display:flex;flex-direction:column">
+      <div class="modal-logo">${escHtml(t('summary.title'))}</div>
+      ${s.mode === 'boot' ? `<p class="hint">${escHtml(t('summary.boot'))}</p>` : ''}
+      <div style="overflow-y:auto;flex:1;min-height:0">
+        <p>${escHtml(t('summary.duration', durText))}<br>
+           ${escHtml(t('summary.downloaded', _fmtBytes(s.downloaded)))}<br>
+           ${escHtml(s.built.length ? t('summary.built', String(s.built.length), s.built.join(', '))
+                                    : t('summary.builtNone'))}</p>
+        <div id="_sum-versions">${versions}</div>
+        ${s.flatpak ? `<p class="hint" style="margin-top:12px">${escHtml(t('summary.flatpak'))}</p>` : ''}
+      </div>
+      <label class="toggle-row" style="margin-top:12px;cursor:pointer">
+        <span>${escHtml(t('summary.dontShow'))}</span>
+        <span class="toggle-wrap"><input type="checkbox" id="_sum-off">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span></span>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn-primary" id="_sum-close">${escHtml(t('dialog.close'))}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const bindRest = () => {
+    const rest = overlay.querySelector('#_sum-rest');
+    rest?.querySelector('.settings-group-toggle').addEventListener('click', () => rest.classList.toggle('collapsed'));
+  };
+  bindRest();
+  // Released right here: load the versions into the same window.
+  overlay.addEventListener('host-read-released', async () => {
+    const again = await csrfFetch(`/api/rebuild/summary?job=${encodeURIComponent(s.job_id)}`)
+      .then(r => r.json()).catch(() => null);
+    if (!again?.available) return;
+    overlay.querySelector('#_sum-versions').innerHTML = versionsHtml(again);
+    bindRest();
+  });
+  overlay.querySelector('#_sum-close').addEventListener('click', () => {
+    if (overlay.querySelector('#_sum-off').checked) {
+      csrfFetch('/api/app/settings', {
+        method:  'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ rebuild_summary: false }),
+      }).catch(() => {});
+    }
+    overlay.remove();
+  });
 }
 
 /**

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from flask import Response, jsonify, request
 
-from .. import buildlimits, config_manager, git_manager, nixerrors, prebuild
+from .. import buildlimits, config_manager, git_manager, hostread, nixerrors, prebuild, rebuildsummary
 from ..core import (
     clean_nix_error as _clean_nix_error,
     get_flake_hosts as _get_flake_hosts,
@@ -44,6 +44,10 @@ _SWITCH_BUSY_STATES = {"active", "activating", "reloading", "deactivating"}
 
 _job_cv = threading.Condition()
 _job = None
+# The last successful rebuild, for the summary window (rebuildsummary.py,
+# Martin 2026-12-06): what was downloaded and built, and the system paths
+# before and after when the release allowed reading them. One per process.
+_summary: dict = {}
 
 # Finished dry-run results by job id, until the tab that started the run
 # fetched and acknowledged it (Codex re-check 2026-11-26). The server holds
@@ -1068,6 +1072,49 @@ def register(app, ctx):
         return jsonify({"inputs": prebuild.flake_inputs(nixos_dir),
                         "modified": prebuild.flake_input_ages(nixos_dir)})
 
+    @app.route("/api/rebuild/summary")
+    def rebuild_summary():
+        """What the last successful rebuild changed (rebuildsummary.py).
+
+        ?job=<id> answers only for that job, so a window opened late does
+        not show another run. Built packages and versions are worked out
+        here, once, and kept: diff-closures and `nix derivation show` take
+        seconds and are not needed when nobody looks.
+        """
+        s = _summary
+        if not s or (request.args.get("job") and request.args.get("job") != s.get("job_id")):
+            return jsonify({"available": False})
+        if "built" not in s:
+            try:
+                s["built"] = [d["name"] for d in prebuild.heavy_builds(s["drvs"])] if s["drvs"] else []
+            except Exception:
+                s["built"] = []
+        versions = None
+        flatpak = False
+        # Released only now, in the summary window: switch and boot left a
+        # new generation, the one before it is the old system (Martin,
+        # 2026-12-06). test creates none - that stays "from the next rebuild".
+        if not s["allowed"] and s["mode"] in ("switch", "boot") \
+                and hostread.allowed(hostread.GENERATIONS):
+            s["new"] = rebuildsummary.system_after(s["mode"])
+            s["old"] = rebuildsummary.previous_system(s["new"], s.get("started", 0))
+            s["allowed"] = True
+            s.pop("entries", None)
+        if s["allowed"]:
+            if "entries" not in s:
+                s["entries"] = rebuildsummary.diff_closures(s["old"], s["new"])
+            if s["entries"] is not None:
+                nixos_dir = s["nixos_dir"]
+                host = s["hostname"] if config_manager.flake_mode(nixos_dir) else None
+                own, flatpak = rebuildsummary.own_names(nixos_dir, host)
+                versions = rebuildsummary.split(s["entries"], own)
+        return jsonify({
+            "available": True, "job_id": s["job_id"], "mode": s["mode"],
+            "duration": int(s.get("duration") or 0),
+            "downloaded": s["downloaded"], "built": s["built"],
+            "allowed": s["allowed"], "versions": versions, "flatpak": flatpak,
+        })
+
     @app.route("/api/rebuild/safe-suggest")
     def rebuild_safe_suggest():
         """Suggested --max-jobs/--cores for the safe rebuild on this machine."""
@@ -1383,6 +1430,12 @@ def register(app, ctx):
         log_path       = config_manager.REBUILD_LOG_FILE
         # Snapshot before the build so only what this run broke is reported.
         units_before   = failed_unit_names()
+        # For the summary window afterwards (rebuildsummary.py): which system
+        # runs now - only with the release read_host_generations, checked
+        # here in the request (an "allow once" header lives only in it).
+        summary_allowed = hostread.allowed(hostread.GENERATIONS)
+        old_system      = rebuildsummary.current_system() if summary_allowed else ""
+        built_drvs: list[str] = []
 
         def _generate():
             # Tracks active nix activities: {id: {'phase', 'pkg', 'nix_type', 'dl_done', 'dl_expected'}}
@@ -1564,6 +1617,8 @@ def register(app, ctx):
                             'phase': phase, 'pkg': pkg, 'nix_type': nix_type,
                             'dl_done': 0, 'dl_expected': 0, 'drv': drv,
                         }
+                        if drv:
+                            built_drvs.append(drv)     # for the summary
                         if phase and not was_active:
                             yield _emit_phase(phase, True, pkg)
                         if nix_type == ACT_BUILD:
@@ -1806,6 +1861,22 @@ def register(app, ctx):
                         explained = []
                 lock_restorable = lock_restore_offered(
                     nixos_dir, update_flake, success, activated_warn)
+                # The summary window (rebuildsummary.py) reads this after the
+                # monitor closes; versions are computed only when it asks.
+                if success or activated_warn:
+                    with _job_cv:
+                        jid = _job["id"] if _job is not None else ""
+                        started = _job["started"] if _job is not None else time.time()
+                    _summary.clear()
+                    _summary.update({
+                        "job_id": jid, "mode": mode, "hostname": hostname,
+                        "started": started, "duration": max(0, time.time() - started),
+                        "nixos_dir": nixos_dir,
+                        "downloaded": max(dl_state.done, int(global_state.get('dl_done') or 0)),
+                        "drvs": list(dict.fromkeys(built_drvs)),
+                        "allowed": summary_allowed, "old": old_system,
+                        "new": rebuildsummary.system_after(mode) if summary_allowed else "",
+                    })
                 yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'explain': explained, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during, 'lock_restorable': lock_restorable})}\n\n"
             except FileNotFoundError:
                 msg = "ERR_NO_NIXOS_REBUILD"   # translated in the interface
