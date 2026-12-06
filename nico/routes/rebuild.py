@@ -1054,6 +1054,17 @@ def register(app, ctx):
 
         return jsonify({"default_host": None})
 
+    @app.route("/api/rebuild/flake-inputs")
+    def rebuild_flake_inputs():
+        """Inputs of the flake for "update only these" in the rebuild dialog
+        (prebuild.flake_inputs); empty without flakes or flake.lock."""
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        if not config_manager.flake_mode(nixos_dir):
+            return jsonify({"inputs": []})
+        return jsonify({"inputs": prebuild.flake_inputs(nixos_dir)})
+
     @app.route("/api/rebuild/safe-suggest")
     def rebuild_safe_suggest():
         """Suggested --max-jobs/--cores for the safe rebuild on this machine."""
@@ -1115,6 +1126,13 @@ def register(app, ctx):
         if mode not in ('switch', 'boot', 'test'):
             return jsonify({"error": "ERR_INVALID_MODE"}), 400
 
+        update_inputs = []
+        if update_flake:
+            update_inputs, in_err = prebuild.pick_inputs(nixos_dir, body.get("update_inputs"))
+            if in_err:
+                return jsonify({"error": in_err}), 400
+        flake_update = " ".join(_shlex.quote(a) for a in prebuild.flake_update_cmd(update_inputs))
+
         nixos_path = Path(nixos_dir).resolve()
 
         stage_before_rebuild = False
@@ -1150,7 +1168,7 @@ def register(app, ctx):
             script_lines.append("_rebuild_ok=0")
             if update_flake:
                 script_lines += [
-                    "if nix flake update; then",
+                    f"if {flake_update}; then",
                     f"    {rebuild_cmd} && _rebuild_ok=1",
                     "else",
                     "    echo 'nix flake update failed'",
@@ -1182,7 +1200,7 @@ def register(app, ctx):
                 ]
         else:
             if update_flake:
-                script_lines.append("nix flake update")
+                script_lines.append(flake_update)
                 script_lines.append(f"[ $? -eq 0 ] && {rebuild_cmd} || echo 'nix flake update failed'")
             else:
                 script_lines.append(rebuild_cmd)
@@ -1245,6 +1263,8 @@ def register(app, ctx):
           hostname     – flake host to build (optional)
           sudo_nonce   – nonce for the cached sudo password (optional)
           update_flake – run `nix flake update` first (flake mode only)
+          update_inputs – only these inputs (names from flake.lock; empty
+                         or missing: all of them, see prebuild.pick_inputs)
           safe_mode    – limit jobs/cores
           safe_jobs    – --max-jobs for the safe rebuild (optional)
           safe_cores   – --cores for the safe rebuild (optional; without
@@ -1324,6 +1344,11 @@ def register(app, ctx):
 
         update_flake = bool(payload.get('update_flake')) and use_flake
         safe_mode    = bool(payload.get('safe_mode'))
+        update_inputs = []
+        if update_flake:
+            update_inputs, in_err = prebuild.pick_inputs(nixos_dir, payload.get('update_inputs'))
+            if in_err:
+                return jsonify({"error": in_err}), 400
 
         # Download size from /api/rebuild/precheck, when the interface ran it
         # just before. Then the dry build is not repeated here – evaluating
@@ -1651,9 +1676,10 @@ def register(app, ctx):
                     yield f"data: {_json.dumps({'type': 'output', 'line': '── git add skipped: not a git repository ──'})}\n\n"
 
                 if update_flake:
-                    yield f"data: {_json.dumps({'type': 'output', 'line': '── nix flake update ──'})}\n\n"
+                    upd_cmd = prebuild.flake_update_cmd(update_inputs)
+                    yield f"data: {_json.dumps({'type': 'output', 'line': '── ' + ' '.join(upd_cmd) + ' ──'})}\n\n"
                     upd = _sp.Popen(
-                        ["nix", "flake", "update"],
+                        upd_cmd,
                         cwd=nixos_dir,
                         stdout=_sp.PIPE,
                         stderr=_sp.STDOUT,
@@ -2022,7 +2048,8 @@ def register(app, ctx):
         {"skipped": true} when the pre-rebuild analysis is switched off in
         the admin area.
 
-        JSON body: hostname, update_flake – the same as for /start.
+        JSON body: hostname, update_flake, update_inputs – the same as for
+        /start.
         """
         if err := _check_csrf(): return err
         nixos_dir, err = _require_setup()
@@ -2076,8 +2103,15 @@ def register(app, ctx):
                     return jsonify({"error": stage_msg}), 500
             flake_arg = prebuild.flake_ref(nixos_dir, hostname, is_repo)
 
+        update_flake = bool(payload.get('update_flake')) and use_flake
+        update_inputs = []
+        if update_flake:
+            update_inputs, in_err = prebuild.pick_inputs(nixos_dir, payload.get('update_inputs'))
+            if in_err:
+                return jsonify({"error": in_err}), 400
         result = prebuild.precheck(nixos_dir, use_flake, flake_arg,
-                                   update_flake=bool(payload.get('update_flake')) and use_flake)
+                                   update_flake=update_flake,
+                                   update_inputs=update_inputs)
         return jsonify(result)
 
     @app.route("/api/rebuild/status")

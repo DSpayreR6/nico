@@ -55,19 +55,82 @@ def flake_ref(nixos_dir: str, hostname: str, is_git_repo: bool) -> str:
     return f"{flake_base(nixos_dir, is_git_repo)}#{hostname}"
 
 
+_RE_INPUT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_'-]*")
+
+
+def flake_inputs(nixos_dir: str) -> list[str]:
+    """The inputs of the flake that can be updated one by one, sorted.
+
+    Read from flake.lock (`nodes.root.inputs`), not flake.nix: the lock names
+    exactly what `nix flake update <input>` accepts, without parsing Nix. A
+    root input whose value is a list follows another input and has nothing
+    of its own to update. No flake.lock, an unreadable one, or one linked in
+    from outside the config (vorgaben.txt): an empty list – the interface
+    then only offers "all".
+    """
+    from nico import configfiles
+    root = Path(nixos_dir)
+    lock = root / "flake.lock"
+    try:
+        if configfiles.link_leaves(lock, root):
+            return []
+        data = json.loads(lock.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    nodes = data.get("nodes") if isinstance(data, dict) else None
+    root_node = (nodes or {}).get(data.get("root") or "root") if isinstance(nodes, dict) else None
+    inputs = (root_node or {}).get("inputs") if isinstance(root_node, dict) else None
+    if not isinstance(inputs, dict):
+        return []
+    return sorted(name for name, target in inputs.items()
+                  if isinstance(target, str) and _RE_INPUT_NAME.fullmatch(name))
+
+
+def pick_inputs(nixos_dir: str, requested) -> tuple[list[str], str | None]:
+    """The inputs a rebuild should update: ([], None) for all of them.
+
+    Only names flake.lock knows are accepted; anything else is refused as a
+    whole (ERR_FLAKE_INPUT_UNKNOWN) instead of being dropped, because a
+    silently shortened list would update something other than what the
+    user ticked. Ticking every input is the same as "all".
+    """
+    if not requested:
+        return [], None
+    if not isinstance(requested, list) or not all(isinstance(n, str) for n in requested):
+        return [], "ERR_FLAKE_INPUT_UNKNOWN"
+    known = flake_inputs(nixos_dir)
+    picked = sorted(set(requested))
+    if any(n not in known for n in picked):
+        return [], "ERR_FLAKE_INPUT_UNKNOWN"
+    if picked == known:
+        return [], None
+    return picked, None
+
+
+def flake_update_cmd(inputs: list[str] | None = None) -> list[str]:
+    """`nix flake update`, limited to the given inputs when there are any."""
+    return ["nix", "flake", "update", *(inputs or [])]
+
+
 def dry_build_cmd(nixos_dir: str, use_flake: bool, flake_arg: str = "",
-                  update_flake: bool = False) -> list[str]:
+                  update_flake: bool = False,
+                  update_inputs: list[str] | None = None) -> list[str]:
     """`nixos-rebuild dry-build` for the same target the rebuild will build.
 
     `dry-build`, not `build --dry-run`: the Python rewrite of nixos-rebuild
     rejects the latter. With update_flake the inputs are resolved afresh in
     memory only (`--recreate-lock-file --no-write-lock-file`), so the forecast
     matches a rebuild that runs `nix flake update` first, and flake.lock is
-    left untouched.
+    left untouched. With update_inputs only those are resolved afresh
+    (`--update-input`, once per input), like `nix flake update <input> …`.
     """
     if use_flake:
         cmd = ["nixos-rebuild", "dry-build", "--flake", flake_arg]
-        if update_flake:
+        if update_flake and update_inputs:
+            for name in update_inputs:
+                cmd += ["--update-input", name]
+            cmd += ["--no-write-lock-file"]
+        elif update_flake:
             cmd += ["--recreate-lock-file", "--no-write-lock-file"]
         return cmd
     conf = Path(nixos_dir) / "configuration.nix"
@@ -224,7 +287,8 @@ def _run_cancellable(cmd: list[str], cwd: str, timeout: float):
 
 
 def precheck(nixos_dir: str, use_flake: bool, flake_arg: str = "",
-             update_flake: bool = False) -> dict:
+             update_flake: bool = False,
+             update_inputs: list[str] | None = None) -> dict:
     """Run the dry build and summarise it.
 
     Never raises. `ok` is False when the forecast is not available – nix
@@ -232,7 +296,7 @@ def precheck(nixos_dir: str, use_flake: bool, flake_arg: str = "",
     `cancelled: True`). The caller then simply starts the rebuild, which
     reports a real error far better than a forecast could.
     """
-    cmd = dry_build_cmd(nixos_dir, use_flake, flake_arg, update_flake)
+    cmd = dry_build_cmd(nixos_dir, use_flake, flake_arg, update_flake, update_inputs)
     res = _run_cancellable(cmd, nixos_dir, DRY_BUILD_TIMEOUT)
     if res is None:
         return {**_UNAVAILABLE, "cancelled": _cancelled.is_set()}

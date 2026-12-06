@@ -119,6 +119,10 @@ try:
         "        cpus: Number(document.getElementById('_rbo-safe-cores').max)};")
     check("der Vorschlag steht als Platzhalter in den Feldern: 1 Job, 1..Kernzahl Kerne",
           hint["jobs"] == 1 and 1 <= hint["cores"] <= hint["cpus"], hint)
+    # Seit 2026-12-06 liegen die Felder unter "Weitere Optionen", das beim
+    # ersten Öffnen zu ist (test_rebuild_more_options.py prüft den Bereich).
+    d.execute_script("const m=document.querySelector('.rbo-more');"
+                     "if (m.classList.contains('collapsed')) document.getElementById('_rbo-more-toggle').click();")
     felder = d.find_elements(By.ID, "_rbo-safe-jobs") + d.find_elements(By.ID, "_rbo-safe-cores")
     check("beide Felder sind da und sichtbar",
           len(felder) == 2 and all(f.is_displayed() for f in felder))

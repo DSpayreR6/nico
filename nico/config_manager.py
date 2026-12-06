@@ -128,6 +128,9 @@ DEFAULT_APP_SETTINGS = {
     # line per evaluated file and store link. Off they are dropped before
     # monitor and log; the switch sits in the rebuild dialog and the monitor.
     "rebuild_verbose": False,
+    # "Weitere Optionen" in the rebuild dialog open (2026-12-06): closed the
+    # first time; while closed, the defaults apply to what is inside.
+    "rebuild_more_open": False,
     # Reading this machine outside the config directory (Martin, 2026-11-21:
     # "lesen außerhalb ist nicht zulässig" – only with the user's consent).
     # All off until switched on, see hostread.py.

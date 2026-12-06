@@ -70,12 +70,22 @@ try:
     check("Schalter ist an", d.find_element(By.ID, "rebuild-verbose-toggle").is_selected())
     check("in den App-Settings gemerkt: an", d.execute_script(SAVED) is True, d.execute_script(SAVED))
 
-    print("\n3. Der Optionen-Dialog zeigt denselben Stand")
+    print("\n3. Der Optionen-Dialog zeigt denselben Stand – wenn \"Weitere Optionen\" offen ist")
+    # Seit 2026-12-06 (Martin): Öffnet der Bereich zu, gilt darin der
+    # Standard, gespeicherte Werte wirken nicht unsichtbar mit.
     d.execute_script("document.getElementById('rebuild-overlay').classList.add('hidden');"
                      "_showRebuildOptions({flake_mode: false}, {mode: 'switch'});")
     time.sleep(1)
     dlg = d.find_elements(By.ID, "_rbo-verbose")
-    check("Dialog-Schalter ist an", bool(dlg) and dlg[0].is_selected())
+    check("Bereich zu: Dialog-Schalter aus", bool(dlg) and not dlg[0].is_selected())
+    d.execute_script("document.getElementById('_rbo-more-toggle').click();")
+    time.sleep(0.5)
+    d.execute_script("document.getElementById('_rbo-cancel').click();")
+    time.sleep(0.3)
+    d.execute_script("_showRebuildOptions({flake_mode: false}, {mode: 'switch'});")
+    time.sleep(1)
+    dlg = d.find_elements(By.ID, "_rbo-verbose")
+    check("Bereich offen: Dialog-Schalter ist an", bool(dlg) and dlg[0].is_selected())
     d.execute_script("document.getElementById('_rbo-cancel').click();")
     time.sleep(0.3)
 

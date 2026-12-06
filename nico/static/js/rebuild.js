@@ -130,10 +130,21 @@ function _showHostPicker(hosts, { allowAll = false, title = '', defaultHost = nu
 }
 
 /**
- * Zeigt einen kleinen Optionen-Dialog vor Rebuild/Dry-Run.
- * Gibt { updateFlake, safeMode, safeJobs, safeCores, verbose, useTerminal, … } zurück,
- * oder null bei Abbruch.
+ * Zeigt den Optionen-Dialog vor dem Rebuild (nur dort, der Dry-Run hat keinen).
+ * Gibt { updateFlake, updateInputs, safeMode, safeJobs, safeCores, verbose,
+ * useTerminal, … } zurück, oder null bei Abbruch. `updateInputs` leer = alle.
  * Die Voreinstellungen kommen aus dem Admin-Panel.
+ *
+ * Zwei Ebenen (Martin, 2026-12-06): oben, was fast jeder braucht (Flake
+ * aktualisieren, abgesicherter Rebuild), darunter der Bereich "Weitere
+ * Optionen" im Stil der Admin-Rubriken. Es gilt, was beim Öffnen zu sehen
+ * ist: Öffnet der Bereich zu, gilt darin der Standard (switch, keine
+ * Detailmeldungen, kein Terminal, alle Eingänge) – gespeicherte Werte
+ * wirken dann nicht unsichtbar mit. Öffnet er offen, gelten die
+ * gespeicherten. Was man aufgeklappt einstellt, bleibt beim Zuklappen
+ * stehen. Offen/zu merkt sich `rebuild_more_open`, beim ersten Mal zu.
+ * Die Grenzen des abgesicherten Rebuilds gelten in beiden Fällen, die Zeile
+ * unter dem Schalter nennt sie.
  *
  * Wird auch ohne Flakes angezeigt (2026-10-24): vorher sprang NiCo bei einer
  * Nicht-Flake-Config direkt in den Rebuild, womit auch "im Terminal starten",
@@ -146,6 +157,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
   let defaultTerminal = false;
   let defaultSafeMode = false;    // as DEFAULT_APP_SETTINGS, if the fetch fails
   let defaultVerbose  = false;    // likewise
+  let moreOpen        = false;    // "Weitere Optionen" open at the start
+  let flakeInputs     = [];       // names from flake.lock, for single updates
   // Limits of the safe rebuild. `safeHint` is what NiCo suggests for this
   // machine (buildlimits.py), `stored*` what the user typed in earlier;
   // null means "automatic", so the suggestion is recalculated every time.
@@ -162,10 +175,15 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
   let storedCores = null;
   let configDir = '';
   try {
-    const [cfg, app] = await Promise.all([
+    const [cfg, app, inp] = await Promise.all([
       csrfFetch('/api/config/settings').then(r => r.json()),
       csrfFetch('/api/app/settings').then(r => r.json()),
+      hostInfo.flake_mode
+        ? csrfFetch('/api/rebuild/flake-inputs').then(r => r.json()).catch(() => null)
+        : null,
     ]);
+    if (Array.isArray(inp?.inputs)) flakeInputs = inp.inputs.filter(n => typeof n === 'string');
+    moreOpen           = !!app.rebuild_more_open;
     // The suggestion reads /proc/meminfo – only once the safe rebuild is
     // chosen, which is the user's consent (Martin, 2026-11-21); the line
     // under it says so. Off, it is fetched when the switch goes on.
@@ -183,6 +201,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
 
   const isFlake = !!hostInfo.flake_mode;
   if (!isFlake) defaultFlakeUpdate = false;   // ohne Flake gibt es nichts zu aktualisieren
+  // Closed at the start: the defaults apply to everything in the section.
+  if (!moreOpen) { defaultVerbose = false; defaultTerminal = false; }
 
   // Der Modus wird hier gewählt. Bewusst nicht gespeichert: `test` ist eine
   // Entscheidung für diesen einen Lauf, und ein stillschweigend gemerktes
@@ -195,7 +215,7 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
   // What the safe rebuild runs with: the typed value, else the suggestion.
   let safeJobs  = storedJobs  ?? safeHint.jobs;
   let safeCores = storedCores ?? safeHint.cores;
-  const _buildCmd = (upd, safe) => {
+  const _buildCmd = (upd, safe, inputs = []) => {
     const mode = selectedMode;      // der im Dialog gewählte, nicht der übergebene
     const safeArgs = safe ? ` --max-jobs ${safeJobs} --cores ${safeCores}` : '';
     const flakeDir = configDir || '.';
@@ -207,7 +227,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
       return `sudo nixos-rebuild ${mode} -I nixos-config=${conf}${safeArgs}`;
     }
     const base = `sudo nixos-rebuild ${mode} --flake ${flakeDir}#${hostname || 'hostname'}${safeArgs}`;
-    return upd ? `nix flake update --flake ${flakeDir} && ${base}` : base;
+    const only = inputs.length ? ' ' + inputs.join(' ') : '';
+    return upd ? `nix flake update --flake ${flakeDir}${only} && ${base}` : base;
   };
 
   // style.css only dresses text inputs and selects; give the two number
@@ -221,15 +242,6 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     overlay.innerHTML = `
       <div class="dialog-box" style="min-width:360px">
         <h2 class="dialog-title">${t('rebuild.optionsTitle')}</h2>
-        <div style="margin:12px 0 10px">
-          <label for="_rbo-mode" style="display:block;margin-bottom:4px">${t('rebuild.optMode')}</label>
-          <select id="_rbo-mode" style="width:100%">
-            <option value="switch">${t('rebuild.modeSwitch')}</option>
-            <option value="boot">${t('rebuild.modeBoot')}</option>
-            <option value="test">${t('rebuild.modeTest')}</option>
-          </select>
-          <div id="_rbo-mode-hint" class="hint" style="margin-top:4px;padding-left:2px"></div>
-        </div>
         <label class="toggle-row${isFlake ? '' : ' row-inactive'}"
                style="margin:12px 0 ${isFlake ? '10' : '2'}px;cursor:${isFlake ? 'pointer' : 'default'}">
           <span>${t('rebuild.optFlakeUpdate')}</span>
@@ -240,13 +252,42 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
           </span>
         </label>
         ${isFlake ? '' : `<div class="hint" style="margin:0 0 10px;padding-left:2px">${t('rebuild.optFlakeUpdateNoFlake')}</div>`}
-        <label class="toggle-row" style="margin:0 0 10px;cursor:pointer">
+        <label class="toggle-row" style="margin:0 0 ${defaultSafeMode ? '2' : '10'}px;cursor:pointer" id="_rbo-safe-row">
           <span>${t('rebuild.optSafeMode')}</span>
           <span class="toggle-wrap">
             <input type="checkbox" id="_rbo-safe-mode" ${defaultSafeMode ? 'checked' : ''}>
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
           </span>
         </label>
+        <div id="_rbo-safe-line" class="hint" style="display:${defaultSafeMode ? 'block' : 'none'};margin:0 0 10px;padding-left:2px"></div>
+        <div class="settings-group rbo-more${moreOpen ? '' : ' collapsed'}" style="margin:16px 0 12px">
+          <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0" id="_rbo-more-toggle">
+            <span>${t('rebuild.moreOptions')}</span>
+          </div>
+          <div class="settings-group-body">
+        <div style="margin:0 0 10px">
+          <label for="_rbo-mode" style="display:block;margin-bottom:4px">${t('rebuild.optMode')}</label>
+          <select id="_rbo-mode" style="width:100%">
+            <option value="switch">${t('rebuild.modeSwitch')}</option>
+            <option value="boot">${t('rebuild.modeBoot')}</option>
+            <option value="test">${t('rebuild.modeTest')}</option>
+          </select>
+          <div id="_rbo-mode-hint" class="hint" style="margin-top:4px;padding-left:2px"></div>
+        </div>
+        <div id="_rbo-inputs" style="display:none;margin:0 0 12px">
+          <div style="margin-bottom:4px">${t('rebuild.optInputs')}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;padding-left:14px;border-left:2px solid var(--border,#444)">
+            ${flakeInputs.map(n => `
+            <label class="toggle-row" style="cursor:pointer">
+              <span>${escHtml(n)}</span>
+              <span class="toggle-wrap">
+                <input type="checkbox" class="_rbo-input" data-name="${escHtml(n)}" checked>
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </span>
+            </label>`).join('')}
+          </div>
+          <div id="_rbo-inputs-hint" class="hint" style="margin:4px 0 0;padding-left:2px"></div>
+        </div>
         <div id="_rbo-safe-opts" style="display:${defaultSafeMode ? 'block' : 'none'};margin:0 0 12px;padding-left:14px;border-left:2px solid var(--border,#444)">
           <div style="display:grid;grid-template-columns:1fr 76px;gap:6px 10px;align-items:center;margin-bottom:6px">
             <label for="_rbo-safe-jobs" style="margin:0;font-size:13px;color:inherit">${t('rebuild.safeJobs')}</label>
@@ -296,6 +337,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
             <button id="_rbo-copy" class="btn-surface btn-small" title="${t('rebuild.cmdCopy')}">⎘</button>
           </div>
         </div>
+          </div>
+        </div>
         <div class="dialog-actions">
           <button id="_rbo-ok"     class="btn-primary">${t('rebuild.optStart')}</button>
           <button id="_rbo-cancel" class="btn-secondary">${t('unsaved.cancel')}</button>
@@ -316,6 +359,24 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     const safeOptsEl    = overlay.querySelector('#_rbo-safe-opts');
     const safeJobsEl    = overlay.querySelector('#_rbo-safe-jobs');
     const safeCoresEl   = overlay.querySelector('#_rbo-safe-cores');
+    const safeRowEl     = overlay.querySelector('#_rbo-safe-row');
+    const safeLineEl    = overlay.querySelector('#_rbo-safe-line');
+    const moreEl        = overlay.querySelector('.rbo-more');
+    const moreToggle    = overlay.querySelector('#_rbo-more-toggle');
+    const inputsEl      = overlay.querySelector('#_rbo-inputs');
+    const inputsHintEl  = overlay.querySelector('#_rbo-inputs-hint');
+    const inputCbs      = [...overlay.querySelectorAll('._rbo-input')];
+    const okBtn         = overlay.querySelector('#_rbo-ok');
+    // Whether the section was open at some point: only then did the user see
+    // the detail-messages switch, and only then is its value worth saving.
+    let moreSeen        = moreOpen;
+    // Ticked inputs; [] = every one ticked, which is the same as "all".
+    const pickedInputs  = () => {
+      const on = inputCbs.filter(cb => cb.checked).map(cb => cb.dataset.name);
+      return on.length === inputCbs.length ? [] : on;
+    };
+    const noInputPicked = () => flakeToggle.checked && inputCbs.length > 0
+                                && !inputCbs.some(cb => cb.checked);
     // An empty field means "automatic" and yields null. Anything else is
     // pulled into 1..cpus, the range the server accepts as well.
     const safeValue     = el => {
@@ -328,8 +389,32 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     const updateCmd     = () => {
       safeJobs  = safeValue(safeJobsEl)  ?? safeHint.jobs;
       safeCores = safeValue(safeCoresEl) ?? safeHint.cores;
-      cmdEl.textContent = _buildCmd(flakeToggle.checked, safeToggle.checked);
+      cmdEl.textContent = _buildCmd(flakeToggle.checked, safeToggle.checked, pickedInputs());
+      safeLineEl.textContent = t('rebuild.safeLine', safeJobs, safeCores);
+      inputsEl.style.display = flakeToggle.checked && inputCbs.length ? 'block' : 'none';
+      const none = noInputPicked();
+      inputsHintEl.textContent = none ? t('rebuild.inputsNone')
+                               : pickedInputs().length ? t('rebuild.inputsSome')
+                               : t('rebuild.inputsAll');
+      inputsHintEl.style.color = none ? 'var(--red)' : '';
+      okBtn.disabled = none;
     };
+    // Open/closed is remembered at once, also when the dialog is cancelled:
+    // whoever opened the section to look expects it open next time.
+    const flipMore = () => {
+      const open = moreEl.classList.toggle('collapsed') === false;
+      if (open) moreSeen = true;
+      csrfFetch('/api/app/settings', {
+        method:  'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ rebuild_more_open: open }),
+      }).catch(() => {});
+    };
+    moreToggle.addEventListener('click', flipMore);
+    moreToggle.addEventListener('keydown', e => {
+      if (e.target === moreToggle && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flipMore(); }
+    });
+    inputCbs.forEach(cb => cb.addEventListener('change', updateCmd));
     const MODE_HINTS    = { switch: 'rebuild.modeSwitchHint',
                             boot:   'rebuild.modeBootHint',
                             test:   'rebuild.modeTestHint' };
@@ -344,6 +429,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     flakeToggle.addEventListener('change', updateCmd);
     safeToggle.addEventListener('change', async () => {
       safeOptsEl.style.display = safeToggle.checked ? 'block' : 'none';
+      safeLineEl.style.display = safeToggle.checked ? 'block' : 'none';
+      safeRowEl.style.marginBottom = safeToggle.checked ? '2px' : '10px';
       if (safeToggle.checked && !safeHint.fetched) {
         await _fetchSafeHint();
         safeJobsEl.placeholder  = safeHint.jobs;
@@ -376,8 +463,10 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
       );
     });
 
-    overlay.querySelector('#_rbo-ok').addEventListener('click', () => {
+    okBtn.addEventListener('click', () => {
+      if (noInputPicked()) return;
       const updateFlake     = !!flakeToggle.checked;
+      const updateInputs    = updateFlake ? pickedInputs() : [];
       const safeMode        = !!safeToggle.checked;
       const verbose         = !!verboseToggle.checked;
       const useTerminal     = !!termToggle.checked;
@@ -387,13 +476,14 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ rebuild_safe: safeMode,
-                                  rebuild_verbose: verbose,
+                                  // Not seen, not chosen: the stored value stays.
+                                  ...(moreSeen ? { rebuild_verbose: verbose } : {}),
                                   rebuild_safe_jobs:  safeValue(safeJobsEl),
                                   rebuild_safe_cores: safeValue(safeCoresEl) }),
       }).catch(() => {});
       updateCmd();
       overlay.remove();
-      resolve({ mode: selectedMode, updateFlake, safeMode, safeJobs, safeCores, verbose, useTerminal,
+      resolve({ mode: selectedMode, updateFlake, updateInputs, safeMode, safeJobs, safeCores, verbose, useTerminal,
                 shutdownAfter, pushShutdownAfter });
     });
     overlay.querySelector('#_rbo-cancel').addEventListener('click', () => {
@@ -456,7 +546,8 @@ async function _rebuildPrecheck(hostname, opts) {
   const fetchPromise = csrfFetch('/api/rebuild/precheck', {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ hostname, update_flake: !!opts.updateFlake }),
+    body:    JSON.stringify({ hostname, update_flake: !!opts.updateFlake,
+                              update_inputs: opts.updateInputs || [] }),
   }).then(r => r.json()).catch(() => null);
 
   const data = await Promise.race([fetchPromise, skipPromise]);
@@ -630,7 +721,7 @@ async function _rebuildFlow(mode, preparing) {
     const res = await csrfFetch('/api/rebuild/open-terminal', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ hostname, mode: effMode, update_flake: opts.updateFlake, safe_mode: opts.safeMode, safe_jobs: opts.safeJobs, safe_cores: opts.safeCores, shutdown_after: opts.shutdownAfter, push_shutdown_after: opts.pushShutdownAfter }),
+      body:    JSON.stringify({ hostname, mode: effMode, update_flake: opts.updateFlake, update_inputs: opts.updateInputs || [], safe_mode: opts.safeMode, safe_jobs: opts.safeJobs, safe_cores: opts.safeCores, shutdown_after: opts.shutdownAfter, push_shutdown_after: opts.pushShutdownAfter }),
     }).catch(() => null);
     if (!res || !res.ok) {
       const err = res ? (await res.json().catch(() => ({}))).error : null;
@@ -654,6 +745,7 @@ async function _rebuildFlow(mode, preparing) {
       hostname,
       sudo_nonce:   sudoNonce,
       update_flake: !!opts.updateFlake,
+      update_inputs: opts.updateInputs || [],
       safe_mode:    !!opts.safeMode,
       safe_jobs:    opts.safeJobs,
       safe_cores:   opts.safeCores,

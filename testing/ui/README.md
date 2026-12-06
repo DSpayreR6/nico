@@ -275,3 +275,15 @@ Formular gesetzt; ein Brick, den das Panel anders schreiben würde
 (`openFirewall = false`), bleibt, die Meldung ist übersetzt und nennt den
 Pfad. Legt Config und XDG selbst an. Gegenstück ohne Browser:
 `testing/routes/test_brick_adopt.py`.
+
+## test_rebuild_more_options.py
+
+„Weitere Optionen“ im Rebuild-Dialog und einzelne Flake-Eingänge (Martin,
+2026-12-06), 33 Prüfungen: beim ersten Mal zu; öffnet der Dialog zu, gilt
+darin der Standard (Meldungen, Terminal aus, switch) und gespeicherte Werte
+bleiben unangetastet; aufgeklappt Eingestelltes bleibt beim Zuklappen;
+offen/zu wird sofort gemerkt, auch bei Abbrechen; Eingänge aus flake.lock
+(ohne follows), keiner angehakt sperrt „Starten“, der Befehl nennt die
+Auswahl; Zeile mit den Grenzen des abgesicherten Rebuilds. Legt flake.nix
+und flake.lock in der Wegwerf-Config selbst an. Standard-Profil, Port 8849.
+Gegenstück ohne Browser: `testing/routes/test_flake_inputs_update.py`.
