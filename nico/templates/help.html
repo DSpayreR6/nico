@@ -212,6 +212,19 @@
       font-size: 13px;
       color: var(--green);
     }
+    /* Longer code and copyable text (foreign flake.nix, 2026-12-06). */
+    pre.help-code {
+      font-family: var(--mono);
+      background: var(--surface0);
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--subtext1);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin: 0 0 14px;
+    }
+    pre.help-code code { background: none; padding: 0; color: var(--green); }
 
     .note {
       background: var(--mantle);
@@ -602,6 +615,71 @@
           <h3><span data-de="Hosts" data-en="Hosts">Hosts</span></h3>
           <p data-de="Jeder Host liegt in einem eigenen Verzeichnis (Standard: <code>hosts/</code>, konfigurierbar). NiCo erkennt alle Hosts aus <code>nixosConfigurations</code> in der <code>flake.nix</code> und stellt sie im Dateibaum dar. Jeder Host hat seine eigene <code>configuration.nix</code> mit eigenen Formularfeldern und Nix-Brix."
              data-en="Each host lives in its own directory (default: <code>hosts/</code>, configurable). NiCo detects all hosts from <code>nixosConfigurations</code> in the <code>flake.nix</code> and shows them in the file tree. Each host has its own <code>configuration.nix</code> with its own form fields and Nix-Brix.">Jeder Host liegt in einem eigenen Verzeichnis (Standard: <code>hosts/</code>, konfigurierbar). NiCo erkennt alle Hosts aus <code>nixosConfigurations</code> in der <code>flake.nix</code> und stellt sie im Dateibaum dar. Jeder Host hat seine eigene <code>configuration.nix</code> mit eigenen Formularfeldern und Nix-Brix.</p>
+        </div>
+
+        <div class="subchapter" id="k4-flake-panel">
+          <h3><span data-de="Fremde flake.nix panel-fähig machen" data-en="Making a foreign flake.nix panel-ready">Fremde flake.nix panel-fähig machen</span></h3>
+          <p data-de="NiCo schreibt eine &lt;code&gt;flake.nix&lt;/code&gt; immer in einer festen Form. Hat eine übernommene &lt;code&gt;flake.nix&lt;/code&gt; eine andere – oft bei Configs aus dem Netz –, fasst NiCo sie nicht an: Sie bleibt im Textmodus, und links steht, welcher Teil nicht passt. Verloren geht dabei nichts."
+             data-en="NiCo always writes a &lt;code&gt;flake.nix&lt;/code&gt; in one fixed shape. If a &lt;code&gt;flake.nix&lt;/code&gt; you took over has another one – common with configs from the internet –, NiCo leaves it alone: it stays in text mode, and the left side says which part does not fit. Nothing is lost.">NiCo schreibt eine <code>flake.nix</code> immer in einer festen Form. Hat eine übernommene <code>flake.nix</code> eine andere – oft bei Configs aus dem Netz –, fasst NiCo sie nicht an: Sie bleibt im Textmodus, und links steht, welcher Teil nicht passt. Verloren geht dabei nichts.</p>
+          <p data-de="Wer sie im Panel bearbeiten will, bringt sie in diese Form – selbst oder mit einer KI. Das Panel verwaltet danach nur wenig: den Kanal, die Eingänge &lt;code&gt;nixpkgs&lt;/code&gt;, &lt;code&gt;home-manager&lt;/code&gt;, &lt;code&gt;nixos-hardware&lt;/code&gt; und &lt;code&gt;plasma-manager&lt;/code&gt; und die Liste der Hosts. Alles andere bleibt als Nix-Brick wörtlich erhalten."
+             data-en="If you want to edit it in the panel, bring it into this shape – yourself or with an AI. The panel then manages only a little: the channel, the inputs &lt;code&gt;nixpkgs&lt;/code&gt;, &lt;code&gt;home-manager&lt;/code&gt;, &lt;code&gt;nixos-hardware&lt;/code&gt; and &lt;code&gt;plasma-manager&lt;/code&gt;, and the list of hosts. Everything else stays verbatim as Nix-Bricks.">Wer sie im Panel bearbeiten will, bringt sie in diese Form – selbst oder mit einer KI. Das Panel verwaltet danach nur wenig: den Kanal, die Eingänge <code>nixpkgs</code>, <code>home-manager</code>, <code>nixos-hardware</code> und <code>plasma-manager</code> und die Liste der Hosts. Alles andere bleibt als Nix-Brick wörtlich erhalten.</p>
+          <ul class="help-list">
+            <li data-de="Oben stehen nur &lt;code&gt;description&lt;/code&gt;, &lt;code&gt;inputs&lt;/code&gt; und &lt;code&gt;outputs&lt;/code&gt;."
+             data-en="At the top level there are only &lt;code&gt;description&lt;/code&gt;, &lt;code&gt;inputs&lt;/code&gt; and &lt;code&gt;outputs&lt;/code&gt;.">Oben stehen nur <code>description</code>, <code>inputs</code> und <code>outputs</code>.</li>
+            <li data-de="Alle Eingänge stehen in einem Block &lt;code&gt;inputs = { … };&lt;/code&gt;. &lt;code&gt;nixpkgs&lt;/code&gt; als &lt;code&gt;nixpkgs.url = &quot;github:NixOS/nixpkgs/&amp;lt;kanal&amp;gt;&quot;;&lt;/code&gt;, &lt;code&gt;home-manager&lt;/code&gt; mit &lt;code&gt;url = &quot;github:nix-community/home-manager/release-&amp;lt;version&amp;gt;&quot;;&lt;/code&gt; passend zum Kanal und &lt;code&gt;inputs.nixpkgs.follows = &quot;nixpkgs&quot;;&lt;/code&gt;, &lt;code&gt;nixos-hardware&lt;/code&gt; ohne Zweig als &lt;code&gt;nixos-hardware.url = &quot;github:NixOS/nixos-hardware&quot;;&lt;/code&gt;. Weitere Eingänge beliebig."
+             data-en="All inputs are in one block &lt;code&gt;inputs = { … };&lt;/code&gt;. &lt;code&gt;nixpkgs&lt;/code&gt; as &lt;code&gt;nixpkgs.url = &quot;github:NixOS/nixpkgs/&amp;lt;channel&amp;gt;&quot;;&lt;/code&gt;, &lt;code&gt;home-manager&lt;/code&gt; with &lt;code&gt;url = &quot;github:nix-community/home-manager/release-&amp;lt;version&amp;gt;&quot;;&lt;/code&gt; matching the channel and &lt;code&gt;inputs.nixpkgs.follows = &quot;nixpkgs&quot;;&lt;/code&gt;, &lt;code&gt;nixos-hardware&lt;/code&gt; without a branch as &lt;code&gt;nixos-hardware.url = &quot;github:NixOS/nixos-hardware&quot;;&lt;/code&gt;. Other inputs as you like.">Alle Eingänge stehen in einem Block <code>inputs = { … };</code>. <code>nixpkgs</code> als <code>nixpkgs.url = "github:NixOS/nixpkgs/&lt;kanal&gt;";</code>, <code>home-manager</code> mit <code>url = "github:nix-community/home-manager/release-&lt;version&gt;";</code> passend zum Kanal und <code>inputs.nixpkgs.follows = "nixpkgs";</code>, <code>nixos-hardware</code> ohne Zweig als <code>nixos-hardware.url = "github:NixOS/nixos-hardware";</code>. Weitere Eingänge beliebig.</li>
+            <li data-de="&lt;code&gt;outputs&lt;/code&gt; beginnt mit &lt;code&gt;{ self, nixpkgs, …, ... }: {&lt;/code&gt; – die Eingänge einzeln aufgezählt, ohne &lt;code&gt;@inputs&lt;/code&gt;, ohne &lt;code&gt;let … in&lt;/code&gt;, ohne Standardwerte."
+             data-en="&lt;code&gt;outputs&lt;/code&gt; starts with &lt;code&gt;{ self, nixpkgs, …, ... }: {&lt;/code&gt; – the inputs listed one by one, no &lt;code&gt;@inputs&lt;/code&gt;, no &lt;code&gt;let … in&lt;/code&gt;, no default values."><code>outputs</code> beginnt mit <code>{ self, nixpkgs, …, ... }: {</code> – die Eingänge einzeln aufgezählt, ohne <code>@inputs</code>, ohne <code>let … in</code>, ohne Standardwerte.</li>
+            <li data-de="In &lt;code&gt;nixosConfigurations = { … };&lt;/code&gt; steht je Host ein eigener Eintrag &lt;code&gt;name = nixpkgs.lib.nixosSystem { … };&lt;/code&gt;. Was darin steht (&lt;code&gt;system&lt;/code&gt;, &lt;code&gt;modules&lt;/code&gt;, …), bleibt dein Nix-Brick."
+             data-en="&lt;code&gt;nixosConfigurations = { … };&lt;/code&gt; holds one entry per host, &lt;code&gt;name = nixpkgs.lib.nixosSystem { … };&lt;/code&gt;. What is inside (&lt;code&gt;system&lt;/code&gt;, &lt;code&gt;modules&lt;/code&gt;, …) stays your Nix-Brick.">In <code>nixosConfigurations = { … };</code> steht je Host ein eigener Eintrag <code>name = nixpkgs.lib.nixosSystem { … };</code>. Was darin steht (<code>system</code>, <code>modules</code>, …), bleibt dein Nix-Brick.</li>
+            <li data-de="Weitere Ausgaben neben &lt;code&gt;nixosConfigurations&lt;/code&gt; dürfen bleiben."
+             data-en="Other outputs next to &lt;code&gt;nixosConfigurations&lt;/code&gt; may stay.">Weitere Ausgaben neben <code>nixosConfigurations</code> dürfen bleiben.</li>
+          </ul>
+          <p data-de="Beispiel:"
+             data-en="Example:">Beispiel:</p>
+          <pre class="help-code" id="help-flake-example"><code>{
+  description = &quot;Meine NixOS-Config&quot;;
+
+  inputs = {
+    nixpkgs.url = &quot;github:NixOS/nixpkgs/nixos-25.11&quot;;
+    home-manager = {
+      url = &quot;github:nix-community/home-manager/release-25.11&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+    sops-nix = {
+      url = &quot;github:Mic92/sops-nix&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+  };
+
+  outputs = { self, nixpkgs, home-manager, sops-nix, ... }: {
+    nixosConfigurations = {
+      laptop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/laptop
+          home-manager.nixosModules.home-manager
+          sops-nix.nixosModules.sops
+        ];
+      };
+      desktop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/desktop
+          home-manager.nixosModules.home-manager
+        ];
+      };
+    };
+  };
+}</code></pre>
+          <p data-de="Text für eine KI – kopieren und die eigene &lt;code&gt;flake.nix&lt;/code&gt; anhängen:"
+             data-en="Text for an AI – copy it and attach your &lt;code&gt;flake.nix&lt;/code&gt;:">Text für eine KI – kopieren und die eigene <code>flake.nix</code> anhängen:</p>
+          <pre class="help-code" data-de="Bau diese flake.nix so um, dass sie genau diese Form hat, ohne an der Funktion etwas zu ändern: Oben nur description, inputs und outputs. Alle Eingänge in einem Block inputs = { … };. nixpkgs als nixpkgs.url = &amp;quot;github:NixOS/nixpkgs/&amp;lt;kanal&amp;gt;&amp;quot;; home-manager (falls vorhanden) mit url = &amp;quot;github:nix-community/home-manager/release-&amp;lt;version&amp;gt;&amp;quot; passend zum Kanal und inputs.nixpkgs.follows = &amp;quot;nixpkgs&amp;quot;; nixos-hardware (falls vorhanden) als nixos-hardware.url = &amp;quot;github:NixOS/nixos-hardware&amp;quot; ohne Zweig. outputs = { self, nixpkgs, &amp;lt;weitere Eingänge einzeln&amp;gt;, ... }: { … }; ohne @inputs und ohne let … in – Werte aus let direkt einsetzen. In nixosConfigurations je Host ein eigener Eintrag name = nixpkgs.lib.nixosSystem { system = …; modules = [ … ]; }; – keine Hilfsfunktionen wie mkHost oder genAttrs. Braucht specialArgs Eingänge, diese einzeln übergeben. Gib nur die fertige flake.nix aus."
+             data-en="Rewrite this flake.nix into exactly this shape without changing what it does: top level only description, inputs and outputs. All inputs in one block inputs = { … };. nixpkgs as nixpkgs.url = &amp;quot;github:NixOS/nixpkgs/&amp;lt;channel&amp;gt;&amp;quot;; home-manager (if present) with url = &amp;quot;github:nix-community/home-manager/release-&amp;lt;version&amp;gt;&amp;quot; matching the channel and inputs.nixpkgs.follows = &amp;quot;nixpkgs&amp;quot;; nixos-hardware (if present) as nixos-hardware.url = &amp;quot;github:NixOS/nixos-hardware&amp;quot; without a branch. outputs = { self, nixpkgs, &amp;lt;other inputs one by one&amp;gt;, ... }: { … }; without @inputs and without let … in – put values from let in directly. In nixosConfigurations one entry per host, name = nixpkgs.lib.nixosSystem { system = …; modules = [ … ]; }; – no helper functions such as mkHost or genAttrs. If specialArgs needs inputs, pass them one by one. Output only the finished flake.nix.">Bau diese flake.nix so um, dass sie genau diese Form hat, ohne an der Funktion etwas zu ändern: Oben nur description, inputs und outputs. Alle Eingänge in einem Block inputs = { … };. nixpkgs als nixpkgs.url = &quot;github:NixOS/nixpkgs/&lt;kanal&gt;&quot;; home-manager (falls vorhanden) mit url = &quot;github:nix-community/home-manager/release-&lt;version&gt;&quot; passend zum Kanal und inputs.nixpkgs.follows = &quot;nixpkgs&quot;; nixos-hardware (falls vorhanden) als nixos-hardware.url = &quot;github:NixOS/nixos-hardware&quot; ohne Zweig. outputs = { self, nixpkgs, &lt;weitere Eingänge einzeln&gt;, ... }: { … }; ohne @inputs und ohne let … in – Werte aus let direkt einsetzen. In nixosConfigurations je Host ein eigener Eintrag name = nixpkgs.lib.nixosSystem { system = …; modules = [ … ]; }; – keine Hilfsfunktionen wie mkHost oder genAttrs. Braucht specialArgs Eingänge, diese einzeln übergeben. Gib nur die fertige flake.nix aus.</pre>
+          <p data-de="Bewusst nicht vorgesehen sind &lt;code&gt;flake-parts&lt;/code&gt;, &lt;code&gt;flake-utils&lt;/code&gt; und Hosts, die eine Funktion erzeugt. Solche Configs sind für den Textmodus gedacht; Dry-Run, Rebuild und die Fehlererklärung helfen dort genauso. Vor dem Umbau einen Sicherungspunkt anlegen, danach die Datei neu öffnen."
+             data-en="&lt;code&gt;flake-parts&lt;/code&gt;, &lt;code&gt;flake-utils&lt;/code&gt; and hosts made by a function are deliberately not covered. Such configs are meant for text mode; dry run, rebuild and the error explanation help there just as well. Create a checkpoint before rewriting, then open the file again.">Bewusst nicht vorgesehen sind <code>flake-parts</code>, <code>flake-utils</code> und Hosts, die eine Funktion erzeugt. Solche Configs sind für den Textmodus gedacht; Dry-Run, Rebuild und die Fehlererklärung helfen dort genauso. Vor dem Umbau einen Sicherungspunkt anlegen, danach die Datei neu öffnen.</p>
         </div>
 
         <div class="subchapter">

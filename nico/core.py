@@ -562,6 +562,15 @@ def unmappable_reason(nixos_dir: str, rel_path: str, content: str,
         first = re.sub(r"^error:\s*", "", first)
         return {"kind": "parse", "line": int(m.group(1)) if m else None,
                 "col": int(m.group(2)) if m else None, "message": first}
+    if _form_kind(nixos_dir, rel_path, ftype) == "flake":
+        # Which part does not fit (importer.flake_unmappable: top,
+        # description, inputs, input:NAME, outputs, hosts): the panel names
+        # it in words and links the help on making the file panel-ready
+        # (Martin, 2026-12-06 - a guide instead of rebuilding foreign flakes).
+        part = importer.flake_unmappable(content)
+        if part is not None:
+            return {"kind": "structure", "file": "flake", "part": part}
+        return None
     if _structure_unmappable(nixos_dir, rel_path, content, ftype):
         return {"kind": "structure"}
     return None

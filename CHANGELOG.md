@@ -11,6 +11,7 @@
 
 - After a successful rebuild, closing the monitor opens a window *What changed*: how long it took, how much was downloaded, what had to be built on this machine, and – with the release *Read this machine → system states* – which of your programs (package lists and enabled `programs.*`/`services.*` modules) went from which version to which, plus kernel and NixOS, the rest folded away (released in the window itself, the versions appear right away); can be switched off in the window, in the monitor and in the admin area
 - New Validator rule (note): system states older than 30 days on this machine while automatic garbage collection is off – points to *Nix & System → Automatic garbage collection*; needs the release *Read this machine → system states*, without it the run says it was skipped
+- A foreign  that NiCo cannot rebuild stays in text mode as before, but now says which part does not fit (e.g.  or  in ) and links a new help section on making it panel-ready – the target shape, an example and a ready-made text for an AI
 - Foreign-file dialog: besides *Include* and *Exclude* a file can be *Deleted* (in red, one confirmation for all of them before anything is removed)
 
 ### Bug Fixes

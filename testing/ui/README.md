@@ -319,3 +319,12 @@ Schalter im Monitor und in der Administration auf dieselbe Einstellung.
 Füllt die Daten des Laufs direkt (kein echter Rebuild, `diff-closures` und
 `nix derivation show` ersetzt). Standard-Profil, Port 8855. Gegenstück ohne
 Browser: `testing/routes/test_rebuild_summary.py`.
+
+## test_flake_guide_ui.py
+
+Fremde flake.nix (Martin, 2026-12-06), 9 Prüfungen: eine flake.nix mit
+ im outputs-Kopf öffnet im Textmodus, links stehen Grund in Worten
+und der Link „Wie wird diese flake.nix panel-fähig?“ auf
+; bei einem Syntaxfehler kein Link. Nimmt das
+Beispiel aus der Hilfe als Grundlage. Legt Config und XDG selbst an,
+Port 8857. Gegenstück ohne Browser: .

@@ -1033,11 +1033,24 @@ const Sidebar = (() => {
       txt.textContent = line ? t('sidebar.unmappableParseLine', line) : t('sidebar.unmappableParse');
       det.textContent = reason.message || '';
       det.classList.toggle('hidden', !reason.message);
+    } else if (reason?.kind === 'structure' && reason.file === 'flake') {
+      // A foreign flake.nix NiCo cannot rebuild (2026-12-06): which part
+      // does not fit, in words, and the help on making it panel-ready.
+      const part  = String(reason.part || '');
+      const input = part.startsWith('input:') ? part.slice(6) : '';
+      const key   = input ? 'input' : part;
+      const why   = ['top', 'description', 'inputs', 'input', 'outputs', 'hosts'].includes(key)
+        ? t(`sidebar.unmappableFlake.${key}`, input) : '';
+      txt.textContent = t('sidebar.unmappableFlake', why);
+      det.textContent = '';
+      det.classList.add('hidden');
     } else {
       txt.textContent = t('sidebar.unmappableHint');
       det.textContent = '';
       det.classList.add('hidden');
     }
+    document.getElementById('unmappable-help')?.classList.toggle(
+      'hidden', !(reason?.kind === 'structure' && reason.file === 'flake'));
   }
 
   function _showLeftPanel(mode, fileName, { panelOff = false, flagSource = null, unmappable = false, reason = null } = {}) {
