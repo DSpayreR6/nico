@@ -1979,7 +1979,7 @@ def register(app, ctx):
 
         def _generate():
             global _activation_retry
-            yield _out(f"── system state {number} ({mode}) ──")
+            yield _out(f"── generation {number} ({mode}) ──")
             activation = _Activation()
             ok = True
             # Two steps, reported apart (revision 2026-11-25, F8): entered in

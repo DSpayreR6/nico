@@ -349,5 +349,47 @@ for lang, pattern in OLD_DRY.items():
           data.get("header.nixosSave") == data.get("write.title")
           and "commit" in data.get("header.nixosSave", "").lower(), data.get("header.nixosSave"))
 
+print("\n16. Nix-Begriffe nur englisch (Entscheidung 2026-12-12)")
+# Martin: generation, input, output und channel sind NixOS-Grundwissen. Wer
+# NixOS benutzt, liest sie in jeder Anleitung, im Wiki und im Bootmenü; ein
+# übersetztes Wort ("Systemstand", "Eingänge", "Kanal") findet man nirgends
+# wieder. Darum in allen Sprachen englisch in lateinischer Schrift, ohne
+# Klammer – erklärt wird im ⓘ. "System state version" (stateVersion) ist ein
+# anderer Begriff und bleibt.
+OLD_GENERATION = {"de": r"Systemst[aä]nd", "en": r"[Ss]ystem states?(?! version)",
+                  "es": r"estados? del sistema|generaci[oó]n", "fr": r"états? du système|générations?",
+                  "ja": r"システム状態|世代", "ru": r"[Сс]остояни\w* систем|[Пп]околени",
+                  "zh": r"系统状态|生成版本"}
+OLD_INPUT = {"de": r"Eing[aä]ng|Eingabe|Ausg[aä]ng|Ausgabe", "es": r"\bentradas?\b|\bsalidas?\b",
+             "fr": r"\bentrées?\b|\bsorties?\b", "ja": r"入力|出力", "ru": r"[Вв]ход|[Вв]ыход",
+             "zh": r"输入|输出"}
+OLD_CHANNEL = {"de": r"\bKan[aä]l", "es": r"\bcan(?:al|ales)\b", "fr": r"\bcan(?:al|aux)\b",
+               "ja": r"チャンネル|チャネル", "ru": r"[Кк]анал", "zh": r"频道|通道"}
+# Same words, other meaning: stateVersion is "system state version", the swap
+# finding speaks of the running system, "entrées" there are entries, and the
+# ⓘ of the generation list explains the term in words.
+TERM_KEYS_OK = {"field.stateVersion", "validator.d.swap_in_snapshot",
+                "sidebar.unmappableFlake.hosts", "generations.hint"}
+# Only keys about flakes: elsewhere "Eingabe"/"入力" is what one types.
+FLAKE_KEY = re.compile(r"[Ii]nput|[Oo]utput|^fl\.|[Ff]lake|unmappableFlake|^rebuild\.(?:inputs|opt)")
+for lang in ("de", "en", "es", "fr", "ja", "ru", "zh"):
+    data = json.loads((LANG / f"{lang}.json").read_text(encoding="utf-8"))
+    strings = {k: v for k, v in data.items() if isinstance(v, str)
+               and k not in TERM_KEYS_OK and "state_version" not in k}
+    hits = [k for k, v in strings.items() if re.search(OLD_GENERATION[lang], v)]
+    check(f"{lang}: Generation statt Systemstand", not hits, hits[:6])
+    if lang in OLD_INPUT:
+        hits = [k for k, v in strings.items() if FLAKE_KEY.search(k)
+                and re.search(OLD_INPUT[lang], v)]
+        check(f"{lang}: Inputs/Outputs nicht übersetzt", not hits, hits[:6])
+        hits = [k for k, v in strings.items() if re.search(OLD_CHANNEL[lang], v)]
+        check(f"{lang}: Channel nicht übersetzt", not hits, hits[:6])
+    check(f"{lang}: Flake-Panel heißt Inputs/Outputs",
+          (data.get("fl.sec.inputs"), data.get("fl.sec.outputs")) == ("Inputs", "Outputs"),
+          (data.get("fl.sec.inputs"), data.get("fl.sec.outputs")))
+    check(f"{lang}: Generationen-Liste ohne Klammer",
+          "(" not in data.get("generations.title", "(") and "（" not in data.get("generations.title", "（"),
+          data.get("generations.title"))
+
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {fails}"))
 sys.exit(1 if fails else 0)

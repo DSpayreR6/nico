@@ -1193,13 +1193,13 @@
 
           <!-- Eingabe (inputs) -->
           <section class="collapsible" data-section="INPU">
-            <h3 class="sec-toggle"><span data-i18n="fl.sec.inputs">Eingabe</span></h3>
+            <h3 class="sec-toggle"><span data-i18n="fl.sec.inputs">Inputs</span></h3>
             <div class="sec-body">
 
               <!-- nixpkgs -->
               <label for="flake_nixpkgs_channel">
-                <span data-i18n="fl.field.channel">nixpkgs-Kanal</span>
-                <span class="hint" data-i18n="fl.hint.channel">__TODO__</span>
+                <span data-i18n="fl.field.channel">nixpkgs-Channel</span>
+                <span class="hint" data-i18n="fl.hint.channel">(NixOS-Release-Channel)</span>
               </label>
               <select id="flake_nixpkgs_channel" name="flake_nixpkgs_channel">
                 <option value="nixos-unstable">nixos-unstable</option>
@@ -1209,7 +1209,7 @@
               <label class="toggle-row">
                 <span>
                   <span data-i18n="fl.field.hmInput">home-manager Input</span>
-                  <span class="hint" data-i18n="fl.hint.hmInput">__TODO__</span>
+                  <span class="hint" data-i18n="fl.hint.hmInput">(fügt home-manager als Input hinzu)</span>
                 </span>
                 <span class="toggle-wrap">
                   <input type="checkbox" id="flake_hm_input" name="flake_hm_input">
@@ -1257,7 +1257,7 @@
 
           <!-- Ausgabe (outputs) -->
           <section class="collapsible" data-section="OUTP">
-            <h3 class="sec-toggle"><span data-i18n="fl.sec.outputs">Ausgabe</span></h3>
+            <h3 class="sec-toggle"><span data-i18n="fl.sec.outputs">Outputs</span></h3>
             <div class="sec-body">
 
               <!-- HM-Modul nur sichtbar wenn home-manager Input aktiv -->
@@ -2104,7 +2104,7 @@
             </label>
             <label class="toggle-row" for="setting-read-generations" style="margin-top:8px">
               <span class="settings-label">
-                <span data-i18n="admin.settings.readGenerations">Systemstände (Generationen)</span>
+                <span data-i18n="admin.settings.readGenerations">Generationen</span>
                 <button type="button" class="info-tip" data-tip="admin.settings.readGenerationsHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
               </span>
               <span class="toggle-wrap">
@@ -2459,7 +2459,7 @@
             <!-- Heading with ⓘ instead of a paragraph; the list fills the height
                  of the window (Martin, 2026-11-25). -->
             <div class="settings-rubrik rubrik-static">
-              <span data-i18n="generations.title">Systemstände (Generationen)</span>
+              <span data-i18n="generations.title">Generationen</span>
               <button type="button" class="info-tip" data-tip="generations.hint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
             </div>
             <div id="generations-body" style="margin-top:8px">

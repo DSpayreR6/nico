@@ -261,8 +261,8 @@ ALL_RULES: list[Rule] = [
          "Warnt wenn ein Btrfs-Swapfile im selben Subvolume liegt wie eine Snapper-Config – Btrfs kann dieses Subvolume dann nicht mehr snapshotten.",
          "warning", host_local=True, reads=_RV),
     Rule("old_generations_no_gc",
-         "Alte Systemstände ohne Aufräumen",
-         "Weist darauf hin, wenn auf diesem Rechner Systemstände älter als 30 Tage liegen und in der Config kein automatisches Aufräumen (nix.gc) eingeschaltet ist.",
+         "Alte Generationen ohne Aufräumen",
+         "Weist darauf hin, wenn auf diesem Rechner Generationen älter als 30 Tage liegen und in der Config kein automatisches Aufräumen (nix.gc) eingeschaltet ist.",
          "info", host_local=True, reads=_RG),
     Rule("host_checks_pending",
          "Ungeprüfte Hosts",
@@ -403,7 +403,7 @@ def _host_read_off(kind: str, rule_ids: list) -> Finding:
         # button releases the generation list, not the validator reads.
         return Finding(
             rule_id=HOST_READ_OFF, severity="info",
-            message="Alte Systemstände nicht geprüft – NiCo darf die Systemstände "
+            message="Alte Generationen nicht geprüft – NiCo darf die Generationen "
                     "dieses Rechners nicht lesen.",
             message_key="validator.f.host_read_off_generations", params=[],
             detail=f"Übersprungen: {labels}.",
@@ -3770,10 +3770,10 @@ def _rule_old_generations_no_gc(nixos_dir: str, config: dict, is_flake: bool,
     return [Finding(
         rule_id="old_generations_no_gc",
         severity="info",
-        message=f"{len(old)} Systemstände sind älter als {GC_OLD_DAYS} Tage, "
+        message=f"{len(old)} Generationen sind älter als {GC_OLD_DAYS} Tage, "
                 "und automatisches Aufräumen ist aus.",
         message_key="validator.f.old_generations_no_gc", params=[len(old), GC_OLD_DAYS],
-        detail=f"Der älteste ist vom {oldest}. Alte Systemstände belegen Platz und "
+        detail=f"Die älteste ist vom {oldest}. Alte Generationen belegen Platz und "
                "verlängern das Bootmenü. Einschalten im Panel unter Nix & System → "
                "Automatische Garbage Collection.",
         detail_key="validator.d.old_generations_no_gc", detail_params=[oldest],
