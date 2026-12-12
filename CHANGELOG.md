@@ -6,6 +6,7 @@
 
 - Boot section: choose the kernel – *LTS* (the NixOS default, writes nothing), *Latest* (`linuxPackages_latest`) or *Manual* (a series typed by hand, e.g. `6.12`, `linuxPackages_6_12` or `linuxPackages_zen`); the spelling is checked in the field, NiCo does not read which kernels nixpkgs offers – a name it lacks stops the rebuild before anything is switched; locked with a note when a Nix-Brick already sets the kernel
 - New Validator rule (warning): latest kernel together with NVIDIA, VirtualBox or ZFS – these drivers often fit a new kernel series only weeks later, the rebuild can then stop after an update
+- New Validator rule (error): Flatpak without a desktop environment (e.g. i3, or no desktop) – there are no XDG portals then and NixOS refuses the rebuild; the finding names both ways out: turn Flatpak off, or turn the portals on with a Nix-Brick (example included)
 
 ### Bug Fixes
 

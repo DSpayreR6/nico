@@ -227,6 +227,11 @@ ALL_RULES: list[Rule] = [
          "eingestellt ist – diese Treiber passen oft erst Wochen später zu einer neuen "
          "Kernelreihe.",
          "warning"),
+    Rule("flatpak_no_portal",
+         "Flatpak mit Portalen",
+         "Meldet Flatpak ohne Desktop-Umgebung und ohne eingeschaltete Portale – NixOS "
+         "lehnt den Rebuild dann ab.",
+         "error"),
     Rule("state_version_per_host",
          "System-State-Version pro Host",
          "Meldet eine system.stateVersion in der gemeinsamen Basis-Config einer Flake mit "
@@ -2428,6 +2433,70 @@ def _rule_kernel_latest_modules(nixos_dir: str, config: dict, is_flake: bool,
     )]
 
 
+# ── Flatpak ───────────────────────────────────────────────────────────────────
+
+# Wayland compositors whose NixOS module turns portals on (nixpkgs 26.11 and
+# unstable, 2026-12-12). Desktop managers are not listed: every one counts.
+_PORTAL_COMPOSITORS = frozenset({
+    "sway", "hyprland", "niri", "wayfire", "river", "labwc", "dwl", "mango",
+    "pinnacle", "umbriel",
+})
+
+
+def _flatpak_portal_parts(nixos_dir: str, host: str | None) -> "tuple[bool, bool]":
+    """(flatpak on, something that brings portals) over the files of `host`."""
+    from . import nix_parser as _np
+    from .importer import _blank_comments
+    flatpak = portal = False
+    for _path, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            p = tuple(a.path)
+            if not p or p[-1] != "enable":
+                continue
+            value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
+            if _np.extract_bool(value) is not True:
+                continue
+            if p == ("services", "flatpak", "enable"):
+                flatpak = True
+            elif (p == ("xdg", "portal", "enable")
+                  or (len(p) == 4 and p[:2] == ("xdg", "portal") and p[2] in ("wlr", "lxqt"))
+                  or (len(p) == 4 and p[:2] == ("services", "desktopManager"))
+                  or (len(p) == 5 and p[:3] == ("services", "xserver", "desktopManager")
+                      and p[3] != "xterm")
+                  or (len(p) == 3 and p[0] == "programs" and p[1] in _PORTAL_COMPOSITORS)):
+                portal = True
+    return flatpak, portal
+
+
+def _rule_flatpak_no_portal(nixos_dir: str, config: dict, is_flake: bool,
+                            host: str | None = None) -> list[Finding]:
+    """Flatpak without XDG portals (Martin, 2026-12-12). NixOS asserts
+    xdg.portal.enable for Flatpak; desktop environments and Wayland
+    compositors turn it on, a bare X11 window manager (i3) or no desktop does
+    not. Found by test_option_paths --nixpkgs. NiCo does not write the portal
+    itself: the user may rather want Flatpak off.
+
+    Cautious on purpose: any desktop manager or listed compositor counts as
+    bringing portals, so the rule only speaks where none is set at all.
+    """
+    flatpak, portal = _flatpak_portal_parts(nixos_dir, host)
+    if not flatpak or portal:
+        return []
+    return [Finding(
+        rule_id="flatpak_no_portal",
+        severity="error",
+        message="Flatpak ist an, aber es gibt keine Portale.",
+        message_key="validator.f.flatpak_no_portal",
+        detail="Flatpak-Programme brauchen XDG-Portale (z. B. für den Dialog „Datei öffnen“). "
+               "Desktop-Umgebungen wie GNOME oder KDE schalten sie selbst ein, ein reiner "
+               "Fenstermanager wie i3 oder gar kein Desktop nicht – NixOS lehnt den Rebuild "
+               "dann ab. Abhilfe: Flatpak im Panel unter Programme abschalten oder per "
+               "Nix-Brick die Portale einschalten: xdg.portal = { enable = true; "
+               "extraPortals = [ pkgs.xdg-desktop-portal-gtk ]; config.common.default = \"*\"; };",
+        detail_key="validator.d.flatpak_no_portal",
+    )]
+
+
 def _rule_state_version_missing(nixos_dir: str, config: dict, is_flake: bool,
                                 host: str | None = None) -> list[Finding]:
     """Report a config without any system.stateVersion.
@@ -4042,6 +4111,7 @@ _RULE_FNS: dict[str, object] = {
     "state_version_missing": _rule_state_version_missing,
     "boot_loader_missing":   _rule_boot_loader_missing,
     "kernel_latest_modules": _rule_kernel_latest_modules,
+    "flatpak_no_portal": _rule_flatpak_no_portal,
     "state_version_per_host": _rule_state_version_per_host,
     "hm_state_version_match": _rule_hm_state_version_match,
     "hm_duplicate_args":      _rule_hm_duplicate_args,

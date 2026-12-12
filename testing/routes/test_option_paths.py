@@ -234,7 +234,11 @@ FULL_RUNS = {
             "virtualbox_host": False, "virtualbox_guest": True,
             "virtualbox_guest_drag_drop": True},
     "xfce": {"desktop_environment": "xfce", "user_shell": "nushell", "boot_kernel": "lts"},
-    "i3": {"desktop_environment": "i3", "firewall_disable": True},
+    # i3 brings no XDG portals and NixOS refuses Flatpak without them. NiCo
+    # does not add them (Martin, 2026-12-12); the Validator reports it as an
+    # error (flatpak_no_portal, test_flatpak_portal.py).
+    "i3": {"desktop_environment": "i3", "firewall_disable": True,
+           "flatpak_enable": False, "flatpak_remotes": []},
     "sway": {"desktop_environment": "sway"},
     "hyprland": {"desktop_environment": "hyprland"},
 }
