@@ -1642,7 +1642,7 @@
   "admin.settings.rubrikHostRead": "读取此计算机",
   "admin.settings.hostReadHint": "NiCo 默认只读取配置目录。在这里允许个别功能也查看此计算机——只读，任何内容都不会离开此计算机。",
   "admin.settings.readValidator": "Validator",
-  "admin.settings.readValidatorHint": "用户和组（/etc/passwd、/etc/group）、运行中的 NixOS 版本、安装日期、交换空间和文件系统——用于“账户被锁定”“uid/gid 已占用”“stateVersion”和 btrfs 检查。",
+  "admin.settings.readValidatorHint": "用户和组（/etc/passwd、/etc/group）、运行中的 NixOS 版本、安装日期、交换空间和文件系统、配置的 nixpkgs（Nix store 或通道）——用于“账户被锁定”“uid/gid 已占用”“stateVersion”、btrfs 和“已移除的 NixOS 选项”检查。",
   "admin.settings.readHardware": "硬件",
   "admin.settings.readHardwareHint": "/etc/nixos/hardware-configuration.nix 和磁盘（/dev/disk）——用于硬件比对和搜索硬件文件。",
   "admin.settings.readGenerations": "系统状态（generations）",

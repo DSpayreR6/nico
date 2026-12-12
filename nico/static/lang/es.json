@@ -1642,7 +1642,7 @@
   "admin.settings.rubrikHostRead": "Leer este equipo",
   "admin.settings.hostReadHint": "Por defecto NiCo solo lee el directorio de la configuración. Aquí permites que algunas funciones examinen también este equipo: solo lectura, nada sale del equipo.",
   "admin.settings.readValidator": "Validator",
-  "admin.settings.readValidatorHint": "Usuarios y grupos (/etc/passwd, /etc/group), versión de NixOS en ejecución, fecha de instalación, swap y sistemas de archivos: para las comprobaciones «cuenta bloqueada», «uid/gid ocupado», «stateVersion» y btrfs.",
+  "admin.settings.readValidatorHint": "Usuarios y grupos (/etc/passwd, /etc/group), versión de NixOS en ejecución, fecha de instalación, swap y sistemas de archivos, el nixpkgs de la configuración (Nix store o canal): para las comprobaciones «cuenta bloqueada», «uid/gid ocupado», «stateVersion», btrfs y «opciones de NixOS eliminadas».",
   "admin.settings.readHardware": "Hardware",
   "admin.settings.readHardwareHint": "/etc/nixos/hardware-configuration.nix y las unidades (/dev/disk): para la comprobación del hardware y la búsqueda de archivos de hardware.",
   "admin.settings.readGenerations": "Estados del sistema (generations)",

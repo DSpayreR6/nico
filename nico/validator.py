@@ -161,7 +161,9 @@ ALL_RULES: list[Rule] = [
     Rule("removed_options",
          "Entfernte NixOS-Optionen",
          "Meldet Optionen, die das nixpkgs dieser Config nicht mehr kennt – Nix bricht den Bau dann ab.",
-         "warning"),
+         # Reads nixpkgs outside the config (Nix store resp. this machine's
+         # channel) - behind the validator release since 2026-12-12 (Martin).
+         "warning", reads=_RV),
     Rule("imports_exist",
          "Import-Pfade vorhanden",
          "Prüft ob alle in imports referenzierten Dateipfade auf Platte existieren.",

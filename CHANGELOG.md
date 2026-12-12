@@ -7,6 +7,10 @@
 - Boot section: choose the kernel – *LTS* (the NixOS default, writes nothing), *Latest* (`linuxPackages_latest`) or *Manual* (a series typed by hand, e.g. `6.12`, `linuxPackages_6_12` or `linuxPackages_zen`); the spelling is checked in the field, NiCo does not read which kernels nixpkgs offers – a name it lacks stops the rebuild before anything is switched; locked with a note when a Nix-Brick already sets the kernel
 - New Validator rule (warning): latest kernel together with NVIDIA, VirtualBox or ZFS – these drivers often fit a new kernel series only weeks later, the rebuild can then stop after an update
 
+### Bug Fixes
+
+- Validator: the rule *Removed NixOS options* read the config's nixpkgs (Nix store or this machine's channel) without asking – it now needs the release *Read this machine → Validator* like the other checks that read outside the config, and is skipped with the usual note without it
+
 ## 0.26.0 (2026-12-06)
 
 ### New Features

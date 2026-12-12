@@ -82,6 +82,7 @@ TRAPS = [
     (validator, "_running_release", ""), (validator, "_birth_date", None),
     (validator, "_swap_files", []), (validator, "_mounted_fstypes", set()),
     (validator, "_findmnt_of", None),
+    (validator, "_nixpkgs_source", None),    # removed_options, since 2026-12-12
     (hardware, "local_device_ids", set()),
     (importer, "find_hardware_configs", []),
 ]
@@ -117,7 +118,8 @@ check("je Freigabe ein Hinweis",
           "validator.f.host_read_off_hardware", "validator.f.host_read_off_validator"], off)
 check("Hinweis ist info", all(f["severity"] == "info" for f in off))
 skipped_ids = {"user_no_password", "user_uid_system", "group_gid_system", "hardware_matches",
-               "state_version_future", "snapper_btrfs", "btrfs_without_btrfs", "swap_in_snapshot"}
+               "state_version_future", "snapper_btrfs", "btrfs_without_btrfs", "swap_in_snapshot",
+               "removed_options"}
 check("übersprungene Regeln liefern nichts",
       not [f for f in found if f["rule_id"] in skipped_ids], [f["rule_id"] for f in found])
 check("stateVersion-Vorschlag ohne Lesen", validator._install_release() == ("", None) and not calls)
@@ -132,6 +134,8 @@ calls.clear()
 found = validator.run_validation(str(cfg), ALL, config_manager.load_config(str(cfg)) or {})
 check("liest wieder (uids, gids, Hardware)",
       {"_system_uids", "_system_gids", "local_device_ids"} <= set(calls), sorted(set(calls)))
+check("removed_options liest nixpkgs erst mit Freigabe", "_nixpkgs_source" in calls,
+      sorted(set(calls)))
 # Since 2026-12-06 a third release (system states, old_generations_no_gc)
 # has its own notice; this step releases validator and hardware only.
 check("kein Hinweis host_read_off für Validator und Hardware",

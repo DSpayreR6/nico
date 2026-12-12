@@ -1642,7 +1642,7 @@
   "admin.settings.rubrikHostRead": "Read this machine",
   "admin.settings.hostReadHint": "By default NiCo reads only the config directory. Here you allow individual functions to look at this machine as well – read-only, nothing leaves the machine.",
   "admin.settings.readValidator": "Validator",
-  "admin.settings.readValidatorHint": "Users and groups (/etc/passwd, /etc/group), running NixOS version, installation date, swap and file systems – for the checks “account locked”, “uid/gid taken”, “stateVersion” and btrfs.",
+  "admin.settings.readValidatorHint": "Users and groups (/etc/passwd, /etc/group), running NixOS version, installation date, swap and file systems, the config's nixpkgs (Nix store or channel) – for the checks “account locked”, “uid/gid taken”, “stateVersion”, btrfs and “removed NixOS options”.",
   "admin.settings.readHardware": "Hardware",
   "admin.settings.readHardwareHint": "/etc/nixos/hardware-configuration.nix and the drives (/dev/disk) – for the hardware check and the search for hardware files.",
   "admin.settings.readGenerations": "System states (generations)",

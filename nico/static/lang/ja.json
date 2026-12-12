@@ -1642,7 +1642,7 @@
   "admin.settings.rubrikHostRead": "このコンピューターの読み取り",
   "admin.settings.hostReadHint": "NiCo は標準では設定ディレクトリだけを読み取ります。ここで個々の機能にこのコンピューターの参照を許可します。読み取りのみで、何もコンピューターの外に出ません。",
   "admin.settings.readValidator": "Validator",
-  "admin.settings.readValidatorHint": "ユーザーとグループ（/etc/passwd、/etc/group）、実行中の NixOS バージョン、インストール日、スワップとファイルシステム。「アカウントのロック」「uid/gid の重複」「stateVersion」と btrfs の確認に使います。",
+  "admin.settings.readValidatorHint": "ユーザーとグループ（/etc/passwd、/etc/group）、実行中の NixOS バージョン、インストール日、スワップとファイルシステム、Config の nixpkgs（Nix ストアまたはチャンネル）。「アカウントのロック」「uid/gid の重複」「stateVersion」、btrfs、「削除された NixOS オプション」の確認に使います。",
   "admin.settings.readHardware": "ハードウェア",
   "admin.settings.readHardwareHint": "/etc/nixos/hardware-configuration.nix とドライブ（/dev/disk）。ハードウェアの照合とハードウェアファイルの検索に使います。",
   "admin.settings.readGenerations": "システム状態（generations）",

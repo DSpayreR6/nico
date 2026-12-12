@@ -1642,7 +1642,7 @@
   "admin.settings.rubrikHostRead": "Чтение этого компьютера",
   "admin.settings.hostReadHint": "По умолчанию NiCo читает только каталог конфигурации. Здесь ты разрешаешь отдельным функциям смотреть и на этот компьютер — только чтение, ничего не покидает компьютер.",
   "admin.settings.readValidator": "Validator",
-  "admin.settings.readValidatorHint": "Пользователи и группы (/etc/passwd, /etc/group), работающая версия NixOS, дата установки, swap и файловые системы — для проверок «учётная запись заблокирована», «uid/gid занят», «stateVersion» и btrfs.",
+  "admin.settings.readValidatorHint": "Пользователи и группы (/etc/passwd, /etc/group), работающая версия NixOS, дата установки, swap и файловые системы, nixpkgs конфигурации (Nix store или канал) — для проверок «учётная запись заблокирована», «uid/gid занят», «stateVersion», btrfs и «удалённые опции NixOS».",
   "admin.settings.readHardware": "Оборудование",
   "admin.settings.readHardwareHint": "/etc/nixos/hardware-configuration.nix и накопители (/dev/disk) — для сверки оборудования и поиска файлов оборудования.",
   "admin.settings.readGenerations": "Состояния системы (generations)",
