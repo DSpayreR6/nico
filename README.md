@@ -88,7 +88,7 @@ NiCo edits real files, so it is built to never lose what is in them.
 
 **Program**
 
-- **Version control (Git)** – remote upload and download, a size guard that keeps an oversized file out of the history instead of blocking every future push, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them
+- **Version control** – remote upload and download, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
 - **Help** – built-in help (German/English), ⓘ tips, and wiki links
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
@@ -211,7 +211,7 @@ imported config brings a foreign one.)
    back**. That is the whole trick: you see the result without betting your
    boot entry on it.
 5. **The way back** is a rebuild from your real config directory, simply a
-   reboot after a `test` build, or the previous system state on the time
+   reboot after a `test` build, or the previous generation on the time
    machine's *System* side.
 
 Good to know, and true for NixOS in general: three things a rebuild from the old
