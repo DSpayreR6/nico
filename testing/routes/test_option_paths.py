@@ -15,10 +15,22 @@ Test übersprungen.
 
     python testing/routes/test_option_paths.py            prüfen
     python testing/routes/test_option_paths.py --update   Referenz neu schreiben
+    python testing/routes/test_option_paths.py --nixpkgs nixos-unstable
+    python testing/routes/test_option_paths.py --nixpkgs nixos-25.11
 
 Läuft ohne Server und Browser, etwa zehn Sekunden.
+
+Vor jedem Release (vorgaben.txt, „Release / Versionierung“, Entscheidung
+2026-12-12) läuft er zusätzlich mit `--nixpkgs <ref>` gegen `nixos-unstable`
+und die aktuelle Stable. Dann holt Nix diesen Stand aus dem Netz – auf dem
+Entwicklerrechner, nie in NiCo. Geprüft wird dasselbe; ein geänderter Typ ist
+nur ein Hinweis, denn die Referenz gehört zum nixpkgs des Systems. Dazu wertet
+er Configs aus, die der Generator mit allen Panel-Feldern schreibt, und meldet
+jede NixOS-Warnung (umbenannte, entfernte, veraltete Option) und jede
+verletzte Zusicherung als Fehler. Damit kein Feld fehlt, vergleicht der Test
+seine Liste bei jedem Lauf mit den Feldern, die der Generator liest.
 """
-import json, pathlib, re, subprocess, sys
+import json, pathlib, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -27,6 +39,17 @@ from nico import validator
 from nico.nix_parser import KNOWN_PREFIXES
 
 BASELINE = pathlib.Path(__file__).with_name("option_paths.json")
+
+NIXPKGS_REF = None
+if "--nixpkgs" in sys.argv:
+    i = sys.argv.index("--nixpkgs")
+    NIXPKGS_REF = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
+    if not re.fullmatch(r"[\w.-]+", NIXPKGS_REF):
+        sys.exit("--nixpkgs braucht einen Branch oder Commit, z. B. nixos-unstable")
+    if "--update" in sys.argv:
+        # The reference belongs to the system's nixpkgs; another one would
+        # make every later run against the system report type changes.
+        sys.exit("--update geht nur ohne --nixpkgs")
 
 _PATH = r"[a-zA-Z_][\w-]*(?:\.[a-zA-Z_][\w-]*)+"
 _PREFIXES = KNOWN_PREFIXES - {"imports"}
@@ -73,17 +96,43 @@ def collect() -> tuple:
     return read, written
 
 
-def nix_eval(paths: list) -> "dict | None":
+def nixpkgs_flake() -> "str | None":
+    """Flake reference: the ref from --nixpkgs, else the system's revision."""
+    if NIXPKGS_REF:
+        return f"github:NixOS/nixpkgs/{NIXPKGS_REF}"
     try:
         info = json.loads(subprocess.run(["nixos-version", "--json"], capture_output=True,
                                          text=True, timeout=10).stdout)
-        rev = info["nixpkgsRevision"]
+        return f"github:NixOS/nixpkgs/{info['nixpkgsRevision']}"
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return None
+
+
+def run_nix_eval(expr: str, timeout: int = 180) -> "dict | None":
+    # Offline unless a ref was asked for: the system's revision is in the
+    # store, a branch name has to be resolved and fetched.
+    cmd = ["nix", "--extra-experimental-features", "nix-command flakes",
+           "eval", "--json", "--impure", "--expr", expr]
+    if not NIXPKGS_REF:
+        cmd.insert(1, "--offline")
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        print(r.stderr[-1500:])
+        return None
+    return json.loads(r.stdout)
+
+
+def nix_eval(paths: list) -> "dict | None":
+    flake = nixpkgs_flake()
+    if flake is None:
         return None
     wanted = json.dumps(json.dumps(paths)).replace("$", "\\$")
     expr = f'''
       let
-        f = builtins.getFlake "github:NixOS/nixpkgs/{rev}";
+        f = builtins.getFlake "{flake}";
         lib = f.lib;
         options = (lib.nixosSystem {{
           system = "x86_64-linux";
@@ -112,18 +161,142 @@ def nix_eval(paths: list) -> "dict | None":
           else {{ kind = "namespace"; }};
       in {{
         source = f.outPath;
+        rev = f.rev or "?";
+        release = lib.version;
         paths = lib.genAttrs (builtins.fromJSON {wanted}) describe;
       }}'''
-    try:
-        r = subprocess.run(["nix", "--offline", "--extra-experimental-features", "nix-command flakes",
-                            "eval", "--json", "--impure", "--expr", expr],
-                           capture_output=True, text=True, timeout=180)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if r.returncode != 0:
-        print(r.stderr[-600:])
-        return None
-    return json.loads(r.stdout)
+    return run_nix_eval(expr)
+
+
+# ── Every panel field, for the warnings run (--nixpkgs) ──────────────────────
+# Written by hand: a list derived from the defaults would build combinations
+# no user can click together. FIELDS_NOT_HERE names what is left out and why;
+# the coverage check below fails as soon as the generator reads a field that
+# is in neither, so a new field cannot slip past.
+
+FULL_BASE = {
+    "hardware_config": True,
+    "hostname": "nico-test", "state_version": "25.05",
+    "boot_loader": "systemd-boot", "boot_efi_can_touch": True,
+    "boot_efi_mount_point": "/boot/efi",
+    "boot_config_limit_enabled": True, "boot_config_limit": 5,
+    "boot_kernel": "latest", "boot_kernel_manual": "",
+    "boot_kernel_params": "quiet splash",
+    "plymouth_enabled": True, "plymouth_theme": "bgrt",
+    "timezone": "Europe/Berlin", "locale": "en_US.UTF-8", "extra_locale": "de_DE.UTF-8",
+    "keyboard_layout": "de", "keyboard_variant": "nodeadkeys", "keyboard_console": "de",
+    "networkmanager": True, "ssh": True, "firewall_disable": False,
+    "firewall_tcp_enable": True, "firewall_tcp_ports": "22 80",
+    "firewall_udp_enable": True, "firewall_udp_ports": "5353",
+    "printing": True, "avahi": True, "bluetooth": True, "blueman": True,
+    "libinput": True, "fprintd": True, "pcscd": True, "sunshine": True,
+    "desktop_environment": "gnome", "autologin_user": "nico",
+    "pipewire": True, "pipewire_32bit": True,
+    "username": "nico", "user_description": "NiCo Test", "user_initial_password": "x",
+    "user_uid": "1000", "user_groups": ["wheel", "networkmanager"],
+    "user_groups_extra": "audio", "user_shell": "zsh", "user_extra_nix": "linger = true;",
+    "guest_user": True,
+    "extra_users": [{"username": "anna", "description": "Anna", "uid": "1001",
+                     "initial_password": "x", "groups": ["audio"], "shell": "bash",
+                     "extra_nix": ""}],
+    "allowUnfree": True, "steam": True,
+    "appimage": True, "appimage_libs": "libepoxy",
+    "firefox": True, "firefox_lang_packs": "de, en-US",
+    "firefox_prefs": '"browser.tabs.warnOnClose" = false;',
+    "flatpak_enable": True,
+    "flatpak_remotes": [{"name": "flathub",
+                         "url": "https://dl.flathub.org/repo/flathub.flatpakrepo"}],
+    "packages": [{"attr": "git"}], "fonts": ["noto-fonts"], "fonts_extra": "fira-code",
+    "flakes": True, "nix_optimize_store": True,
+    "nix_gc": True, "nix_gc_frequency": "weekly", "nix_gc_age": "30d",
+    "enable_all_firmware": True, "cpu_microcode": "intel",
+    "opengl": True, "opengl_32bit": True, "zram_swap": True,
+    "openrgb": True, "ledger": True, "ratbagd": True,
+    "docker": True, "docker_rootless": True,
+    "podman": False, "podman_docker_compat": False,
+    "virtualbox_host": True, "virtualbox_guest": False, "virtualbox_guest_drag_drop": False,
+    "libvirtd": True, "virt_manager": True,
+    "smartd": True, "tmp_use_tmpfs": True, "tmp_tmpfs_size": "50%", "tmp_clean_on_boot": True,
+    "btrfs_scrub": True, "btrfs_balance": True, "btrfs_balance_frequency": "weekly",
+    "btrfs_balance_dusage": 20, "btrfs_balance_musage": 30,
+    "snapper_enable": True, "snapper_configs": [{"name": "root", "mountpoint": "/"}],
+}
+
+# What excludes the other side gets its own run: one boot loader, one CPU,
+# docker or podman with docker compatibility (NixOS refuses both), VirtualBox
+# host or guest, and every desktop once.
+FULL_RUNS = {
+    "gnome": {},
+    "kde": {"desktop_environment": "kde", "boot_loader": "grub", "cpu_microcode": "amd",
+            "boot_kernel": "manual", "boot_kernel_manual": "linuxPackages_zen",
+            "user_shell": "fish", "docker": False, "docker_rootless": False,
+            "podman": True, "podman_docker_compat": True,
+            "virtualbox_host": False, "virtualbox_guest": True,
+            "virtualbox_guest_drag_drop": True},
+    "xfce": {"desktop_environment": "xfce", "user_shell": "nushell", "boot_kernel": "lts"},
+    "i3": {"desktop_environment": "i3", "firewall_disable": True},
+    "sway": {"desktop_environment": "sway"},
+    "hyprland": {"desktop_environment": "hyprland"},
+}
+
+FIELDS_NOT_HERE = {
+    # flake.nix, not configuration.nix
+    "_flake_mode": "flake.nix", "flake_arch": "flake.nix",
+    "flake_brick_blocks": "flake.nix", "flake_description": "flake.nix",
+    "flake_hm_follows": "flake.nix", "flake_hm_input": "flake.nix",
+    "flake_hm_module": "flake.nix", "flake_hosts": "flake.nix",
+    "flake_nixos_hardware": "flake.nix", "flake_nixpkgs_channel": "flake.nix",
+    "flake_plasma_manager": "flake.nix",
+    # need the home-manager module, which plain nixpkgs does not have
+    "hm_plasma_manager": "Home Manager", "hm_shared_modules_extra": "Home Manager",
+    "hm_use_global_pkgs": "Home Manager", "hm_use_user_packages": "Home Manager",
+    # the user's own Nix, not NiCo's
+    "brick_blocks": "Nix-Brick",
+    # the file's argument list, no option
+    "nix_args": "Kopfzeile",
+}
+
+# btrfs: the panel's btrfs group (scrub, balance, snapper) only makes sense
+# there, and NixOS asserts a btrfs file system for autoScrub.
+HARDWARE_STUB = """{ lib, ... }: {
+  fileSystems."/" = { device = "/dev/null"; fsType = "btrfs"; };
+  boot.loader.grub.devices = lib.mkDefault [ "nodev" ];
+  nixpkgs.hostPlatform = "x86_64-linux";
+}
+"""
+
+
+def generator_fields() -> set:
+    gen = (ROOT / "nico" / "generator.py").read_text(encoding="utf-8")
+    return set(re.findall(r"""\bdata(?:\.get\(|\[)["']([A-Za-z0-9_]+)["']""", gen))
+
+
+def full_warnings() -> "dict | None":
+    """{run: {"warnings": [...], "failed": [...]}} for every FULL_RUNS entry."""
+    from nico import generator as gen
+    flake = nixpkgs_flake()
+    with tempfile.TemporaryDirectory(prefix="nico-optpaths-") as tmp:
+        for name, over in FULL_RUNS.items():
+            d = pathlib.Path(tmp) / name
+            d.mkdir()
+            (d / "configuration.nix").write_text(
+                gen.generate_configuration_nix({**FULL_BASE, **over}), encoding="utf-8")
+            (d / "hardware-configuration.nix").write_text(HARDWARE_STUB, encoding="utf-8")
+        names = json.dumps(json.dumps(sorted(FULL_RUNS)))
+        expr = f'''
+          let
+            f = builtins.getFlake "{flake}";
+            lib = f.lib;
+            one = n:
+              let c = (lib.nixosSystem {{
+                    modules = [ (/. + "{tmp}/${{n}}/configuration.nix") ];
+                  }}).config;
+              in {{
+                warnings = c.warnings;
+                failed = map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
+              }};
+          in lib.genAttrs (builtins.fromJSON {names}) one'''
+        return run_nix_eval(expr, timeout=900)
 
 
 read, written = collect()
@@ -161,10 +334,27 @@ check("alte Config: Grafik erkannt", back.get("opengl") is True and back.get("op
 rest = importer.build_rest_brix(OLD, {})
 check("alte Config: nichts bleibt als Rest", "gdm" not in rest and "opengl" not in rest, rest)
 
+print("Feldliste für den Warnungslauf vollständig")
+fields = generator_fields()
+covered = set(FULL_BASE).union(*FULL_RUNS.values())
+check("Feldliste: Generator-Felder gefunden", len(fields) > 80, len(fields))
+for k in sorted(fields - covered - set(FIELDS_NOT_HERE)):
+    check(f"Feld {k} steht in FULL_BASE oder FIELDS_NOT_HERE", False)
+for k in sorted((covered | set(FIELDS_NOT_HERE)) - fields):
+    check(f"Feld {k} liest der Generator noch", False)
+check("kein Feld doppelt eingeordnet", not covered & set(FIELDS_NOT_HERE),
+      sorted(covered & set(FIELDS_NOT_HERE)))
+
 result = nix_eval(sorted(read | written))
 if result is None:
-    print("ÜBERSPRUNGEN: nixpkgs des laufenden Systems nicht auswertbar.")
+    if NIXPKGS_REF:
+        check(f"nixpkgs {NIXPKGS_REF} auswertbar", False)
+    else:
+        print("ÜBERSPRUNGEN: nixpkgs des laufenden Systems nicht auswertbar.")
+    print(f"{len(fails)} FEHLER" if fails else "")
     sys.exit(1 if fails else 0)
+print(f"nixpkgs {result.get('release')} ({result.get('rev', '?')[:12]})"
+      + (f" – {NIXPKGS_REF}" if NIXPKGS_REF else " – laufendes System"))
 
 info = result["paths"]
 removed = validator._removed_options(pathlib.Path(result["source"]))
@@ -205,8 +395,27 @@ for p in sorted(LEGACY_READ_ONLY):
 print("Typen gegen die Referenz")
 baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else {}
 check("Referenz vorhanden", bool(baseline))
-for p, t in sorted(current.items()):
-    check(f"{p}: Typ unverändert", baseline.get(p) == t, (baseline.get(p), t))
+if NIXPKGS_REF:
+    changed = [(p, baseline.get(p), t) for p, t in sorted(current.items()) if baseline.get(p) != t]
+    for p, old, new in changed:
+        print(f"  HINWEIS {p}: Typ {old!r} → {new!r}")
+    if not changed:
+        print("  keine Abweichung")
+else:
+    for p, t in sorted(current.items()):
+        check(f"{p}: Typ unverändert", baseline.get(p) == t, (baseline.get(p), t))
+
+if NIXPKGS_REF:
+    print(f"Warnungen einer Config mit allen Feldern ({len(FULL_RUNS)} Läufe)")
+    runs = full_warnings()
+    check("Configs auswertbar", runs is not None)
+    for name, r in sorted((runs or {}).items()):
+        for w in r["warnings"]:
+            check(f"[{name}] NixOS-Warnung: {' '.join(w.split())[:200]}", False)
+        for m in r["failed"]:
+            check(f"[{name}] Zusicherung verletzt: {' '.join(m.split())[:200]}", False)
+        if not r["warnings"] and not r["failed"]:
+            check(f"[{name}] keine Warnung, keine verletzte Zusicherung", True)
 
 print()
 if fails:
