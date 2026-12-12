@@ -8,6 +8,10 @@
 - New Validator rule (warning): latest kernel together with NVIDIA, VirtualBox or ZFS – these drivers often fit a new kernel series only weeks later, the rebuild can then stop after an update
 - New Validator rule (error): Flatpak without a desktop environment (e.g. i3, or no desktop) – there are no XDG portals then and NixOS refuses the rebuild; the finding names both ways out: turn Flatpak off, or turn the portals on with a Nix-Brick (example included)
 
+### Changes
+
+- Interface terms: Nix terms (generation, inputs, outputs, channel) in English in every language; Git actions as checkpoint/upload/download, the technical term only in the menu and in the ⓘ
+
 ### Bug Fixes
 
 - Validator: the rule *Removed NixOS options* read the config's nixpkgs (Nix store or this machine's channel) without asking – it now needs the release *Read this machine → Validator* like the other checks that read outside the config, and is skipped with the usual note without it
