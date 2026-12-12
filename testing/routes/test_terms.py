@@ -109,14 +109,17 @@ check("alle snapshot-Stellen gehören zum Dateisystem",
       all(("snapper" in k.lower() or "swap_in_snapshot" in k) for k in snap), snap)
 check("es gibt sie noch (sonst prüft der Test nichts)", len(snap) > 0, len(snap))
 
-print("\n4. Fachbegriff steht an den Knöpfen in Klammern")
+print("\n4. Knöpfe nach dem Rebuild nur mit Laienbegriff (Entscheidung 2026-12-12)")
+# Bis 2026-12-12 stand der Fachbegriff am Knopf in Klammern. Seitdem nur noch
+# in den drei Menüeinträgen und im Fenstertitel (Abschnitt 17).
 for lang in sorted(p.stem for p in LANG.glob("*.json")):
     data = json.loads((LANG / f"{lang}.json").read_text(encoding="utf-8"))
     only = data.get("rebuild.commitOnly", "")
     push = data.get("rebuild.commitPush", "")
-    check(f"{lang}: commitOnly nennt (commit)", "commit" in only.lower(), only)
-    check(f"{lang}: commitPush nennt (commit & push)",
-          "commit" in push.lower() and "push" in push.lower(), push)
+    for key, val in (("commitOnly", only), ("commitPush", push)):
+        check(f"{lang}: {key} ohne Klammer und ohne commit/push",
+              not re.search(r"[(（]|commit|push", val, re.IGNORECASE), val)
+    check(f"{lang}: commitPush beginnt wie commitOnly", push.startswith(only.split()[0]), push)
 
 print("\n5. Der Eigenname wird nirgends übersetzt")
 # Nur in Schlüsseln, die über Nix-Brix sprechen: "Block"/"块"/"блок" meint
@@ -239,9 +242,10 @@ for lang, term in ZEITMASCHINE.items():
     tab = data.get("admin.tab.zeitmaschine", "")
     check(f"{lang}: Tab heißt '{term}'", tab == term, tab)
     check(f"{lang}: kein doppelter Bereichstitel mehr", "admin.gitTitle" not in data)
+    # Since 2026-12-12 without bracket; the ⓘ names the technical term.
     for key in ("admin.gitLogTitle", "diff.title", "admin.gitignore.title"):
         val = data.get(key, "")
-        check(f"{lang}: {key} mit Fachbegriff in Klammern", "(" in val or "（" in val, val)
+        check(f"{lang}: {key} ohne Klammer", "(" not in val and "（" not in val, val)
         check(f"{lang}: {key} ohne 'rollback'", "rollback" not in val.lower(), val)
 hits = [k for k, v in de.items()
         if isinstance(v, str) and re.search(r"History|Git-Log", v)]
@@ -297,8 +301,10 @@ print("\n14. Versionierung statt 'Git' (Entscheidung 2026-11-25)")
 # Lay term first, technical term in brackets. "git" stays only where the
 # program itself, a command or a file name is meant – whoever uses Codeberg,
 # GitLab or an own server uses git as well, but need not know the tool.
-GIT_OK = re.compile(r"\((?:git|Git)\)|（git）|\.gitignore|\bgit (?:pull|rebase|merge|push)\b")
+# Since 2026-12-12 also no "(git)" after the lay term any more.
+GIT_OK = re.compile(r"\.gitignore|\bgit (?:pull|rebase|merge|push)\b")
 GIT_KEYS_OK = {
+    "admin.gitHint", "git.remoteInfo", "diff.hint",  # ⓘ: "in git this is called …"
     "pkg.manualPlaceholder",       # the package called git
     "errors.ERR_GIT_NOT_FOUND",    # the program is missing
     "git.notInstalled",            # the program is missing
@@ -311,9 +317,9 @@ for lang, term in VERSIONING.items():
     data = json.loads((LANG / f"{lang}.json").read_text(encoding="utf-8"))
     hits = [k for k, v in data.items() if isinstance(v, str) and k not in GIT_KEYS_OK
             and re.search(r"\bgit\b", GIT_OK.sub("", v), re.IGNORECASE)]
-    check(f"{lang}: 'Git' nur in Klammern, Befehlen und Dateinamen", not hits, hits[:6])
-    check(f"{lang}: Rubrik heißt '{term} (git)'",
-          term.lower() in data.get("admin.settings.rubrikGit", "").lower(),
+    check(f"{lang}: 'Git' nur in ⓘ, Befehlen und Dateinamen", not hits, hits[:6])
+    check(f"{lang}: Rubrik heißt '{term}'",
+          data.get("admin.settings.rubrikGit", "").lower() == term.lower(),
           data.get("admin.settings.rubrikGit"))
 
 print("\n15. Dry-Run, Rebuild und Sicherungspunkt (Commit) (Entscheidung 2026-11-26)")
@@ -327,6 +333,8 @@ OLD_DRY = {"de": r"Syntax-Prüfung|Syntax vor dem", "en": r"[Ss]yntax check",
            "es": r"verificación de sintaxis", "fr": r"vérification syntax",
            "ja": r"構文チェック|ドライラン", "ru": r"проверк\w+ синтаксиса", "zh": r"语法检查"}
 DRY_KEYS_OK = {"errors.ERR_DRY_OK_SYNTAX"}   # here only the syntax was checked
+COMMIT_WORD = {"de": "commit", "en": "commit", "es": "commit", "fr": "commit",
+               "ja": "コミット", "ru": "коммит", "zh": "提交"}
 OLD_REBUILD = {"de": r"Neubau|neu bauen", "es": r"[Rr]econstru", "fr": r"[Rr]econstru",
                "ja": r"再構築|再ビルド", "ru": r"[Пп]ересб|[Пп]ересоб", "zh": r"重建"}
 for lang, pattern in OLD_DRY.items():
@@ -347,7 +355,8 @@ for lang, pattern in OLD_DRY.items():
         check(f"{lang}: kein übersetztes Wort für den Rebuild", not hits, hits[:6])
     check(f"{lang}: Menü und Fenster heißen gleich (Sicherungspunkt)",
           data.get("header.nixosSave") == data.get("write.title")
-          and "commit" in data.get("header.nixosSave", "").lower(), data.get("header.nixosSave"))
+          and COMMIT_WORD[lang] in data.get("header.nixosSave", "").lower(),
+          data.get("header.nixosSave"))
 
 print("\n16. Nix-Begriffe nur englisch (Entscheidung 2026-12-12)")
 # Martin: generation, input, output und channel sind NixOS-Grundwissen. Wer
@@ -390,6 +399,43 @@ for lang in ("de", "en", "es", "fr", "ja", "ru", "zh"):
     check(f"{lang}: Generationen-Liste ohne Klammer",
           "(" not in data.get("generations.title", "(") and "（" not in data.get("generations.title", "（"),
           data.get("generations.title"))
+
+print("\n17. Git-Begriffe als Laienbegriff, Klammer nur im Menü (Entscheidung 2026-12-12)")
+# Martin: commit, push und pull heißen Sicherungspunkt, hochladen und holen;
+# der Fachbegriff steht nur noch in Klammern an den drei Menüeinträgen und
+# im Fenstertitel – die haben kein ⓘ. Überall sonst erklärt das ⓘ ihn.
+# Remote, Branch und Repository sind Fachbegriffe in der Landesschrift.
+BRACKET_KEYS = {"header.nixosSave", "write.title", "header.nixosGitPush", "header.nixosGitPull"}
+BRACKET_WORD = {
+    "de": ("Commit", "Push", "Pull"), "en": ("commit", "push", "pull"),
+    "es": ("commit", "push", "pull"), "fr": ("commit", "push", "pull"),
+    "ja": ("コミット", "プッシュ", "プル"), "ru": ("коммит", "push", "pull"),
+    "zh": ("提交", "推送", "拉取"),
+}
+CODE = re.compile(r"`[^`]*`|\bgit (?:push|pull|commit|rebase|merge)\b(?: -u)?")
+BARE = {
+    "de": r"\b[Cc]ommit|\b[Pp]ush|\b[Pp]ull\b|committ|Zweig|Online-",
+    "en": r"\b[Cc]ommit|\b[Pp]ush|\b[Pp]ull\b",
+    "es": r"\b[Cc]ommit|\b[Pp]ush|\b[Pp]ull\b|\b[Rr]emote\b",
+    "fr": r"\b[Cc]ommit|\b[Pp]ush|\b[Pp]ull\b|\b[Rr]emote\b|[Pp]ouss",
+    "ja": r"[Cc]ommit|[Pp]ush|[Pp]ull\b|コミット|プッシュ|[Rr]emote|[Bb]ranch",
+    "ru": r"[Cc]ommit|[Pp]ush|[Pp]ull\b|[Кк]оммит|[Rr]emote|[Bb]ranch|[Оо]тправ",
+    "zh": r"[Cc]ommit|[Pp]ush|[Pp]ull\b|提交|推送|拉取|[Rr]emote|[Bb]ranch",
+}
+EXPLAIN_KEYS = {"admin.gitHint", "git.remoteInfo"}   # ⓘ names the technical term
+for lang, pattern in BARE.items():
+    data = json.loads((LANG / f"{lang}.json").read_text(encoding="utf-8"))
+    hits = [k for k, v in data.items() if isinstance(v, str)
+            and k not in BRACKET_KEYS | EXPLAIN_KEYS and re.search(pattern, CODE.sub("", v))]
+    check(f"{lang}: kein nackter Fachbegriff für commit/push/pull", not hits, hits[:6])
+    for key, word in zip(("header.nixosSave", "header.nixosGitPush", "header.nixosGitPull"),
+                         BRACKET_WORD[lang]):
+        val = data.get(key, "")
+        check(f"{lang}: {key} mit Fachbegriff in Klammern",
+              re.search(r"[(（]" + re.escape(word) + r"[)）]", val, re.IGNORECASE), val)
+    for key in EXPLAIN_KEYS:
+        check(f"{lang}: ⓘ {key} nennt den Fachbegriff",
+              re.search(pattern, data.get(key, "")), data.get(key))
 
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {fails}"))
 sys.exit(1 if fails else 0)
