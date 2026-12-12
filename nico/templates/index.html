@@ -316,6 +316,20 @@
                   <input type="number" id="boot_config_limit" name="boot_config_limit" min="1" max="20" value="5" style="width:70px">
                 </div>
               </div>
+              <label for="boot_kernel">
+                <span data-i18n="field.kernel">Kernel</span>
+                <button type="button" class="info-tip" data-tip="field.kernelInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </label>
+              <select id="boot_kernel" name="boot_kernel">
+                <option value="lts" data-i18n="field.kernelLts">LTS (Standard)</option>
+                <option value="latest" data-i18n="field.kernelLatest">Neuester</option>
+                <option value="manual" data-i18n="field.kernelManual">Manuell</option>
+              </select>
+              <p id="boot-kernel-in-brick" class="hint hidden" data-i18n="field.kernelInBrick" style="margin:4px 0 0">Der Kernel wird in einem Nix-Brick festgelegt.</p>
+              <div id="boot-kernel-manual-detail" class="hidden sub-detail">
+                <input type="text" id="boot_kernel_manual" name="boot_kernel_manual" placeholder="6.12 / linuxPackages_6_12 / linuxPackages_zen" spellcheck="false" autocomplete="off">
+                <p id="boot-kernel-manual-error" class="raw-panel-hint hidden" data-i18n="field.kernelManualError" style="margin-top:4px;color:var(--red)">Unbekannte Schreibweise – wird nicht geschrieben.</p>
+              </div>
               <label for="boot_kernel_params" data-i18n="field.kernelParams">Kernel-Parameter</label>
               <input type="text" id="boot_kernel_params" name="boot_kernel_params" placeholder='z.B. "quiet" "splash"' spellcheck="false">
               <label class="toggle-row" style="margin-top:10px">

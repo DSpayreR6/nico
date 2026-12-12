@@ -328,3 +328,14 @@ und der Link „Wie wird diese flake.nix panel-fähig?“ auf
 `/help#k4-flake-panel`; bei einem Syntaxfehler kein Link. Nimmt das
 Beispiel aus der Hilfe als Grundlage. Legt Config und XDG selbst an,
 Port 8857. Gegenstück ohne Browser: `testing/routes/test_flake_panel_guide.py`.
+
+## test_kernel_choice_ui.py
+
+Kernel-Auswahl im Abschnitt Boot (Martin, 2026-12-12), 25 Prüfungen:
+„Neuester“ aus der Datei steht nach dem Laden in der Auswahl; „Manuell“
+blendet das Feld ein, 6.12 erscheint in der Vorschau als
+`linuxPackages_6_12`; eine falsche Schreibweise wird rot und nicht
+geschrieben; Speichern und Neuladen behalten `linuxPackages_zen`; setzt ein
+Nix-Brick den Kernel, ist die Auswahl gesperrt und der Hinweis sichtbar.
+Legt Config und XDG selbst an, Port 8812. Gegenstück ohne Browser:
+`testing/routes/test_kernel_choice.py`.

@@ -18,7 +18,7 @@ import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 from . import atomic
-from .brix import strip_brick_blocks
+from .brix import strip_brick_blocks, kernel_attr
 
 ETC_NIXOS = Path("/etc/nixos")
 _NICO_COMMENT_LINE_RE = re.compile(
@@ -735,6 +735,20 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
         # No limit in the file: the switch is off, so the panel does not
         # add one (generator._sec_boot, 2026-11-22).
         r['boot_config_limit_enabled'] = False
+
+    # Kernel (2026-12-12): only `pkgs.linuxPackages_<name>` as it stands.
+    # mkForce/mkDefault, `pkgs.linuxPackages` (the LTS default spelled out),
+    # `pkgs.linuxKernel.packages.…` and anything else stay in a brick; the
+    # panel then locks its choice (brix.brix_set_option).
+    vt = _vt('boot.kernelPackages')
+    if vt:
+        m = re.fullmatch(r'pkgs\.(linuxPackages_[A-Za-z0-9_]+)', vt.strip())
+        attr = kernel_attr(m.group(1)) if m else None
+        if attr == 'linuxPackages_latest':
+            r['boot_kernel'] = 'latest'; _mark('boot.kernelPackages')
+        elif attr:
+            r['boot_kernel'] = 'manual'; r['boot_kernel_manual'] = attr
+            _mark('boot.kernelPackages')
 
     # Only a plain list of strings without blanks: the form holds the
     # parameters blank-separated, so `[ "a" ] ++ more` lost its tail and

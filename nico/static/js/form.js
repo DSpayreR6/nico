@@ -158,6 +158,35 @@ function toggleOpenglOptions(show) {
 function toggleBootEfiOptions(show) {
   document.getElementById('boot-efi-options')?.classList.toggle('hidden', !show);
 }
+// Kernel choice (2026-12-12). The spelling check mirrors brix.kernel_attr:
+// "6.12", "linuxPackages_6_12", "linuxPackages_zen", optionally with "pkgs.".
+// Plain "linuxPackages" is the LTS default, not a manual kernel.
+const KERNEL_MANUAL_RE = /^(?:pkgs\.)?(?:\d+\.\d+|linuxPackages(?:_[A-Za-z0-9]+)+)$/;
+
+function syncKernelChoice() {
+  const sel    = document.getElementById('boot_kernel');
+  const input  = document.getElementById('boot_kernel_manual');
+  const err    = document.getElementById('boot-kernel-manual-error');
+  const manual = sel?.value === 'manual';
+  document.getElementById('boot-kernel-manual-detail')?.classList.toggle('hidden', !manual);
+  if (!input || !err) return;
+  const val = input.value.trim();
+  const bad = manual && val !== '' && !KERNEL_MANUAL_RE.test(val);
+  input.setCustomValidity(bad ? t('field.kernelManualError') : '');
+  err.classList.toggle('hidden', !bad);
+}
+
+/** A brick sets boot.kernelPackages: the choice is locked, a second
+ *  definition would make Nix refuse the file. */
+function setKernelLock(locked) {
+  const sel = document.getElementById('boot_kernel');
+  const inp = document.getElementById('boot_kernel_manual');
+  if (sel) sel.disabled = !!locked;
+  if (inp) inp.disabled = !!locked;
+  document.getElementById('boot-kernel-in-brick')?.classList.toggle('hidden', !locked);
+  if (locked) document.getElementById('boot-kernel-manual-detail')?.classList.add('hidden');
+}
+
 function togglePlymouthOptions(show) {
   document.getElementById('plymouth-options')?.classList.toggle('hidden', !show);
 }
@@ -462,6 +491,8 @@ function getFormData() {
     boot_efi_mount_point: v('boot_efi_mount_point') || '/boot',
     boot_config_limit:   parseInt(v('boot_config_limit') || '5', 10),
     boot_config_limit_enabled: ch('boot_config_limit_enabled'),
+    boot_kernel:         v('boot_kernel') || 'lts',
+    boot_kernel_manual:  v('boot_kernel_manual').trim(),
     boot_kernel_params:  v('boot_kernel_params'),
     plymouth_enabled:    ch('plymouth_enabled'),
     plymouth_theme:      v('plymouth_theme'),
@@ -653,6 +684,8 @@ function populateFormFromData(data) {
     document.getElementById('firewall-udp-detail')?.classList.toggle('hidden', !data.firewall_udp_enable);
   }
   if ('boot_efi_can_touch'  in data) ch('boot_efi_can_touch',   data.boot_efi_can_touch);
+  if ('boot_kernel'         in data) v('boot_kernel',           data.boot_kernel || 'lts');
+  if ('boot_kernel_manual'  in data) v('boot_kernel_manual',    data.boot_kernel_manual || '');
   if ('boot_kernel_params'  in data) v('boot_kernel_params',    data.boot_kernel_params || '');
   if ('plymouth_enabled'    in data) {
     ch('plymouth_enabled', data.plymouth_enabled);
@@ -753,6 +786,8 @@ function populateFormFromData(data) {
   document.getElementById('firefox-detail')?.classList.toggle('hidden', !document.getElementById('firefox')?.checked);
   document.getElementById('appimage-detail')?.classList.toggle('hidden', !document.getElementById('appimage')?.checked);
   toggleBootEfiOptions((document.getElementById('boot_loader')?.value || 'none') !== 'none');
+  syncKernelChoice();
+  setKernelLock(!!data.boot_kernel_in_brick);
   togglePipewireOptions(!!document.getElementById('pipewire')?.checked);
   toggleGcOptions(!!document.getElementById('nix_gc')?.checked);
   toggleBtrfsBalanceOptions(!!document.getElementById('btrfs_balance')?.checked);
@@ -787,6 +822,10 @@ function clearCoForm() {
   setField('boot_config_limit', 5);
   setCheck('boot_config_limit_enabled', true);
   document.getElementById('boot-config-limit-detail')?.classList.remove('hidden');
+  setField('boot_kernel', 'lts');
+  setField('boot_kernel_manual', '');
+  setKernelLock(false);
+  syncKernelChoice();
   setField('boot_kernel_params', '');
   setField('plymouth_theme', '');
   setField('nix_gc_frequency', 'weekly');

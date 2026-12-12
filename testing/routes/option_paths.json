@@ -1,4 +1,5 @@
 {
+ "boot.kernelPackages": "raw value",
  "boot.kernelParams": "list of string, with spaces inside double quotes",
  "boot.loader.efi.canTouchEfiVariables": "boolean",
  "boot.loader.efi.efiSysMountPoint": "string",

@@ -873,6 +873,49 @@ def brick_body(text: str) -> str:
                      if not _BRICK_MARKER_LINE.match(l))
 
 
+def brix_set_option(blocks: dict[str, dict], path: tuple) -> bool:
+    """True when an active brick assigns the option `path`, e.g.
+    ("boot", "kernelPackages"). A panel field for the same option would
+    define it twice, and Nix refuses that – the panel locks the field."""
+    from . import nix_parser as _np
+    for block in (blocks or {}).values():
+        if block.get("inactive"):
+            continue
+        body = brick_body(block.get("text", ""))
+        if not body.strip():
+            continue
+        # A brick body is a run of bindings, not a module: wrap it like
+        # validator._brix_redundant_in does.
+        for a in _np.assignments("{\n" + body + "\n}"):
+            if tuple(a.path) == tuple(path):
+                return True
+    return False
+
+
+# boot.kernelPackages in the panel (Martin, 2026-12-12): LTS writes nothing,
+# "latest" writes linuxPackages_latest, "manual" takes a name typed by hand.
+# NiCo does not read which kernels the config's nixpkgs offers - that would
+# mean reading outside the config. It checks the spelling only; a name nixpkgs
+# does not have stops the build with attr_missing (nixerrors.py) before
+# anything is switched. Plain `linuxPackages` is not a manual kernel: it is
+# the LTS default, and the importer leaves it in a brick.
+_KERNEL_ATTR    = re.compile(r"^linuxPackages(?:_[A-Za-z0-9]+)+$")
+_KERNEL_VERSION = re.compile(r"^(\d+)\.(\d+)$")
+
+
+def kernel_attr(text: str) -> "str | None":
+    """The attribute name for a kernel typed by hand, or None if the spelling
+    is not one. Accepts "6.12", "linuxPackages_6_12", "linuxPackages_zen",
+    each optionally with a leading "pkgs."."""
+    t = (text or "").strip()
+    if t.startswith("pkgs."):
+        t = t[len("pkgs."):]
+    m = _KERNEL_VERSION.match(t)
+    if m:
+        return f"linuxPackages_{m.group(1)}_{m.group(2)}"
+    return t if _KERNEL_ATTR.match(t) else None
+
+
 def input_names_in_bricks(blocks: dict[str, dict], section: str = "INPX") -> list[str]:
     """Names of the flake inputs declared in the bricks of one section.
 

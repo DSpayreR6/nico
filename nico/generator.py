@@ -11,7 +11,8 @@ import shlex
 
 from .brix import (PKG_INACTIVE_KNOWN, sync_inactive_packages,
                    SECTION_HDR_SEP, detect_content_format, format_brick,
-                   inject_brick_blocks, input_names_in_bricks, section_file_label)
+                   inject_brick_blocks, input_names_in_bricks, section_file_label,
+                   brix_set_option, kernel_attr)
 from .importer import flake_host_brick_name, flake_host_section
 
 _NIX_ATTR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'-]*$")
@@ -155,12 +156,32 @@ _DE_SNIPPETS: dict[str, str] = {
 _SHELL_PKGS = {"zsh": "zsh", "fish": "fish", "nushell": "nushell"}
 
 
+def _kernel_line(data: dict, brix: dict) -> str:
+    """boot.kernelPackages from the panel, or "" (Martin, 2026-12-12).
+
+    LTS is the NixOS default and writes nothing. A name with a wrong
+    spelling is not written – the field shows it red. Nothing either when a
+    brick sets the option: two definitions make Nix refuse the file, and the
+    panel locks the choice in that case."""
+    choice = data.get("boot_kernel") or "lts"
+    if choice == "latest":
+        attr = "linuxPackages_latest"
+    elif choice == "manual":
+        attr = kernel_attr(data.get("boot_kernel_manual") or "")
+    else:
+        return ""
+    if not attr or brix_set_option(brix, ("boot", "kernelPackages")):
+        return ""
+    return f"  boot.kernelPackages = pkgs.{attr};"
+
+
 def _sec_boot(data: dict, brix: dict) -> "list[str]":
     boot_loader         = data.get("boot_loader", "none") or "none"
     boot_kernel_params  = (data.get("boot_kernel_params", "") or "").strip()
     plymouth_enabled    = data.get("plymouth_enabled", False)
     plymouth_theme      = (data.get("plymouth_theme", "") or "").strip()
-    if not (boot_loader != "none" or boot_kernel_params
+    kernel_line         = _kernel_line(data, brix)
+    if not (boot_loader != "none" or boot_kernel_params or kernel_line
             or plymouth_enabled or _has_section_brix(brix, "BOOT")):
         return []
     boot_efi_can_touch = data.get("boot_efi_can_touch", False)
@@ -186,6 +207,8 @@ def _sec_boot(data: dict, brix: dict) -> "list[str]":
             lines += ["  boot.loader.efi.canTouchEfiVariables = true;"]
         if boot_efi_mount != "/boot":
             lines += [f'  boot.loader.efi.efiSysMountPoint = "{nix_esc(boot_efi_mount)}";']
+    if kernel_line:
+        lines += [kernel_line]
     if boot_kernel_params:
         params = " ".join(f'"{nix_esc(p)}"' for p in boot_kernel_params.split())
         lines += [f"  boot.kernelParams = [ {params} ];"]

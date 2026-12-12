@@ -560,9 +560,15 @@ def register(app, ctx):
         # Deactivated packages live in a reserved brick, which the parser
         # never sees. Without them the form would show a shorter list and
         # the next save would drop them from the file.
-        from ..brix import extract_brick_blocks, merge_inactive_packages
+        from ..brix import (extract_brick_blocks, merge_inactive_packages,
+                            brix_set_option)
+        blocks = extract_brick_blocks(content)
         inactive = merge_inactive_packages(
-            {"packages": [], "brick_blocks": extract_brick_blocks(content)})["packages"]
+            {"packages": [], "brick_blocks": blocks})["packages"]
+        # A brick sets the kernel: the panel locks its choice, a second
+        # definition would make Nix refuse the file (2026-12-12).
+        parsed["boot_kernel_in_brick"] = brix_set_option(
+            blocks, ("boot", "kernelPackages"))
         if inactive:
             have = {p.get("attr") for p in parsed.get("packages", [])}
             parsed["packages"] = list(parsed.get("packages", [])) + [

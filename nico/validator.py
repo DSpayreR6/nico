@@ -219,6 +219,12 @@ ALL_RULES: list[Rule] = [
          "Meldet einen Host ohne Bootloader – NixOS schaltet dann GRUB ein, und ohne "
          "Zielgerät bricht der Rebuild ab.",
          "warning"),
+    Rule("kernel_latest_modules",
+         "Neuester Kernel mit Zusatztreibern",
+         "Weist darauf hin, wenn der neueste Kernel zusammen mit NVIDIA, VirtualBox oder ZFS "
+         "eingestellt ist – diese Treiber passen oft erst Wochen später zu einer neuen "
+         "Kernelreihe.",
+         "warning"),
     Rule("state_version_per_host",
          "System-State-Version pro Host",
          "Meldet eine system.stateVersion in der gemeinsamen Basis-Config einer Flake mit "
@@ -2361,6 +2367,65 @@ def _rule_boot_loader_missing(nixos_dir: str, config: dict, is_flake: bool,
     )]
 
 
+# ── Kernel ────────────────────────────────────────────────────────────────────
+
+def _kernel_latest_parts(nixos_dir: str, host: str | None) -> "tuple[bool, list]":
+    """(latest kernel set, [driver names]) over the files that build `host`."""
+    from . import nix_parser as _np
+    from .importer import _blank_comments
+    latest = False
+    found: list = []
+
+    def add(name):
+        if name not in found:
+            found.append(name)
+
+    for _path, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            p = tuple(a.path)
+            value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
+            if p == ("boot", "kernelPackages") and \
+                    re.search(r"\blinuxPackages_latest\b", value):
+                latest = True
+            elif p in (("services", "xserver", "videoDrivers"),
+                       ("services", "xserver", "videoDriver")) and \
+                    re.search(r'"nvidia', value):
+                add("NVIDIA")
+            elif p == ("virtualisation", "virtualbox", "host", "enable") and \
+                    _np.extract_bool(value) is True:
+                add("VirtualBox")
+            elif p[:2] == ("boot", "supportedFilesystems") and (
+                    (len(p) == 2 and re.search(r'"zfs"|\bzfs\s*=\s*true', value))
+                    or (p[2:] == ("zfs",) and _np.extract_bool(value) is True)):
+                add("ZFS")
+    return latest, found
+
+
+def _rule_kernel_latest_modules(nixos_dir: str, config: dict, is_flake: bool,
+                                host: str | None = None) -> list[Finding]:
+    """The newest kernel next to drivers built outside the kernel (Martin,
+    2026-12-12). NVIDIA, VirtualBox and ZFS often lag a new kernel series by
+    weeks; after a flake update the rebuild then stops. Nothing breaks – the
+    running system stays – but whoever does not know the connection searches
+    a long time. Only "latest": a kernel set by hand was chosen on purpose.
+    """
+    latest, drivers = _kernel_latest_parts(nixos_dir, host)
+    if not latest or not drivers:
+        return []
+    names = ", ".join(drivers)
+    return [Finding(
+        rule_id="kernel_latest_modules",
+        severity="warning",
+        message=f"Neuester Kernel zusammen mit {names}.",
+        message_key="validator.f.kernel_latest_modules", params=[names],
+        detail=f"{names} wird für jede Kernelreihe eigens gebaut und passt oft erst "
+               "Wochen nach einer neuen Reihe. Nach einem Update kann der Rebuild dann "
+               "abbrechen; das laufende System bleibt unberührt. Abhilfe: im Panel unter "
+               "Boot den Kernel auf LTS stellen.",
+        detail_key="validator.d.kernel_latest_modules", detail_params=[names],
+    )]
+
+
 def _rule_state_version_missing(nixos_dir: str, config: dict, is_flake: bool,
                                 host: str | None = None) -> list[Finding]:
     """Report a config without any system.stateVersion.
@@ -3974,6 +4039,7 @@ _RULE_FNS: dict[str, object] = {
     "state_version_future":  _rule_state_version_future,
     "state_version_missing": _rule_state_version_missing,
     "boot_loader_missing":   _rule_boot_loader_missing,
+    "kernel_latest_modules": _rule_kernel_latest_modules,
     "state_version_per_host": _rule_state_version_per_host,
     "hm_state_version_match": _rule_hm_state_version_match,
     "hm_duplicate_args":      _rule_hm_duplicate_args,

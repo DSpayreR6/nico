@@ -446,6 +446,8 @@ function bindUI() {
   // Hardware / Virtualisierung / Backup sub-option visibility
   on('opengl',       'change', e => toggleOpenglOptions(e.target.checked));
   on('boot_loader',      'change', e => { toggleBootEfiOptions(e.target.value !== 'none'); schedulePreviewUpdate(); });
+  on('boot_kernel',        'change', () => { syncKernelChoice(); schedulePreviewUpdate(); });
+  on('boot_kernel_manual', 'input',  syncKernelChoice);
   on('plymouth_enabled', 'change', e => {
     togglePlymouthOptions(e.target.checked);
     schedulePreviewUpdate();
