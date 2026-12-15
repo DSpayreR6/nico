@@ -408,6 +408,7 @@
   "summary.colBefore": "変更前",
   "summary.colAfter": "変更後",
   "summary.boot": "次回の起動から有効になります。実行中のシステムはまだ以前のものです。",
+  "summary.kernelReboot": "新しいカーネルはコンピューターを再起動した後に動作します。",
   "summary.downloaded": "ダウンロード：{0}",
   "summary.built": "このコンピューターでビルド：{0}（{1}）",
   "summary.builtNone": "このコンピューターでビルド：なし（すべてビルド済みのものを使用）。",

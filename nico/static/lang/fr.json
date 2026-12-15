@@ -408,6 +408,7 @@
   "summary.colBefore": "avant",
   "summary.colAfter": "après",
   "summary.boot": "S’applique au prochain démarrage – le système en cours est encore l’ancien.",
+  "summary.kernelReboot": "Le nouveau noyau ne tourne qu’après un redémarrage de l’ordinateur.",
   "summary.downloaded": "Téléchargé : {0}",
   "summary.built": "Compilé sur cet ordinateur : {0} ({1})",
   "summary.builtNone": "Compilé sur cet ordinateur : rien – tout était précompilé.",

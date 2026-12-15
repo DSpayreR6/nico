@@ -898,6 +898,21 @@ function attachRebuildMonitor(fromIndex = 0) {
   _resetMonitor();
   overlay.classList.remove('hidden');
 
+  // The same monitor runs the NiCo update; its title names that function
+  // (Martin, 2026-12-15: "NixOS-Rebuild" above an update misleads). The
+  // hint about restarting the machine does not apply there – the end of
+  // the update says NiCo itself needs a restart. Set from the job's mode,
+  // so a monitor reopened after a reload shows the right title too.
+  // Swapping data-i18n keeps a language switch right.
+  const _setMonitorKind = selfupdate => {
+    const logo = overlay.querySelector('.modal-logo');
+    const key  = selfupdate ? 'header.helpUpdate' : 'rebuild.title';
+    if (logo) { logo.dataset.i18n = key; logo.textContent = t(key); }
+    overlay.querySelector('[data-i18n="rebuild.restartHint"]')
+      ?.classList.toggle('hidden', selfupdate);
+  };
+  _setMonitorKind(false);
+
   // Spinner with the elapsed time as the line after the output. It counts
   // from the job's start on the server (same machine, same clock), so a
   // monitor reopened after a reload shows the real duration. Until the
@@ -909,6 +924,7 @@ function attachRebuildMonitor(fromIndex = 0) {
   const spinner = _rebuildSpinner;
   fetch('/api/rebuild/status').then(r => r.json()).then(d => {
     if (spinner !== _rebuildSpinner) return;  // a newer monitor took over
+    _setMonitorKind(d.job?.mode === 'selfupdate');
     if (d.job && d.job.running && d.job.started) spinner.setStart(d.job.started * 1000);
     else if (d.job && !d.job.running) _stopSpinner();
   }).catch(() => {});
@@ -1490,7 +1506,15 @@ async function openRebuildSummary() {
     if (s.versions) {
       const v = s.versions;
       // Kernel and NixOS first, then your programs, the rest folded (Martin).
-      let html = block(t('summary.system'), v.system) + block(t('summary.mine'), v.mine);
+      let html = block(t('summary.system'), v.system);
+      // A kernel cannot be swapped in a running system: after switch/test
+      // the new one runs only after a restart (Martin, 2026-12-15 – the
+      // unchanged `uname -r` looked like a failure). Boot mode says so for
+      // the whole system already, above.
+      if (s.mode !== 'boot' && v.system.some(e => e.name === 'linux' && e.after && e.before !== e.after)) {
+        html += `<p class="hint" style="margin-top:4px">${escHtml(t('summary.kernelReboot'))}</p>`;
+      }
+      html += block(t('summary.mine'), v.mine);
       if (v.rest.length) {
         html += `<div class="settings-group collapsed" style="margin-top:12px" id="_sum-rest">
           <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">

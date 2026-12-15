@@ -408,6 +408,7 @@
   "summary.colBefore": "antes",
   "summary.colAfter": "después",
   "summary.boot": "Se aplica a partir del próximo arranque; el sistema en ejecución sigue siendo el anterior.",
+  "summary.kernelReboot": "El nuevo kernel solo se ejecuta después de reiniciar el equipo.",
   "summary.downloaded": "Descargado: {0}",
   "summary.built": "Compilado en este equipo: {0} ({1})",
   "summary.builtNone": "Compilado en este equipo: nada, todo venía precompilado.",

@@ -408,6 +408,7 @@
   "summary.colBefore": "before",
   "summary.colAfter": "after",
   "summary.boot": "Applies from the next start – the running system is still the old one.",
+  "summary.kernelReboot": "The new kernel runs only after the computer is restarted.",
   "summary.downloaded": "Downloaded: {0}",
   "summary.built": "Built on this machine: {0} ({1})",
   "summary.builtNone": "Built on this machine: nothing – everything came prebuilt.",

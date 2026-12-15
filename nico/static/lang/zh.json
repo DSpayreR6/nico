@@ -408,6 +408,7 @@
   "summary.colBefore": "之前",
   "summary.colAfter": "之后",
   "summary.boot": "从下次启动起生效——当前运行的系统仍是旧的。",
+  "summary.kernelReboot": "新内核需在重启计算机后才会运行。",
   "summary.downloaded": "已下载：{0}",
   "summary.built": "在本机构建：{0}（{1}）",
   "summary.builtNone": "在本机构建：无——全部为预构建。",
