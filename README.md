@@ -14,20 +14,28 @@ Built by a non-developer with Claude Code and OpenAI Codex. Several of its featu
 
 Feedback and discussion: https://discourse.nixos.org/t/nico-nixos-configurator/77117
 
-![The NiCo editor in panel mode: form fields for the recognised options on the left, the resulting configuration.nix in the middle, the file tree on the right, with a Nix-Brick marked in the file](docs/images/editor.png)
+![The NiCo editor in text mode: configuration.nix as text in the middle, with two Nix-Brix and NiCo's section headers, the file tree on the right](docs/images/textmode.png)
 
-*Panel mode: form fields on the left, the file they produce in the middle, the file tree on the right — and at the bottom a Nix-Brick, the part NiCo never touches.*
+*Text mode: your file in the middle, the file tree on the right. The marker comments are two Nix-Brix; the lines with `BOOT` and `SYST` are the section headers NiCo writes.*
+
+![The NiCo editor in panel mode: form fields for the recognised options on the left, the resulting configuration.nix in the middle, the file tree on the right](docs/images/panelmode.png)
+
+*Panel mode: form fields on the left, the file they produce in the middle, the file tree on the right.*
 
 <details>
-<summary>Two more screenshots: the Validator and a rebuild</summary>
+<summary>Three more screenshots: the Validator, a rebuild and its summary</summary>
 
-![The Validator result dialog listing three findings, among them a btrfs service on a machine without btrfs](docs/images/validator.png)
+![The Validator result dialog with two notes: allowUnfree missing in the Home Manager configuration, and machine-dependent checks pending for two other hosts](docs/images/validator.png)
 
-*The Validator runs before every build. This one found a btrfs service on a machine that has no btrfs — the config builds, the service fails at start and takes the rebuild down with it.*
+*The Validator runs before every build. Here: Home Manager lacks `allowUnfree`, and the checks that depend on the machine are still pending for two other hosts — they only run on those machines.*
 
-![The rebuild monitor showing the five build phases completed and a successful rebuild, with a button to create a checkpoint](docs/images/rebuild.png)
+![The rebuild monitor after a successful rebuild, with its phases, the live output and a button to create a checkpoint](docs/images/rebuild.png)
 
 *`nixos-rebuild` from inside NiCo, with its phases and its live output — and the offer to create a checkpoint afterwards.*
+
+![The summary window after a rebuild: duration, download size, what was built, then kernel and NixOS and the user's own programs with their versions before and after](docs/images/summary.png)
+
+*After every rebuild: how long it took, what was downloaded and built, which versions changed — kernel and NixOS first, then your own programs.*
 
 </details>
 
