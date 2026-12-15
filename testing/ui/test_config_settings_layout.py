@@ -98,7 +98,7 @@ try:
     hint = d.execute_script(f"return document.querySelector('{PANEL} .settings-scope-hint').textContent")
     check("Hinweis in Klammern", hint == "(wandern mit der Config)", hint)
     g = groups()
-    check("vier Rubriken, alle zu", [x[0] for x in g] == ["Verzeichnisse", "Rebuild", "Versionierung (Git)", "Editor"]
+    check("vier Rubriken, alle zu", [x[0] for x in g] == ["Verzeichnisse", "Rebuild", "Versionierung", "Editor"]
           and all(x[1] for x in g), g)
     prose = d.execute_script(f"""return [...document.querySelectorAll("{PANEL} .raw-panel-hint")]
       .filter(e => !e.classList.contains('settings-scope-hint') && e.id !== 'git-settings-nogit').length""")
@@ -146,7 +146,7 @@ try:
     check("Flake-Update unter Rebuild", in_rebuild == "Rebuild", in_rebuild)
 
     print("4. Git")
-    open_group("Versionierung (Git)")
+    open_group("Versionierung")
     check("Remote-Zeile sichtbar, „keins“", d.execute_script("""return !document.getElementById('git-set-remote-row').classList.contains('hidden')
       && document.getElementById('git-remote-current').value === 'keins'"""))
     check("Push-Schalter ohne Remote ausgeblendet",
@@ -187,7 +187,7 @@ try:
               d.execute_script("return document.getElementById('git-gitignore-edit-btn').textContent.trim()") == "Bearbeiten")
     d.find_element(By.ID, "git-gitignore-edit-btn").click(); time.sleep(0.8)
     st = flow()
-    check("Fenster mit dem Inhalt der .gitignore", st and st["title"] == "Ausgenommene Dateien (.gitignore)"
+    check("Fenster mit dem Inhalt der .gitignore", st and st["title"] == "Ausgenommene Dateien"
           and d.execute_script("return document.querySelector('.flow-dialog textarea').value.length > 0"), st)
     d.execute_script("const t = document.querySelector('.flow-dialog textarea'); t.value += '\\neigene-notiz.txt\\n';")
     press("ok")
@@ -201,7 +201,7 @@ try:
     d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden):not(#admin-overlay) .btn-primary').forEach(b => b.click());")
     time.sleep(1)
-    open_tab(); open_group("Versionierung (Git)")
+    open_tab(); open_group("Versionierung")
     labels = d.execute_script("return ['git-foreign-cleanup-btn','git-large-cleanup-btn'].map(id => document.getElementById(id).textContent.trim())")
     check("beide Knöpfe heißen „Prüfen“", labels == ["Prüfen", "Prüfen"], labels)
     for btn, none_key in (("git-foreign-cleanup-btn", "git.foreign.cleanupNone"),

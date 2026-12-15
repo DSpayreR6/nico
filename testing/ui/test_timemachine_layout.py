@@ -114,13 +114,13 @@ try:
     check("kein Titel „Git / Zeitmaschine“", st["titles"] == 0, st["titles"])
     # Since 2026-11-25 .gitignore and foreign files live in the config
     # settings; the time machine keeps comparing and restoring.
-    check("nur der Vergleich als Rubrik, zu", st["groups"] == [["Vergleich zweier Sicherungspunkte (Diff)", True]],
+    check("nur der Vergleich als Rubrik, zu", st["groups"] == [["Vergleich zweier Sicherungspunkte", True]],
           st["groups"])
     check("keine .gitignore/Fremddateien mehr hier", d.execute_script(
         "return !document.querySelector('#tm-config #foreign-guard-toggle, #tm-config #git-gitignore-edit-btn')"))
-    check("Einrichten-Knopf heißt „Versionierung einrichten (Git)“",
-          d.execute_script("return document.getElementById('git-init-btn').textContent.trim()") == "Versionierung einrichten (Git)")
-    check("Liste heißt „Sicherungspunkte (Commits)“", st["head"] == "Sicherungspunkte (Commits)", st["head"])
+    check("Einrichten-Knopf heißt „Versionierung einrichten“",
+          d.execute_script("return document.getElementById('git-init-btn').textContent.trim()") == "Versionierung einrichten")
+    check("Liste heißt „Sicherungspunkte“", st["head"] == "Sicherungspunkte", st["head"])
     check("ohne Git: Status mit „Git initialisieren“", st["statusShown"] and st["initShown"], st)
     check("kein Fließtext, alle Zeilen mit for", st["prose"] == 0 and st["noFor"] == 0, st)
     check("alle Knöpfe ausgefüllt", st["plainBtns"] == [], st["plainBtns"])
