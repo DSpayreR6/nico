@@ -555,6 +555,11 @@ _DE_KEYS = [
     ('gnome',    'services.xserver.desktopManager.gnome.enable'),
     ('kde',      'services.desktopManager.plasma6.enable'),
     ('xfce',     'services.xserver.desktopManager.xfce.enable'),
+    # Written under the old name until NixOS 27.05: 26.11 does not know the
+    # new one (test_option_paths.RENAMED_PENDING, Martin 2026-12-15).
+    ('cinnamon', 'services.xserver.desktopManager.cinnamon.enable'),
+    ('cinnamon', 'services.desktopManager.cinnamon.enable'),
+    ('cosmic',   'services.desktopManager.cosmic.enable'),
     ('i3',       'services.xserver.windowManager.i3.enable'),
     ('sway',     'programs.sway.enable'),
     ('hyprland', 'programs.hyprland.enable'),
@@ -564,8 +569,24 @@ _DE_EXTRA_KEYS = {
                 'services.xserver.displayManager.gdm.enable'],
     'kde':     ['services.xserver.enable', 'services.displayManager.sddm.enable'],
     'xfce':    ['services.xserver.enable', 'services.xserver.displayManager.lightdm.enable'],
+    'cinnamon': ['services.xserver.enable', 'services.xserver.displayManager.lightdm.enable'],
+    'cosmic':  ['services.displayManager.cosmic-greeter.enable'],
     'i3':      ['services.xserver.enable'],
 }
+# Several desktops (2026-12-15): the login screen is read on its own.
+_DM_KEYS = [
+    ('gdm',     ('services.displayManager.gdm.enable',
+                 'services.xserver.displayManager.gdm.enable')),
+    ('sddm',    ('services.displayManager.sddm.enable',)),
+    ('lightdm', ('services.xserver.displayManager.lightdm.enable',)),
+    ('cosmic',  ('services.displayManager.cosmic-greeter.enable',)),
+]
+# Exactly the two lines generator.SSH_ASKPASS writes; anything else stays a
+# Nix-Brick (and still counts as set for the Validator).
+_ASKPASS_RE = re.compile(
+    r'pkgs\.lib\.mkForce\s+"\$\{pkgs\.(?:'
+    r'(?P<gnome>seahorse\}/libexec/seahorse/ssh-askpass)|'
+    r'(?P<kde>kdePackages\.ksshaskpass\.out\}/bin/ksshaskpass))"')
 _DE_RECOGNISED = tuple(dict.fromkeys(name for name, _ in _DE_KEYS))
 
 # The fields generator._sec_backup writes into a snapper config, all of them.
@@ -807,14 +828,49 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
     b('pipewire_32bit', 'services.pipewire.alsa.support32Bit')
 
     # ── Desktop ───────────────────────────────────────────────────────────────
+    # One desktop: read as before, together with its login screen. Several
+    # (2026-12-15): "multi" with the list, the login screen on its own and
+    # the SSH password prompt. Whether the generator writes that back
+    # unchanged is the Gegenprobe's business (fidelity.settle).
+    found: dict = {}
     for de_name, de_key in _DE_KEYS:
         vt = _vt(de_key)
-        if vt and _np.extract_bool(vt):
-            r['desktop_environment'] = de_name
+        if vt and _np.extract_bool(vt) and de_name not in found:
+            found[de_name] = de_key
+    if len(found) == 1:
+        de_name, de_key = next(iter(found.items()))
+        r['desktop_environment'] = de_name
+        _mark(de_key)
+        for extra_key in _DE_EXTRA_KEYS.get(de_name, []):
+            _mark(extra_key)
+    elif found:
+        from .generator import DE_ORDER, DE_X11
+        r['desktop_environment'] = 'multi'
+        r['desktop_environments'] = [d for d in DE_ORDER if d in found]
+        for de_key in found.values():
             _mark(de_key)
-            for extra_key in _DE_EXTRA_KEYS.get(de_name, []):
-                _mark(extra_key)
-            break
+        dms = []
+        for dm, keys in _DM_KEYS:
+            for key in keys:
+                vt = _vt(key)
+                if vt and _np.extract_bool(vt):
+                    dms.append((dm, key))
+                    break
+        if len(dms) == 1:
+            r['display_manager'] = dms[0][0]
+            _mark(dms[0][1])
+        elif not dms:
+            r['display_manager'] = ''
+            vt = _vt('services.xserver.displayManager.lightdm.enable')
+            if vt and _np.extract_bool(vt) is False:
+                _mark('services.xserver.displayManager.lightdm.enable')
+        if any(d in DE_X11 for d in found) or r.get('display_manager') == 'lightdm':
+            _mark('services.xserver.enable')
+        vt = _vt('programs.ssh.askPassword')
+        m = _ASKPASS_RE.fullmatch(vt.strip()) if vt else None
+        if m and 'gnome' in found and 'kde' in found:
+            r['ssh_askpass'] = 'gnome' if m.group('gnome') else 'kde'
+            _mark('programs.ssh.askPassword')
 
     if r.get('pipewire'):
         _mark('services.pulseaudio.enable')

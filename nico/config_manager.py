@@ -202,6 +202,12 @@ DEFAULT_NIXOS_CONFIG = {
 
     # ── Desktop
     "desktop_environment": "none",
+    # Only with desktop_environment "multi" (2026-12-15): the chosen
+    # environments, the login screen ("" = none) and, for GNOME + KDE,
+    # whose SSH password prompt wins.
+    "desktop_environments": [],
+    "display_manager":      "",
+    "ssh_askpass":          "",
     "autologin_user":      "",
 
     # ── Audio

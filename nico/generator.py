@@ -143,9 +143,84 @@ _DE_SNIPPETS: dict[str, str] = {
     "i3": """\
   services.xserver.enable = true;
   services.xserver.windowManager.i3.enable = true;""",
+    "cinnamon": """\
+  services.xserver.enable = true;
+  services.xserver.displayManager.lightdm.enable = true;
+  services.xserver.desktopManager.cinnamon.enable = true;""",
+    "cosmic": """\
+  services.displayManager.cosmic-greeter.enable = true;
+  services.desktopManager.cosmic.enable = true;""",
     "sway":     "  programs.sway.enable = true;",
     "hyprland": "  programs.hyprland.enable = true;",
 }
+
+# Several desktops side by side (Martin, 2026-12-15). The single choice above
+# stays byte for byte; with "multi" the environment and the login screen are
+# written apart, because one login screen serves all of them – two make NixOS
+# refuse the file (services.displayManager.generic.execCmd).
+# Order = order of the list in the panel.
+DE_ORDER = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
+_DE_LINE = {
+    "gnome":    "services.desktopManager.gnome.enable",
+    "kde":      "services.desktopManager.plasma6.enable",
+    "xfce":     "services.xserver.desktopManager.xfce.enable",
+    "cinnamon": "services.xserver.desktopManager.cinnamon.enable",
+    "cosmic":   "services.desktopManager.cosmic.enable",
+    "i3":       "services.xserver.windowManager.i3.enable",
+    "sway":     "programs.sway.enable",
+    "hyprland": "programs.hyprland.enable",
+}
+# Environments that run on X11 and need services.xserver.enable.
+DE_X11 = frozenset({"gnome", "kde", "xfce", "cinnamon", "i3"})
+DM_LINE = {
+    "gdm":     "services.displayManager.gdm.enable",
+    "sddm":    "services.displayManager.sddm.enable",
+    "lightdm": "services.xserver.displayManager.lightdm.enable",
+    "cosmic":  "services.displayManager.cosmic-greeter.enable",
+}
+# The login screen each environment brings; i3, Sway and Hyprland have none.
+DE_DEFAULT_DM = {"gnome": "gdm", "kde": "sddm", "xfce": "lightdm",
+                 "cinnamon": "lightdm", "cosmic": "cosmic"}
+# GNOME (seahorse.nix) and Plasma both set programs.ssh.askPassword with
+# mkDefault; together NixOS refuses the file. One has to win, chosen by the
+# user (Martin, 2026-12-15). `pkgs.lib`: independent of `lib` in the header.
+SSH_ASKPASS = {
+    "gnome": '${pkgs.seahorse}/libexec/seahorse/ssh-askpass',
+    "kde":   '${pkgs.kdePackages.ksshaskpass.out}/bin/ksshaskpass',
+}
+
+
+def selected_desktops(data: dict) -> "list[str]":
+    """The environments the form holds, in panel order."""
+    de = data.get("desktop_environment", "none") or "none"
+    if de != "multi":
+        return [de] if de in _DE_LINE else []
+    chosen = set(data.get("desktop_environments") or [])
+    return [d for d in DE_ORDER if d in chosen]
+
+
+def _multi_desktop_lines(data: dict) -> "list[str]":
+    des = selected_desktops(data)
+    if not des:
+        return []
+    dm = data.get("display_manager") or ""
+    if dm not in DM_LINE:
+        dm = ""
+    x11 = any(d in DE_X11 for d in des) or dm == "lightdm"
+    lines = []
+    if x11:
+        lines.append("  services.xserver.enable = true;")
+    if dm:
+        lines.append(f"  {DM_LINE[dm]} = true;")
+    elif x11:
+        # NixOS turns LightDM on for X11 without a login screen; "none"
+        # means console login (Martin, 2026-12-15).
+        lines.append(f"  {DM_LINE['lightdm']} = false;")
+    lines += [f"  {_DE_LINE[d]} = true;" for d in des]
+    askpass = data.get("ssh_askpass") or ""
+    if askpass in SSH_ASKPASS and "gnome" in des and "kde" in des:
+        lines.append(f'  programs.ssh.askPassword = pkgs.lib.mkForce "{SSH_ASKPASS[askpass]}";')
+    return lines
 
 
 # ── shared section builders ───────────────────────────────────────────────────
@@ -364,7 +439,10 @@ def _sec_services(data: dict, brix: dict) -> "list[str]":
 
 def _sec_desktop(data: dict, brix: dict) -> "list[str]":
     de = data.get("desktop_environment", "none") or "none"
-    de_snippet = _DE_SNIPPETS.get(de, "")
+    if de == "multi":
+        de_snippet = "\n".join(_multi_desktop_lines(data))
+    else:
+        de_snippet = _DE_SNIPPETS.get(de, "")
     autologin_user = data.get("autologin_user", "")
     if not (de_snippet or autologin_user or _has_section_brix(brix, "DESK")):
         return []

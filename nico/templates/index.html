@@ -665,10 +665,47 @@
                 <option value="gnome">GNOME</option>
                 <option value="kde">KDE Plasma 6</option>
                 <option value="xfce">XFCE</option>
+                <option value="cinnamon">Cinnamon</option>
+                <option value="cosmic">COSMIC</option>
                 <option value="i3">i3 (X11)</option>
                 <option value="sway">Sway (Wayland)</option>
                 <option value="hyprland">Hyprland (Wayland)</option>
+                <option value="multi" data-i18n="field.desktopMulti">Mehrere …</option>
               </select>
+              <div id="desktop-multi-detail" class="sub-detail hidden">
+                <div class="font-grid" id="desktop-multi-list">
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="gnome"><span>GNOME</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="kde"><span>KDE Plasma 6</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="xfce"><span>XFCE</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="cinnamon"><span>Cinnamon</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="cosmic"><span>COSMIC</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="i3"><span>i3 (X11)</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="sway"><span>Sway (Wayland)</span></label>
+                  <label class="font-check-label"><input type="checkbox" class="de-check" value="hyprland"><span>Hyprland (Wayland)</span></label>
+                </div>
+                <label for="display_manager">
+                  <span data-i18n="field.displayManager">Anmeldebildschirm</span>
+                  <button type="button" class="info-tip" data-tip="field.displayManagerInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+                </label>
+                <select id="display_manager" name="display_manager">
+                  <option value="gdm">GDM</option>
+                  <option value="sddm">SDDM</option>
+                  <option value="lightdm">LightDM</option>
+                  <option value="cosmic">COSMIC Greeter</option>
+                  <option value="" data-i18n="field.displayManagerNone">Keiner (Anmeldung in der Konsole)</option>
+                </select>
+                <div id="ssh-askpass-detail" class="hidden">
+                  <label for="ssh_askpass">
+                    <span data-i18n="field.sshAskpass">SSH-Passwortabfrage</span>
+                    <button type="button" class="info-tip" data-tip="field.sshAskpassInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+                  </label>
+                  <select id="ssh_askpass" name="ssh_askpass">
+                    <option value="" data-i18n="field.sshAskpassChoose">bitte auswählen …</option>
+                    <option value="gnome">GNOME</option>
+                    <option value="kde">KDE</option>
+                  </select>
+                </div>
+              </div>
 
               <label for="autologin_user">
                 <span data-i18n="field.autologin">Auto-Login Benutzer</span>

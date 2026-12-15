@@ -187,6 +187,58 @@ function setKernelLock(locked) {
   if (locked) document.getElementById('boot-kernel-manual-detail')?.classList.add('hidden');
 }
 
+// Several desktops (Martin, 2026-12-15). Mirrors generator.DE_DEFAULT_DM:
+// the login screen is preset with that of the first chosen environment
+// that has one, else "none" – until the user picks one by hand.
+const DE_DEFAULT_DM = { gnome: 'gdm', kde: 'sddm', xfce: 'lightdm', cinnamon: 'lightdm', cosmic: 'cosmic' };
+let _dmTouched = false;
+let _lastSingleDe = 'none';
+
+function chosenDesktops() {
+  return [...document.querySelectorAll('.de-check:checked')].map(cb => cb.value);
+}
+
+function syncDesktopChoice() {
+  const multi = document.getElementById('desktop_environment')?.value === 'multi';
+  document.getElementById('desktop-multi-detail')?.classList.toggle('hidden', !multi);
+  const des = chosenDesktops();
+  if (multi && !_dmTouched) {
+    const first = des.find(d => DE_DEFAULT_DM[d]);
+    const sel = document.getElementById('display_manager');
+    if (sel) sel.value = first ? DE_DEFAULT_DM[first] : '';
+  }
+  document.getElementById('ssh-askpass-detail')?.classList.toggle(
+    'hidden', !(multi && des.includes('gnome') && des.includes('kde')));
+}
+
+/** Change of the desktop select: "multi" starts from the single environment
+ *  chosen so far – ticked, its login screen preset – not from an older list,
+ *  so switching keeps what the file says. */
+function onDesktopChange() {
+  const val = document.getElementById('desktop_environment')?.value || 'none';
+  if (val === 'multi') {
+    document.querySelectorAll('.de-check').forEach(cb => { cb.checked = cb.value === _lastSingleDe; });
+    setField('ssh_askpass', '');
+    _dmTouched = false;
+  } else {
+    _lastSingleDe = val;
+  }
+  syncDesktopChoice();
+}
+
+function setDesktopData(data) {
+  const de = data.desktop_environment || 'none';
+  const sel = document.getElementById('desktop_environment');
+  if (sel) sel.value = de;
+  const des = new Set(data.desktop_environments || []);
+  document.querySelectorAll('.de-check').forEach(cb => { cb.checked = de === 'multi' && des.has(cb.value); });
+  setField('display_manager', de === 'multi' ? (data.display_manager || '') : '');
+  setField('ssh_askpass', de === 'multi' ? (data.ssh_askpass || '') : '');
+  _dmTouched = de === 'multi';
+  _lastSingleDe = de === 'multi' ? 'none' : de;
+  syncDesktopChoice();
+}
+
 function togglePlymouthOptions(show) {
   document.getElementById('plymouth-options')?.classList.toggle('hidden', !show);
 }
@@ -506,7 +558,12 @@ function getFormData() {
     sunshine:            ch('sunshine'),
     pipewire_32bit:      ch('pipewire_32bit'),
     desktop_environment: v('desktop_environment'),
-    autologin_user:      v('autologin_user'),
+    ...(v('desktop_environment') === 'multi' ? {
+      desktop_environments: chosenDesktops(),
+      display_manager:      v('display_manager'),
+      ssh_askpass:          v('ssh_askpass'),
+    } : { desktop_environments: [], display_manager: '', ssh_askpass: '' }),
+    autologin_user:     v('autologin_user'),
     pipewire:            ch('pipewire'),
     ...(() => {
       const allUsers = getAllUsers();
@@ -653,7 +710,7 @@ function populateFormFromData(data) {
   if ('locale'             in data) v('locale',              data.locale);
   if ('keyboard_layout'    in data) v('keyboard_layout',     data.keyboard_layout);
   if ('keyboard_console'   in data) v('keyboard_console',    data.keyboard_console);
-  if ('desktop_environment' in data) v('desktop_environment', data.desktop_environment);
+  if ('desktop_environment' in data) setDesktopData(data);
   if ('autologin_user'     in data) v('autologin_user',      data.autologin_user);
   // Nutzerfelder stehen in den Nutzerkarten (users.js, Klassen statt Ids) und
   // werden unten über renderAllUsers() gefüllt – Einzelfelder gibt es dafür
@@ -835,6 +892,7 @@ function clearCoForm() {
   setField('btrfs_balance_dusage', 20);
   setField('btrfs_balance_musage', 30);
   renderAllSnapperConfigs([]);
+  setDesktopData({ desktop_environment: 'none' });
   document.getElementById('extra-locale-detail')?.classList.add('hidden');
   document.getElementById('firewall-tcp-detail')?.classList.add('hidden');
   document.getElementById('firewall-udp-detail')?.classList.add('hidden');

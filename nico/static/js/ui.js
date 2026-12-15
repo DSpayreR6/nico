@@ -448,6 +448,9 @@ function bindUI() {
   on('boot_loader',      'change', e => { toggleBootEfiOptions(e.target.value !== 'none'); schedulePreviewUpdate(); });
   on('boot_kernel',        'change', () => { syncKernelChoice(); schedulePreviewUpdate(); });
   on('boot_kernel_manual', 'input',  syncKernelChoice);
+  on('desktop_environment', 'change', onDesktopChange);
+  on('display_manager',     'change', () => { _dmTouched = true; });
+  on('desktop-multi-list',  'change', syncDesktopChoice);
   on('plymouth_enabled', 'change', e => {
     togglePlymouthOptions(e.target.checked);
     schedulePreviewUpdate();

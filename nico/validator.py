@@ -232,6 +232,11 @@ ALL_RULES: list[Rule] = [
          "Meldet Flatpak ohne Desktop-Umgebung und ohne eingeschaltete Portale – NixOS "
          "lehnt den Rebuild dann ab.",
          "error"),
+    Rule("desktop_ssh_askpass",
+         "SSH-Passwortabfrage bei GNOME und KDE",
+         "Meldet GNOME und KDE nebeneinander ohne festgelegte SSH-Passwortabfrage – "
+         "beide bringen eine eigene mit, NixOS lehnt den Rebuild dann ab.",
+         "error"),
     Rule("state_version_per_host",
          "System-State-Version pro Host",
          "Meldet eine system.stateVersion in der gemeinsamen Basis-Config einer Flake mit "
@@ -1880,6 +1885,8 @@ _FIELD_SECTION: dict[str, str] = {
     "pcscd": "SERV", "sunshine": "SERV",
     # Desktop
     "desktop_environment": "DESK", "autologin_user": "DESK",
+    "desktop_environments": "DESK", "display_manager": "DESK",
+    "ssh_askpass": "DESK",
     # Audio
     "pipewire": "AUDI", "pipewire_32bit": "AUDI",
     # Benutzer
@@ -2494,6 +2501,52 @@ def _rule_flatpak_no_portal(nixos_dir: str, config: dict, is_flake: bool,
                "Nix-Brick die Portale einschalten: xdg.portal = { enable = true; "
                "extraPortals = [ pkgs.xdg-desktop-portal-gtk ]; config.common.default = \"*\"; };",
         detail_key="validator.d.flatpak_no_portal",
+    )]
+
+
+def _desktop_askpass_parts(nixos_dir: str, host: str | None) -> "tuple[bool, bool, bool]":
+    """(GNOME on, KDE on, programs.ssh.askPassword set) over the files of `host`."""
+    from . import nix_parser as _np
+    from .importer import _blank_comments
+    gnome = kde = askpass = False
+    for _path, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            p = tuple(a.path)
+            if p == ("programs", "ssh", "askPassword"):
+                askpass = True
+                continue
+            if p in (("services", "desktopManager", "gnome", "enable"),
+                     ("services", "xserver", "desktopManager", "gnome", "enable"),
+                     ("services", "desktopManager", "plasma6", "enable")):
+                value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
+                if _np.extract_bool(value) is True:
+                    if p[-2] == "gnome":
+                        gnome = True
+                    else:
+                        kde = True
+    return gnome, kde, askpass
+
+
+def _rule_desktop_ssh_askpass(nixos_dir: str, config: dict, is_flake: bool,
+                              host: str | None = None) -> list[Finding]:
+    """GNOME and KDE side by side without a chosen SSH password prompt
+    (Martin, 2026-12-15). seahorse.nix (switched on by GNOME) and Plasma both
+    set programs.ssh.askPassword with mkDefault; NixOS refuses the two
+    (checked against nixos-unstable). NiCo does not decide which one wins:
+    the panel asks. Any definition counts as chosen, a Nix-Brick as well.
+    """
+    gnome, kde, askpass = _desktop_askpass_parts(nixos_dir, host)
+    if not (gnome and kde) or askpass:
+        return []
+    return [Finding(
+        rule_id="desktop_ssh_askpass",
+        severity="error",
+        message="GNOME und KDE: SSH-Passwortabfrage nicht festgelegt.",
+        message_key="validator.f.desktop_ssh_askpass",
+        detail="GNOME und KDE bringen je ein eigenes Programm für die SSH-Passwortabfrage "
+               "mit; NixOS weiß nicht, welches gilt, und lehnt den Rebuild ab. Abhilfe: im "
+               "Panel unter Desktop bei „SSH-Passwortabfrage“ GNOME oder KDE wählen.",
+        detail_key="validator.d.desktop_ssh_askpass",
     )]
 
 
@@ -4112,6 +4165,7 @@ _RULE_FNS: dict[str, object] = {
     "boot_loader_missing":   _rule_boot_loader_missing,
     "kernel_latest_modules": _rule_kernel_latest_modules,
     "flatpak_no_portal": _rule_flatpak_no_portal,
+    "desktop_ssh_askpass": _rule_desktop_ssh_askpass,
     "state_version_per_host": _rule_state_version_per_host,
     "hm_state_version_match": _rule_hm_state_version_match,
     "hm_duplicate_args":      _rule_hm_duplicate_args,

@@ -339,3 +339,15 @@ geschrieben; Speichern und Neuladen behalten `linuxPackages_zen`; setzt ein
 Nix-Brick den Kernel, ist die Auswahl gesperrt und der Hinweis sichtbar.
 Legt Config und XDG selbst an, Port 8812. Gegenstück ohne Browser:
 `testing/routes/test_kernel_choice.py`.
+
+## test_multi_desktop_ui.py
+
+Mehrere Desktop-Umgebungen im Abschnitt Desktop (Martin, 2026-12-15), 31
+Prüfungen: GNOME aus der Datei, Liste verborgen; „Mehrere …“ hakt GNOME an
+und belegt GDM vor; KDE dazu blendet die SSH-Passwortabfrage ein, ohne Wahl
+kein `askPassword` in der Vorschau, mit KDE die ksshaskpass-Zeile; ein von
+Hand gewählter Anmeldebildschirm bleibt beim Ändern der Liste; Speichern
+schreibt `#f4`, Neuladen zeigt alles wieder; zurück auf eine Umgebung gibt
+`#f2`; i3 + Sway mit „Keiner“ schreibt LightDM aus. Legt Config und XDG
+selbst an, Port 8858. Gegenstück ohne Browser:
+`testing/routes/test_multi_desktop.py`.

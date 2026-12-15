@@ -44,8 +44,40 @@ _END_OLD   = re.compile(r"#\s*</brix:\s*([\w\-]+)\s*>")
 # A file only reaches 3 once it actually holds a deactivated brick: without
 # one it stays 2 and an older NiCo keeps working on it normally. That is the
 # point of deriving the number from the content instead of the release.
-FILE_FORMAT = 3
-SUPPORTED_FORMATS = frozenset({1, 2, 3})
+#   4                         several desktop environments (2026-12-15)
+#
+# 4 is no marker change: a NiCo up to 0.27 reads only the first desktop of a
+# file and on saving writes that one's login screen next to the one in the
+# file – with GNOME + KDE on SDDM that is GDM and SDDM, and the rebuild fails
+# (services.displayManager.generic.execCmd). It refuses the file instead
+# (ERR_FORMAT_TOO_NEW). Decision Martin, 2026-12-15: only files with several
+# desktops; a reserved Nix-Brick was rejected, the section would look like a
+# brick and an older NiCo would show "no desktop".
+FILE_FORMAT = 4
+SUPPORTED_FORMATS = frozenset({1, 2, 3, 4})
+# A file without NiCo markers: nothing in it could be stale, so it was
+# stamped FILE_FORMAT – while that was 3. It stays 3: 4 says nothing about
+# markers, and stamping it would lock a NiCo up to 0.27 out of every such
+# file, a file in text mode included.
+NO_MARKER_FORMAT = 3
+# Statements that switch a desktop on – importer._DE_KEYS, one name each
+# (test_multi_desktop.py keeps the two in step).
+_DESKTOP_ON = re.compile(
+    r'^[ \t]*(services\.desktopManager\.(?:gnome|plasma6|cosmic|cinnamon)'
+    r'|services\.xserver\.desktopManager\.(?:gnome|xfce|cinnamon)'
+    r'|services\.xserver\.windowManager\.i3'
+    r'|programs\.(?:sway|hyprland))\.enable\s*=\s*true\s*;',
+    re.MULTILINE)
+_DESKTOP_NAME = {"services.xserver.desktopManager.gnome": "services.desktopManager.gnome",
+                 "services.xserver.desktopManager.cinnamon": "services.desktopManager.cinnamon"}
+
+
+def desktop_count(content: str) -> int:
+    """How many different desktops `content` switches on (dot form, outside
+    comments – a deactivated brick is commented out)."""
+    names = {_DESKTOP_NAME.get(m.group(1), m.group(1))
+             for m in _DESKTOP_ON.finditer(content)}
+    return len(names)
 
 # ── Sections ──────────────────────────────────────────────────────────────────
 # The single source for sections: code -> (name written into the .nix, i18n key
@@ -236,8 +268,11 @@ def detect_content_format(content: str) -> int:
       1  at least one German section name or `Host: name`
       2  every marker carries a section code
       3  at least one brick is flagged inactive
-      FILE_FORMAT  no NiCo markers at all – nothing that could be stale
+      4  several desktop environments
+      NO_MARKER_FORMAT  no NiCo markers at all – nothing that could be stale
     """
+    if desktop_count(content) > 1:
+        return 4
     # Checked first and wins over the legacy test below: a number must never
     # be stamped down. A file carrying both a German section name and an
     # inactive flag is format 3; the German markers still get migrated,
@@ -253,7 +288,7 @@ def detect_content_format(content: str) -> int:
         raw.append(text.split(SECTION_HDR_SEP, 1)[0].strip()
                    if SECTION_HDR_SEP in text else text.strip())
     if not raw:
-        return FILE_FORMAT
+        return NO_MARKER_FORMAT
     return 1 if any(not _CODE_RE.match(name) for name in raw) else 2
 
 

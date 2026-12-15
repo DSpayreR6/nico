@@ -83,19 +83,21 @@ if "mein-brick" in blocks:
 print("\n4. Formatmarker")
 content = generator._add_version_hash("# head\nbody\n", "co")
 line = content.splitlines()[1]
-check(f"Marker steht in der Kopfzeile ({line})", f"#f{brix.FILE_FORMAT}" in line)
-check("Format wird gelesen", core.get_file_format(content) == brix.FILE_FORMAT)
+# Without markers: NO_MARKER_FORMAT (3), not FILE_FORMAT – #f4 (several
+# desktops, 2026-12-15) must not lock an older NiCo out of such files.
+check(f"Marker steht in der Kopfzeile ({line})", f"#f{brix.NO_MARKER_FORMAT}" in line)
+check("Format wird gelesen", core.get_file_format(content) == brix.NO_MARKER_FORMAT)
 check("Hash bleibt gültig", generator.check_version_hash(content) == "ok")
 
 with_mode = core.set_panel_mode(content, "p")
-check("Panel-Modus erhält den Marker", core.get_file_format(with_mode) == brix.FILE_FORMAT,
+check("Panel-Modus erhält den Marker", core.get_file_format(with_mode) == brix.NO_MARKER_FORMAT,
       with_mode.splitlines()[1])
 check("Panel-Modus bleibt lesbar", core.get_panel_mode(with_mode) == "p")
 check("Hash bleibt nach Modus-Wechsel gültig",
       generator.check_version_hash(with_mode) == "ok")
 
 retyped = core.set_type_in_content(with_mode, "nd")
-check("Typwechsel erhält den Marker", core.get_file_format(retyped) == brix.FILE_FORMAT,
+check("Typwechsel erhält den Marker", core.get_file_format(retyped) == brix.NO_MARKER_FORMAT,
       retyped.splitlines()[1])
 check("Hash bleibt nach Typwechsel gültig", generator.check_version_hash(retyped) == "ok")
 
@@ -113,8 +115,8 @@ code_body = (legacy_body
              .replace("── Dateisystem & Backup ─", "── FSYS · Maintenance & snapshots ─"))
 check("deutsche Marker → Format 1", brix.detect_content_format(legacy_body) == 1)
 check("Kürzel-Marker → Format 2", brix.detect_content_format(code_body) == 2)
-check("ohne Marker → aktuelles Format",
-      brix.detect_content_format("{ }\n") == brix.FILE_FORMAT)
+check("ohne Marker → Format 3 (NO_MARKER_FORMAT)",
+      brix.detect_content_format("{ }\n") == brix.NO_MARKER_FORMAT == 3)
 check("Stempel folgt dem Inhalt, nicht der alten Kopfzeile",
       core.get_file_format(core.set_type_in_content(code_body, "co")) == 2,
       core.set_type_in_content(code_body, "co").splitlines()[0])

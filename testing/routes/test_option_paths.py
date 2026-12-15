@@ -75,6 +75,16 @@ LEGACY_READ_ONLY = {
     "services.xserver.displayManager.gdm.enable",
 }
 
+# Renamed in nixos-unstable but not yet in the current stable: the new name
+# would not build there, so NiCo writes the old one and unstable warns
+# (Martin, 2026-12-15). Each entry with the release that ends it – then the
+# generator switches to the new name and the old one goes to
+# LEGACY_READ_ONLY. Valid only while the stable lacks the new name.
+RENAMED_PENDING = {
+    "services.xserver.desktopManager.cinnamon.enable": (
+        "services.desktopManager.cinnamon.enable", "27.05"),
+}
+
 fails = []
 def check(label, cond, got=None):
     print(("  OK   " if cond else "  FAIL ") + label + ("" if cond or got is None else f"  (war: {got})"))
@@ -241,6 +251,22 @@ FULL_RUNS = {
            "flatpak_enable": False, "flatpak_remotes": []},
     "sway": {"desktop_environment": "sway"},
     "hyprland": {"desktop_environment": "hyprland"},
+    "cinnamon": {"desktop_environment": "cinnamon"},
+    "cosmic": {"desktop_environment": "cosmic"},
+    # Several desktops (2026-12-15). GNOME + KDE needs the askPassword
+    # choice; "none" with X11 switches LightDM off explicitly.
+    "gnome+kde": {"desktop_environment": "multi", "desktop_environments": ["gnome", "kde"],
+                  "display_manager": "sddm", "ssh_askpass": "kde"},
+    "gnome+kde-gdm": {"desktop_environment": "multi", "desktop_environments": ["gnome", "kde"],
+                      "display_manager": "gdm", "ssh_askpass": "gnome"},
+    "xfce+cinnamon+i3": {"desktop_environment": "multi",
+                         "desktop_environments": ["xfce", "cinnamon", "i3"],
+                         "display_manager": "lightdm"},
+    "gnome+cosmic+hyprland": {"desktop_environment": "multi",
+                              "desktop_environments": ["gnome", "cosmic", "hyprland"],
+                              "display_manager": "cosmic"},
+    "i3+sway-none": {"desktop_environment": "multi", "desktop_environments": ["i3", "sway"],
+                     "display_manager": "", "flatpak_enable": False, "flatpak_remotes": []},
 }
 
 FIELDS_NOT_HERE = {
@@ -381,11 +407,20 @@ for p in sorted(written):
     i = info[p]
     check(f"{p} existiert", i["kind"] != "missing")
     check(f"{p} nicht entfernt", not gone(p))
+    if p in RENAMED_PENDING:
+        new, until = RENAMED_PENDING[p]
+        print(f"  AUSNAHME {p}: auf unstable umbenannt in {new}, Stable kennt nur den "
+              f"alten Namen – umstellen mit NixOS {until}")
+        check(f"{new} wird schon gelesen", new in read)
+        continue
     check(f"{p} nicht veraltet", i.get("visible") is not False)
 
 print("Gelesen von NiCo")
 for p in sorted(read - written):
     if p in LEGACY_READ_ONLY:
+        continue
+    if p in {new for new, _ in RENAMED_PENDING.values()} and info[p]["kind"] == "missing":
+        print(f"  AUSNAHME {p}: kommt erst mit der nächsten Stable")
         continue
     i = info[p]
     check(f"{p} gibt es noch", i["kind"] != "missing" and not gone(p)
@@ -414,6 +449,12 @@ if NIXPKGS_REF:
     runs = full_warnings()
     check("Configs auswertbar", runs is not None)
     for name, r in sorted((runs or {}).items()):
+        pending = [w for w in r["warnings"]
+                   if any(f"`{old.rsplit('.', 1)[0]}'" in w and "renamed" in w
+                          for old in RENAMED_PENDING)]
+        for w in pending:
+            print(f"  AUSNAHME [{name}] {' '.join(w.split())[:120]}")
+        r["warnings"] = [w for w in r["warnings"] if w not in pending]
         for w in r["warnings"]:
             check(f"[{name}] NixOS-Warnung: {' '.join(w.split())[:200]}", False)
         for m in r["failed"]:

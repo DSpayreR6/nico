@@ -182,7 +182,7 @@ print("\n3. Formatnummer")
 check("ohne deaktivierten Brick weiter 2", brix.detect_content_format(aktiv) == 2)
 check("mit deaktiviertem Brick 3", brix.detect_content_format(inakt) == 3)
 check("3 ist unterstuetzt", 3 in brix.SUPPORTED_FORMATS)
-check("FILE_FORMAT ist 3", brix.FILE_FORMAT == 3)
+check("FILE_FORMAT ist mindestens 3 (4 seit mehreren Desktops)", brix.FILE_FORMAT >= 3)
 check("gemischt: ein deaktivierter genuegt",
       brix.detect_content_format(aktiv + inakt) == 3)
 

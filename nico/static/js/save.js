@@ -906,6 +906,8 @@ function showImportResult(resultEl, data) {
       printing: t('field.printing'), avahi: t('field.avahi'),
       bluetooth: t('field.bluetooth'), blueman: t('field.blueman'),
       pipewire: t('field.pipewire'), desktop_environment: t('field.desktopEnv'),
+      desktop_environments: t('field.desktopEnv'), display_manager: t('field.displayManager'),
+      ssh_askpass: t('field.sshAskpass'),
       autologin_user: t('field.autologin'), username: t('field.username'),
       allowUnfree: t('field.allowUnfree'), flakes: t('field.flakes'),
       nix_optimize_store: t('field.optimizeStore'),
