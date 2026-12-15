@@ -155,7 +155,10 @@ try:
     js("window._askRes = 'pending'; askImportEditMode().then(v => { window._askRes = v; });")
     time.sleep(1)
     modes = js("return [...document.querySelectorAll('.overlay [data-mode]')].map(b => b.dataset.mode);")
-    check("vier Knöpfe: Abbrechen, Panel, Profi, Textmodus", lambda: modes == ["", "p", "x", "r"])
+    check("vier Knöpfe untereinander: Panel-Modus, Textmodus / Panel optional, ohne Panel, Abbrechen", lambda: modes == ["p", "r", "x", ""])
+    check("Knöpfe untereinander", lambda: js(
+        "return getComputedStyle(document.querySelector('.overlay .dialog-actions-stack')).flexDirection;")
+        == "column")
     check("Textmodus vorgewählt", lambda: js(
         "return document.querySelector('.overlay [data-mode=\"r\"]').classList.contains('btn-primary');"))
     check("Erklärung in Zeilen", lambda: js(

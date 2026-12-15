@@ -191,7 +191,7 @@ save_js = (ROOT / "nico/static/js/save.js").read_text(encoding="utf-8")
 ask = save_js[save_js.index("async function askImportEditMode"):]
 ask = ask[:ask.index("\n}\n")]
 modes = re.findall(r'data-mode="(\w*)"', ask)
-check("Importfrage: Abbrechen, Panel, Profi, Textmodus", modes == ["", "p", "x", "r"], modes)
+check("Importfrage untereinander: Panel-Modus, Textmodus / Panel optional, ohne Panel, Abbrechen", modes == ["p", "r", "x", ""], modes)
 check("Textmodus vorgewählt (Fenster)",
       re.search(r'class="btn-primary" data-mode="r"', ask) is not None)
 check("Textmodus vorgewählt (Ablauf-Fenster)",
@@ -205,6 +205,19 @@ check("Hinweiszeile über dem Editor vorhanden", 'id="pro-hint"' in html)
 css = (ROOT / "nico/static/style.css").read_text(encoding="utf-8")
 check("CSS: linke Spalte und Panel-Schalter im Profi-Modus weg",
       "body.pro-mode aside.settings-panel" in css and "body.pro-mode #panel-toggle" in css)
+
+# Names (Martin, 2026-12-15): the three stages read the same in the import
+# question and the settings, and the line for "no panel" says itself where
+# to change it back – otherwise it sounds final.
+for lang in ("de", "en", "es", "fr", "ja", "ru", "zh"):
+    data = json.loads((ROOT / f"nico/static/lang/{lang}.json").read_text(encoding="utf-8"))
+    same = all(data[f"importMode.{a}"] == data[f"admin.settings.panelDefault{b}"]
+               for a, b in (("panel", "P"), ("raw", "R"), ("pro", "X")))
+    check(f"{lang}: Knöpfe = Optionen der Einstellung", same)
+    line = next((l for l in data["importMode.info"].split("\n")
+                 if l.startswith(data["admin.settings.panelDefaultX"])), "")
+    check(f"{lang}: Zeile „ohne Panel“ nennt den Weg zurück",
+          data["admin.settings.panelDefault"] in line, line)
 
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {fails}"))
 sys.exit(1 if fails else 0)

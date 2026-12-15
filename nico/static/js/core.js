@@ -402,7 +402,7 @@ function openFlowDialog(title) {
   };
   return {
     el: overlay,
-    step({ text = '', node = null, error = '', buttons = [] } = {}) {
+    step({ text = '', node = null, error = '', buttons = [], stacked = false } = {}) {
       dropKey();
       body.innerHTML = text ? _dialogText(text) : '';
       if (node) body.appendChild(node);
@@ -413,6 +413,8 @@ function openFlowDialog(title) {
         body.appendChild(p);
       }
       actions.innerHTML = '';
+      // Long choices one below the other (edit mode, 2026-12-15).
+      actions.classList.toggle('dialog-actions-stack', !!stacked);
       return new Promise(resolve => {
         const finish = v => { dropKey(); resolve(v); };
         for (const b of buttons) {

@@ -198,9 +198,11 @@ async function refreshAfterImport() {
 
 let _importEditMode = null;
 
-// Three answers since 2026-12-15: panel, text mode, pro (no panel at all,
-// stored as "x"). Preselected is text mode – as safe as pro, the import only
-// copies, but the panel stays visible and can be found (Martin).
+// Three answers since 2026-12-15 (Martin): panel mode, text mode with the
+// panel optional, text mode without panel (stored as "x", "pro" in the
+// code). Preselected is text mode / panel optional – as safe as without
+// panel, the import only copies, but the panel stays visible and can be
+// found. One below the other, from most help to none; the labels are long.
 
 /** Resolves 'r', 'p', 'x', or null for cancel. Closed by its buttons only.
  *  With `flow` (openFlowDialog) the question is a step in that window
@@ -209,11 +211,12 @@ async function askImportEditMode(flow = null) {
   if (flow) {
     const v = await flow.step({
       text: `${t('importMode.title')}\n\n${t('importMode.info')}`,
+      stacked: true,
       buttons: [
-        { label: t('unsaved.cancel'),    value: 'cancel' },
         { label: t('importMode.panel'),  value: 'p' },
-        { label: t('importMode.pro'),    value: 'x' },
         { label: t('importMode.raw'),    value: 'r', primary: true },
+        { label: t('importMode.pro'),    value: 'x' },
+        { label: t('unsaved.cancel'),    value: 'cancel' },
       ],
     });
     _importEditMode = v === 'cancel' ? null : v;
@@ -226,11 +229,11 @@ async function askImportEditMode(flow = null) {
       <div class="dialog">
         <h2 class="dialog-title">${escHtml(t('importMode.title'))}</h2>
         <p class="dialog-info" style="white-space:pre-line">${escHtml(t('importMode.info'))}</p>
-        <div class="dialog-actions">
-          <button type="button" class="btn-secondary" data-mode="">${escHtml(t('unsaved.cancel'))}</button>
+        <div class="dialog-actions dialog-actions-stack">
           <button type="button" class="btn-secondary" data-mode="p">${escHtml(t('importMode.panel'))}</button>
-          <button type="button" class="btn-secondary" data-mode="x">${escHtml(t('importMode.pro'))}</button>
           <button type="button" class="btn-primary" data-mode="r">${escHtml(t('importMode.raw'))}</button>
+          <button type="button" class="btn-secondary" data-mode="x">${escHtml(t('importMode.pro'))}</button>
+          <button type="button" class="btn-secondary" data-mode="">${escHtml(t('unsaved.cancel'))}</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);

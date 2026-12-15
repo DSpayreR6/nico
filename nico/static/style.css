@@ -4479,6 +4479,11 @@ body.pro-mode .pro-hidden { display: none !important; }
   margin-top: 16px;
   flex-wrap: wrap;
 }
+/* Long choices one below the other – the three edit modes (2026-12-15). */
+.dialog-actions.dialog-actions-stack {
+  flex-direction: column;
+  align-items: stretch;
+}
 
 .tree-import-dialog .dialog-info {
   margin-bottom: 12px;
