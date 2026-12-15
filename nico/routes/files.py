@@ -27,6 +27,7 @@ from ..core import (
     get_panel_mode as _get_panel_mode,
     effective_panel_mode as _effective_panel_mode,
     panel_default as _panel_default,
+    pro_mode as _pro_mode,
     set_panel_mode as _set_panel_mode,
     outside_status as _outside_status,
     panel_changes as _panel_changes,
@@ -837,6 +838,10 @@ def register(app, ctx):
                 return jsonify({"error": "ERR_NO_PATH"}), 400
             if mode not in ("p", "r"):
                 return jsonify({"error": "ERR_INVALID_MODE"}), 400
+            # Pro mode: no file goes to the panel (2026-12-15). The UI has no
+            # switch there; this keeps a stale page from doing it anyway.
+            if mode == 'p' and _pro_mode(nixos_dir):
+                return jsonify({"error": "ERR_PRO_MODE"}), 400
 
             root   = Path(nixos_dir).resolve()
             target = (root / rel).resolve()

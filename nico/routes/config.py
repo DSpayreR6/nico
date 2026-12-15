@@ -158,6 +158,9 @@ def register(app, ctx):
         for key in config_manager.DIR_SETTING_KEYS:
             if key in patch and not config_manager.valid_dir_name(patch[key]):
                 return jsonify({"error": "ERR_INVALID_NAME"}), 400
+        from ..core import PANEL_DEFAULTS
+        if "panel_default" in patch and patch["panel_default"] not in PANEL_DEFAULTS:
+            return jsonify({"error": "ERR_INVALID_MODE"}), 400
 
         config_manager.save_config_settings(nixos_dir, patch)
         return jsonify({"success": True})

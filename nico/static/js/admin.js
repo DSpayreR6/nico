@@ -331,19 +331,36 @@ function _loadAdminSettings() {
 
     // Panel-Default
     Sidebar.setPanelDefault(data.panel_default);
-    const panelDefaultToggle = document.getElementById('panel-default-toggle');
-    if (panelDefaultToggle) {
-      panelDefaultToggle.checked = (data.panel_default === 'r');
-      if (!panelDefaultToggle.dataset.listenerAttached) {
-        panelDefaultToggle.dataset.listenerAttached = '1';
-        panelDefaultToggle.addEventListener('change', () => {
-          const newVal = panelDefaultToggle.checked ? 'r' : 'p';
+    // Panel | text mode | pro (2026-12-15; a switch "text mode" before).
+    const panelDefaultSelect = document.getElementById('panel-default-select');
+    if (panelDefaultSelect) {
+      panelDefaultSelect.value = ['r', 'x'].includes(data.panel_default) ? data.panel_default : 'p';
+      if (!panelDefaultSelect.dataset.listenerAttached) {
+        panelDefaultSelect.dataset.listenerAttached = '1';
+        panelDefaultSelect.addEventListener('change', async () => {
+          const newVal = panelDefaultSelect.value;
+          // Into or out of pro mode the layout changes: save what is open
+          // first, then show the open file again in the new mode.
+          const ok = await Sidebar.saveActive({ toast: false });
+          if (!ok) {
+            panelDefaultSelect.value = Sidebar.getPanelDefault();
+            showToast(t('toast.error'), 'error');
+            return;
+          }
+          try {
+            const res = await csrfFetch('/api/config/settings', {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ panel_default: newVal }),
+            });
+            if (!res.ok) throw new Error();
+          } catch {
+            panelDefaultSelect.value = Sidebar.getPanelDefault();
+            showToast(t('toast.error'), 'error');
+            return;
+          }
           Sidebar.setPanelDefault(newVal);
-          csrfFetch('/api/config/settings', {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ panel_default: newVal }),
-          }).then(() => showToast(t('admin.settings.saved'), 'success'))
-            .catch(() => showToast(t('toast.error'), 'error'));
+          await Sidebar.reloadActive();
+          showToast(t('admin.settings.saved'), 'success');
         });
       }
     }

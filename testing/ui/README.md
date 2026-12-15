@@ -351,3 +351,15 @@ schreibt `#f4`, Neuladen zeigt alles wieder; zurück auf eine Umgebung gibt
 `#f2`; i3 + Sway mit „Keiner“ schreibt LightDM aus. Legt Config und XDG
 selbst an, Port 8858. Gegenstück ohne Browser:
 `testing/routes/test_multi_desktop.py`.
+
+## test_pro_mode_ui.py
+
+Profi-Modus (Martin, 2026-12-15), 24 Prüfungen: mit `panel_default` "x"
+fehlen linke Spalte und Panel-Schalter, die `#p`-Datei steht im Texteditor,
+der Inhaltsbereich ist fast fensterbreit; ein gespeicherter Syntaxfehler
+zeigt eine schmale Zeile über dem Editor mit Zeilennummer und eigenem Text
+(kein „rechts beheben“), repariert verschwindet sie und `#p` bleibt in der
+Datei; in den Einstellungen steht die Auswahl auf Profi, Panel zeigt Spalte,
+Formular und Schalter wieder, zurück auf Profi blendet sie aus; die
+Importfrage hat vier Knöpfe, Textmodus vorgewählt. Legt Config und XDG
+selbst an, Port 8859. Gegenstück ohne Browser: `testing/routes/test_pro_mode.py`.

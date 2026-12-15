@@ -268,9 +268,11 @@ for lang, pattern in RAW.items():
     data = json.loads((LANG / f"{lang}.json").read_text(encoding="utf-8"))
     hits = [k for k, v in data.items() if isinstance(v, str) and re.search(pattern, v, re.IGNORECASE)]
     check(f"{lang}: kein Raw-Begriff in der Oberfläche", not hits, hits[:4])
+    # Since 2026-12-15 the setting is a choice "Edit mode" (panel / text
+    # mode / pro); the term sits in its option, no longer in its name.
     check(f"{lang}: Einstellung nennt den Textmodus",
-          TEXT_MODE[lang].lower() in data.get("admin.settings.panelDefault", "").lower(),
-          data.get("admin.settings.panelDefault"))
+          TEXT_MODE[lang].lower() in data.get("admin.settings.panelDefaultR", "").lower(),
+          data.get("admin.settings.panelDefaultR"))
 
 print("\n13. Rollback nur auf der System-Seite (Entscheidung 2026-11-21)")
 # Zeitmaschine = Oberbegriff mit zwei Seiten. Config: Sicherungspunkte

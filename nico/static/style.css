@@ -4172,6 +4172,17 @@ button.rollback-btn.gen-state-running:hover { background: rgba(166,227,161,.12);
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* Pro mode (2026-12-15): no left column, no panel switch – the editor gets
+   the full width. Its one notice sits above the editor, slim. */
+body.pro-mode aside.settings-panel,
+body.pro-mode #panel-toggle,
+body.pro-mode .pro-hidden { display: none !important; }
+.pro-hint {
+  margin: 6px 12px 0;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+.pro-hint .unmappable-detail { margin-top: 2px; }
 .raw-panel-hint {
   font-size: 12px;
   color: var(--subtext0);

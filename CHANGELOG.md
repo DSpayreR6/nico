@@ -7,6 +7,8 @@
 - Desktop section: *Several …* lets you tick more than one desktop environment (e.g. GNOME and KDE side by side) and choose one login screen for all of them – GDM, SDDM, LightDM, COSMIC Greeter or *None* (login on the console; with X11 NiCo then switches LightDM off explicitly, NixOS would turn it on otherwise); preset with the login screen of the first environment that has one
 - GNOME and KDE together: a third choice *SSH password prompt* (GNOME or KDE) – both bring their own and NixOS refuses the rebuild without a choice; new Validator rule (error, *build anyway* stays) when none is set, a Nix-Brick of your own counts as set
 - Cinnamon and COSMIC in the desktop list (Cinnamon under its old option name until NixOS 27.05 – 26.11 does not know the new one)
+- Pro mode: NiCo without any panel – every file opens as text (also one written for the panel, its mark stays untouched), the left column and the panel switch go, the editor gets the full width; the only notice is a slim line above the editor when Nix cannot read the file
+- The import question offers three ways – panel, text mode, pro – with text mode preselected; the switch *Open files in text mode by default* in the settings became the choice *Edit mode* with the same three
 - File format `#f4`, only for files with several desktops: NiCo up to 0.27 refuses to write them instead of adding a second login screen that breaks the rebuild – update NiCo on every machine that edits such a config
 
 ## 0.27.0 (2026-12-15)

@@ -177,26 +177,51 @@ def file_in_raw_mode(path: Path) -> bool:
         content = path.read_text(encoding="utf-8")
     except OSError:
         return False
+    nixos_dir = config_manager.get_nixos_config_dir()
+    inside = False
+    if nixos_dir:
+        try:
+            path.resolve().relative_to(Path(nixos_dir).resolve())
+            inside = True
+        except (OSError, ValueError):
+            pass
+    # Pro mode (2026-12-15): every file of the config is text, its flag too.
+    if inside and pro_mode(nixos_dir):
+        return True
     flag = get_panel_mode(content)
     if flag:
         return flag == "r"
-    nixos_dir = config_manager.get_nixos_config_dir()
-    if not nixos_dir:
-        return False
-    try:
-        path.resolve().relative_to(Path(nixos_dir).resolve())
-    except (OSError, ValueError):
+    if not inside:
         return False
     return panel_default(nixos_dir) == "r"
 
 
+# `panel_default` in config.json (Martin, 2026-12-12, built 2026-12-15):
+#   "p"  panel – files without flag open in the panel
+#   "r"  text mode – files without flag open as text, each file switchable
+#   "x"  pro – no panel at all: every file as text, also with `#p` (the
+#        flags stay untouched), no left column, no panel switch
+# A NiCo up to 0.27 reads "x" as "p"; it still asks before it restructures
+# a file without a NiCo line (Fall A).
+PANEL_DEFAULTS = ("p", "r", "x")
+
+
+def pro_mode(nixos_dir: str) -> bool:
+    """True when the config is worked on without any panel."""
+    return config_manager.load_config_settings(nixos_dir).get("panel_default") == "x"
+
+
 def panel_default(nixos_dir: str) -> str:
-    """'r' when files without flag open in text mode, else 'p'."""
-    return "r" if config_manager.load_config_settings(nixos_dir).get("panel_default") == "r" else "p"
+    """'r' when files without flag open in text mode (text mode or pro),
+    else 'p'."""
+    return "r" if config_manager.load_config_settings(nixos_dir).get("panel_default") in ("r", "x") else "p"
 
 
 def effective_panel_mode(nixos_dir: str, content: str) -> str:
-    """The flag of the file, else the config default."""
+    """The flag of the file, else the config default; 'r' for every file
+    in pro mode."""
+    if pro_mode(nixos_dir):
+        return "r"
     return get_panel_mode(content) or panel_default(nixos_dir)
 
 
@@ -1007,8 +1032,7 @@ def read_config_file(nixos_dir: str, rel_path: str, *, persist_stamp: bool = Tru
     # Before any stamp: set_type_in_content() below recomputes the hash and
     # would make a file changed outside look as if NiCo had written it.
     outside = outside_status(nixos_dir, rel, content)
-    mode = get_panel_mode(content) or \
-        config_manager.load_config_settings(nixos_dir).get("panel_default", "p")
+    mode = effective_panel_mode(nixos_dir, content)
     if outside:
         persist_stamp = False
 
@@ -1476,7 +1500,7 @@ def load_and_normalize_config(nixos_dir: str) -> dict:
                 # the file stays byte for byte (revision 2026-11-10, B33).
                 data["brick_blocks"] = extract_brick_blocks(nix_content)
             elif hash_status in ("modified", "no_hash") and \
-                    get_panel_mode(nix_content) != "r":
+                    get_panel_mode(nix_content) != "r" and not pro_mode(nixos_dir):
                 # Read as it would be restructured, but not written: the
                 # user decides first (restructure_file, Fall A 2026-11-18).
                 # Until then this rewrote the file on every GET, silently.
@@ -1582,7 +1606,8 @@ def write_config_files(
     if data["_flake_mode"]:
         flake_file = nixos_path / "flake.nix"
         _flake_content = flake_file.read_text(encoding="utf-8")
-        if flake_is_managed(_flake_content) and get_panel_mode(_flake_content) != "r":
+        if flake_is_managed(_flake_content) and get_panel_mode(_flake_content) != "r" \
+                and not pro_mode(nixos_dir):
             data.update(importer.parse_flake_nix(_flake_content))
             flake_brix = extract_brick_blocks(_flake_content)
             flake_brix = importer.ensure_flake_host_bricks(_flake_content, flake_brix)

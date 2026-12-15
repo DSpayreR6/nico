@@ -37,7 +37,8 @@ def _store_edit_mode(nixos_dir: str, value):
     Now: not stored, not imported (Martin: either both are right, or
     nothing happened).
     """
-    if value not in ("r", "p"):
+    # "x": pro mode (2026-12-15) – imports like text mode, only copies.
+    if value not in ("r", "p", "x"):
         return True, None
     try:
         settings = config_manager.load_config_settings(nixos_dir)
@@ -206,7 +207,7 @@ def register(app, ctx):
         # reported a text import (Codex re-check 2026-11-26). The choice is
         # written into the incoming file instead, so files and setting are
         # one step that replace_nix_tree puts back as a whole.
-        if edit_mode in ("r", "p") and "config.json" in incoming:
+        if edit_mode in ("r", "p", "x") and "config.json" in incoming:
             try:
                 arch_settings = json.loads(incoming["config.json"].decode("utf-8"))
                 if not isinstance(arch_settings, dict):
@@ -246,10 +247,10 @@ def register(app, ctx):
             _undo_edit_mode(nixos_dir, prev_mode)
             return _import_failed(exc)
 
-        if edit_mode == "r":
+        if edit_mode in ("r", "x"):
             from .hardware import decision_json
             return jsonify({"success": True, "recognized": {}, "has_brix": False,
-                            "files_copied": files_copied, "edit_mode": "r",
+                            "files_copied": files_copied, "edit_mode": edit_mode,
                             "hardware": decision_json(nixos_dir)})
 
         # configuration.nix parsen
@@ -462,10 +463,10 @@ def register(app, ctx):
         else:
             return jsonify({"error": "ERR_NO_PATH"}), 400
 
-        if body.get("edit_mode") == "r":
+        if body.get("edit_mode") in ("r", "x"):
             from .hardware import decision_json
             return jsonify({"success": True, "recognized": {}, "has_brix": False,
-                            "files_copied": files_copied, "edit_mode": "r",
+                            "files_copied": files_copied, "edit_mode": body.get("edit_mode"),
                             "hardware": decision_json(nixos_dir)})
 
         # ── Common: merge into nico.json ─────────────────────────────────────
@@ -617,10 +618,10 @@ def register(app, ctx):
             _undo_edit_mode(nixos_dir, prev_mode)
             return _import_failed(exc)
 
-        if body.get("edit_mode") == "r":
+        if body.get("edit_mode") in ("r", "x"):
             from .hardware import decision_json
             return jsonify({"success": True, "recognized": [], "has_brix": False,
-                            "files_copied": files_copied, "edit_mode": "r",
+                            "files_copied": files_copied, "edit_mode": body.get("edit_mode"),
                             "hardware": decision_json(nixos_dir)})
 
         _apply_import_result(nixos_dir, recognized, rest_brix, content)

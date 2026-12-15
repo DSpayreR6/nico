@@ -879,8 +879,13 @@ const Sidebar = (() => {
     return m ? m[1] : null;
   }
 
+  // Pro mode (panel_default "x", 2026-12-15): every file as text, its flag
+  // too; the flags themselves stay untouched.
+  function _isPro() { return _panelDefault === 'x'; }
+
   function _effectivePanelMode(content) {
-    return _getPanelModeFromContent(content) ?? _panelDefault;
+    if (_isPro()) return 'r';
+    return _getPanelModeFromContent(content) ?? (_panelDefault === 'p' ? 'p' : 'r');
   }
 
   function _updatePanelToggle(ftype, content, forceMode = null) {
@@ -888,7 +893,7 @@ const Sidebar = (() => {
     const btn    = document.getElementById('panel-toggle-btn');
     const label  = document.getElementById('panel-toggle-label');
     if (!toggle || !btn) return;
-    const supportsPanels = ['co', 'fl', 'hm'].includes(ftype);
+    const supportsPanels = ['co', 'fl', 'hm'].includes(ftype) && !_isPro();
     toggle.classList.toggle('hidden', !supportsPanels);
     if (!supportsPanels) return;
     const mode    = forceMode || _effectivePanelMode(content);
@@ -1053,6 +1058,31 @@ const Sidebar = (() => {
       'hidden', !(reason?.kind === 'structure' && reason.file === 'flake'));
   }
 
+  /** Pro mode has no left column; its one notice – a syntax error or a
+   *  layout the panel cannot hold – is a slim line above the editor. Own
+   *  texts: "opened in text mode only" and "fix it on the right" are wrong
+   *  where everything is text and nothing is on the right. */
+  function _syncProHint(unmappable, reason) {
+    const hint = document.getElementById('pro-hint');
+    if (!hint) return;
+    const show = _isPro() && unmappable;
+    hint.classList.toggle('hidden', !show);
+    if (!show) return;
+    let text, detail = '';
+    if (reason?.kind === 'parse') {
+      const hdr  = _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
+      const line = reason.line ? (reason.line > hdr ? reason.line - hdr : reason.line) : null;
+      text   = line ? t('sidebar.proParseLine', line) : t('sidebar.proParse');
+      detail = reason.message || '';
+    } else {
+      text = t('sidebar.proStructure');
+    }
+    document.getElementById('pro-hint-text').textContent = text;
+    const d = document.getElementById('pro-hint-detail');
+    d.textContent = detail;
+    d.classList.toggle('hidden', !detail);
+  }
+
   function _showLeftPanel(mode, fileName, { panelOff = false, flagSource = null, unmappable = false, reason = null } = {}) {
     // Hide all panels
     document.getElementById('config-form')?.classList.add('hidden');
@@ -1086,6 +1116,7 @@ const Sidebar = (() => {
     } else {
       document.getElementById(`panel-${mode}`)?.classList.remove('hidden');
     }
+    _syncProHint((mode === 'raw' || mode === 'panel-off') && unmappable, reason);
   }
 
   // ── Panel-Listener-Bereinigung (AbortController) ─────────────────
@@ -2003,6 +2034,11 @@ const Sidebar = (() => {
     // switch shows "panel off" - switching it on asks as usual before the
     // file is restructured.
     _openUnmappable = false;
+    if (_isPro()) {
+      // No flag is set in pro mode; only the notice goes.
+      _showLeftPanel('panel-off', fileName, { panelOff: true });
+      return;
+    }
     let content = fresh.content || '';
     try {
       const r = await csrfFetch('/api/file/panel-mode', {
@@ -2196,6 +2232,15 @@ const Sidebar = (() => {
     // set by nobody until 2026-11-22: admin.js and save.js assigned a
     // global of the same name (in strict mode a ReferenceError), so the
     // sidebar always opened files in the panel.
-    setPanelDefault: mode => { _panelDefault = mode === 'r' ? 'r' : 'p'; },
+    setPanelDefault: mode => {
+      _panelDefault = ['r', 'x'].includes(mode) ? mode : 'p';
+      document.body.classList.toggle('pro-mode', _isPro());
+    },
+    getPanelDefault: () => _panelDefault,
+    isPro: _isPro,
+    /** Show the open file again, e.g. after the edit mode changed. */
+    reloadActive: async () => {
+      if (activeFile) await _loadFileIntoView(activeFile.path, { skipTypeDialog: true });
+    },
   };
 })();
