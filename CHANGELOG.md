@@ -11,6 +11,11 @@
 - The import question offers three ways one below the other – *Panel mode*, *Text mode / panel optional* (preselected), *Text mode / no panel* – each with a line of explanation; the switch *Open files in text mode by default* in the settings became the choice *Edit mode* with the same three, the only way back from *no panel*
 - File format `#f4`, only for files with several desktops: NiCo up to 0.27 refuses to write them instead of adding a second login screen that breaks the rebuild – update NiCo on every machine that edits such a config
 
+### Bug Fixes
+
+- Flake panel: the channel list was fetched from the internet (`nix-channels.s3.amazonaws.com`) on every opening without asking – it now needs a release like reading this machine: *Load current list …* below the choice (cancel / once / always) or the new group *Load from the internet* in the settings; without it the built-in list
+- The built-in channel list now includes `nixos-26.11` (and drops 24.11); the interface no longer keeps a second, outdated copy
+
 ## 0.27.0 (2026-12-15)
 
 ### New Features

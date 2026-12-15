@@ -29,12 +29,16 @@ _INSTANCE = secrets.token_hex(8)
 _THEMES_DIR = Path(__file__).parent / "static" / "themes"
 _DEFAULT_THEME = "catppuccin-mocha"
 _NIXOS_CHANNELS_URL = "https://nix-channels.s3.amazonaws.com?delimiter=/"
+# The only channel list NiCo has without the release to fetch one
+# (hostread.NET_CHANNELS, off by default since 2026-12-15) – keep it current
+# with every NixOS release: unstable plus the four newest stable ones, like
+# _sort_nixos_channels. The interface has no copy of its own.
 _FALLBACK_NIXOS_CHANNELS = [
     "nixos-unstable",
+    "nixos-26.11",
     "nixos-26.05",
     "nixos-25.11",
     "nixos-25.05",
-    "nixos-24.11",
 ]
 _NIXOS_CHANNEL_RE = re.compile(r"\bnixos-(?:unstable|\d{2}\.\d{2})\b")
 
@@ -231,7 +235,12 @@ def create_app() -> Flask:
 
     @app.route("/api/nixos/channels")
     def nixos_channels():
-        """Return current NixOS flake channels with a local fallback."""
+        """Return current NixOS flake channels with a local fallback.
+        The network only with the user's release (hostread.NET_CHANNELS);
+        without it the built-in list, source "off"."""
+        from . import hostread
+        if not hostread.allowed(hostread.NET_CHANNELS):
+            return jsonify({"channels": list(_FALLBACK_NIXOS_CHANNELS), "source": "off"})
         channels, source = _fetch_nixos_channels()
         return jsonify({"channels": channels, "source": source})
 

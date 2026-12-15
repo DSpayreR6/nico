@@ -99,16 +99,16 @@ try:
           tabs == ["einstellungen", "zeitmaschine", "administration"], tabs)
 
     print("2. Rubriken")
-    check("beim Öffnen alle vier zu", groups() == [True] * 4, groups())
+    check("beim Öffnen alle fünf zu", groups() == [True] * 5, groups())
     check("zugeklappt: Schalter nicht sichtbar",
           not d.find_element(By.ID, "setting-rebuild-log").find_element(By.XPATH, "..").is_displayed())
     open_group(2)
-    check("Klick öffnet nur diese Rubrik", groups() == [True, True, False, True], groups())
+    check("Klick öffnet nur diese Rubrik", groups() == [True, True, False, True, True], groups())
     d.find_elements(By.CSS_SELECTOR, f"{PANEL} .settings-group-toggle")[0].send_keys(Keys.ENTER)
     time.sleep(0.2)
     check("Enter öffnet", groups()[0] is False, groups())
     open_admin()
-    check("nach erneutem Öffnen wieder alle zu", groups() == [True] * 4, groups())
+    check("nach erneutem Öffnen wieder alle zu", groups() == [True] * 5, groups())
 
     print("3. ⓘ")
     open_group(2)

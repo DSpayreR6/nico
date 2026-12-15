@@ -141,6 +141,8 @@ DEFAULT_APP_SETTINGS = {
     "read_host_hardware":    False,
     "read_host_generations": False,
     "read_host_profile":     False,
+    # The channel list from the network (2026-12-15), see hostread.py.
+    "read_net_channels":     False,
 }
 
 # Default config settings (travel with the config)

@@ -113,8 +113,9 @@ check("ohne Freigabe: nicht gelesen", r.get("allowed") is False, r)
 r = client.get("/api/generations", headers=ONCE).get_json()
 check("einmal erlaubt (Kopfzeile): gelesen", r.get("allowed") is True and len(r["generations"]) == 2, r)
 check("nichts gespeichert", hostread.state()["read_host_generations"] is False)
-check("vier Schalter", set(hostread.state()) == {"read_host_validator", "read_host_hardware",
-                                                  "read_host_generations", "read_host_profile"})
+check("fünf Schalter", set(hostread.state()) == {"read_host_validator", "read_host_hardware",
+                                                  "read_host_generations", "read_host_profile",
+                                                  "read_net_channels"})
 r = client.get("/api/generations", headers={"X-NiCo-Read-Once": "read_host_validator"}).get_json()
 check("andere Art in der Kopfzeile gibt diese nicht frei", r.get("allowed") is False, r)
 

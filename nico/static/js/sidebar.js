@@ -1428,13 +1428,6 @@ const Sidebar = (() => {
   // ── Flake-Panel ──────────────────────────────────────────────────
 
   let _flakePreviewDebounce = null;
-  const FALLBACK_NIXOS_CHANNELS = [
-    'nixos-unstable',
-    'nixos-26.05',
-    'nixos-25.11',
-    'nixos-25.05',
-    'nixos-24.11',
-  ];
 
   function _scheduleFlakePreviewUpdate() {
     clearTimeout(_flakePreviewDebounce);
@@ -1504,11 +1497,19 @@ const Sidebar = (() => {
     }
   }
 
+  document.addEventListener('click', async e => {
+    if (!e.target.closest?.('#flake-channel-net-btn')) return;
+    if (await askHostRead('read_net_channels', t('hostRead.askChannels')))
+      await _loadNixpkgsChannelOptions(document.getElementById('flake_nixpkgs_channel')?.value);
+  });
+
   function _setNixpkgsChannelOptions(channels, selected) {
     const el = document.getElementById('flake_nixpkgs_channel');
     if (!el) return;
     const current = selected ?? el.value ?? 'nixos-unstable';
-    const list = Array.isArray(channels) && channels.length ? [...channels] : [...FALLBACK_NIXOS_CHANNELS];
+    // The list comes from the server only (server.py keeps the built-in one);
+    // without an answer the current channel stays the only choice.
+    const list = Array.isArray(channels) ? [...channels] : [];
     if (current && !list.includes(current)) list.unshift(current);
     el.innerHTML = '';
     list.forEach(channel => {
@@ -1520,14 +1521,21 @@ const Sidebar = (() => {
     el.value = current;
   }
 
+  // The current list from the network only with the user's release
+  // (read_net_channels, 2026-12-15); otherwise the built-in one and a line
+  // with the release buttons under the choice.
   async function _loadNixpkgsChannelOptions(selected) {
+    const note = document.getElementById('flake-channel-net');
+    let source = '';
     try {
       const res = await csrfFetch('/api/nixos/channels');
       const data = await res.json();
+      source = data.source;
       _setNixpkgsChannelOptions(data.channels, selected);
     } catch (e) {
-      _setNixpkgsChannelOptions(FALLBACK_NIXOS_CHANNELS, selected);
+      _setNixpkgsChannelOptions([], selected);
     }
+    if (note) note.classList.toggle('hidden', source !== 'off');
   }
 
   /**

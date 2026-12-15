@@ -24,6 +24,12 @@ function needs it and all of them in the settings:
   PROFILE      `nix profile list` - the programs this user installed, read
                for "Update NiCo" (since 2026-11-26, revision 2026-11-25 S3:
                it used to run on every page load without asking)
+  NET_CHANNELS the public nixpkgs channel list (nix-channels.s3.amazonaws.com)
+               for the channel choice of the flake panel (Martin, 2026-12-15:
+               it was fetched on every opening without asking, a documented
+               exception from 2026-07-03 older than the rule above). Not this
+               machine but the network - same switch, own group in the
+               settings. Off: the built-in list in server.py.
 
 Not behind a switch, because the user's own click is the consent: the import
 from /etc/nixos, creating the /etc/nixos symlink, and /proc/meminfo, read only
@@ -41,7 +47,8 @@ VALIDATOR   = "read_host_validator"
 HARDWARE    = "read_host_hardware"
 GENERATIONS = "read_host_generations"
 PROFILE     = "read_host_profile"
-KINDS = (VALIDATOR, HARDWARE, GENERATIONS, PROFILE)
+NET_CHANNELS = "read_net_channels"
+KINDS = (VALIDATOR, HARDWARE, GENERATIONS, PROFILE, NET_CHANNELS)
 
 # The answer of a route that would have to read and may not.
 ERR_OFF = "ERR_HOST_READ_OFF"
@@ -75,7 +82,7 @@ def allowed(kind: str) -> bool:
 
 
 def state() -> dict:
-    """{kind: bool} for all four switches, for the frontend - the stored
+    """{kind: bool} for all five switches, for the frontend - the stored
     ones only, a release once is not a setting."""
     from . import config_manager
     try:

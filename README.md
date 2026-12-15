@@ -101,7 +101,7 @@ NiCo edits real files, so it is built to never lose what is in them.
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
 - **Help** – built-in help (German/English), ⓘ tips, and wiki links
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
-- **Local only** – binds to `127.0.0.1`, no telemetry; the only network access is an optional read-only fetch of the public nixpkgs channel list
+- **Local only** – binds to `127.0.0.1`, no telemetry; the only network access is a read-only fetch of the public nixpkgs channel list, off until you allow it
 
 ---
 

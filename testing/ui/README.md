@@ -128,8 +128,12 @@ ohne Browser ist `testing/routes/test_rev1110_guard.py` (84 Prüfungen).
 erscheint nur ohne `flake.nix`, der Schalter darüber legt keine an, der
 Dialog nennt Verzeichnis und Host und schließt nur per Schaltfläche, danach
 liegen `flake.nix`, Host-Verzeichnis und die verschobene Hardware-Datei da.
-Legt Wegwerf-Config und XDG_CONFIG_HOME selbst an. Das Gegenstück ohne
-Browser ist `testing/routes/test_rev1110_flake_mode.py`.
+Dazu seit 2026-12-15 (4 Prüfungen): die Channel-Auswahl zeigt ohne Freigabe
+die eingebaute Liste mit `nixos-26.11`, darunter „Aktuelle Liste laden …“,
+das Abbrechen / Einmal / Immer fragt; der Test gibt nie frei (das ginge
+wirklich ins Netz). Legt Wegwerf-Config und XDG_CONFIG_HOME selbst an. Das
+Gegenstück ohne Browser ist `testing/routes/test_rev1110_flake_mode.py`
+bzw. `test_net_channels.py`.
 
 ## test_rebuild_activation_warning.py
 

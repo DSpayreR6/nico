@@ -1241,6 +1241,11 @@
               <select id="flake_nixpkgs_channel" name="flake_nixpkgs_channel">
                 <option value="nixos-unstable">nixos-unstable</option>
               </select>
+              <!-- 2026-12-15: the current list from the network only with release. -->
+              <div id="flake-channel-net" class="hint hidden" style="margin-top:4px">
+                <span data-i18n="fl.channelNetOff">Eingebaute Liste.</span>
+                <button type="button" class="btn-secondary btn-small" id="flake-channel-net-btn" data-i18n="fl.channelNetBtn">Aktuelle Liste laden …</button>
+              </div>
 
               <!-- home-manager -->
               <label class="toggle-row">
@@ -2113,6 +2118,28 @@
               </span>
             </label>
 
+              </div>
+            </div>
+
+            <!-- Rubrik: Aus dem Internet laden (hostread.NET_CHANNELS, 2026-12-15) -->
+            <div class="settings-group">
+              <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+                <span class="settings-label">
+                  <span data-i18n="admin.settings.rubrikNet">Aus dem Internet laden</span>
+                  <button type="button" class="info-tip" data-tip="admin.settings.netHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+                </span>
+              </div>
+              <div class="settings-group-body">
+            <label class="toggle-row" for="setting-read-net-channels">
+              <span class="settings-label">
+                <span data-i18n="admin.settings.readNetChannels">Channel-Liste</span>
+                <button type="button" class="info-tip" data-tip="admin.settings.readNetChannelsHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </span>
+              <span class="toggle-wrap">
+                <input type="checkbox" id="setting-read-net-channels" data-host-read-setting="read_net_channels">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </span>
+            </label>
               </div>
             </div>
 

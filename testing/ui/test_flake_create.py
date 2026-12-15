@@ -169,8 +169,28 @@ try:
     time.sleep(1)
     cmd = d.execute_script("return document.getElementById('_rbo-cmd')?.textContent || '';")
     check("der Rebuild-Befehl baut mit --flake", "--flake" in cmd and "#werkbank" in cmd, cmd)
+    d.execute_script("document.getElementById('_rbo-cancel')?.click();")
+    time.sleep(0.5)
+
+    # Channel list from the network only with release (Martin, 2026-12-15).
+    # The test never releases it: that would really go to the network.
+    print("\n4. Channel-Liste ohne Freigabe")
+    d.execute_script("document.querySelector('.tree-file[data-path=\"flake.nix\"]')?.click();")
+    time.sleep(2)
+    opts = d.execute_script("return [...document.querySelectorAll('#flake_nixpkgs_channel option')].map(o => o.value);")
+    check("eingebaute Liste mit nixos-26.11", "nixos-26.11" in opts, opts)
+    check("Hinweis mit Knopf unter der Auswahl sichtbar",
+          d.execute_script("const n = document.getElementById('flake-channel-net');"
+                           "return !!n && !n.classList.contains('hidden') && n.offsetParent !== null;"))
+    d.execute_script("document.getElementById('flake-channel-net-btn').click();")
+    time.sleep(0.5)
+    btns = d.execute_script("return [...document.querySelectorAll('.overlay .dialog-actions button')].map(b => b.dataset.flow).filter(Boolean);")
+    check("Knopf fragt: Abbrechen / Einmal / Immer", btns == ["cancel", "once", "always"], btns)
+    d.execute_script("document.querySelector('.overlay [data-flow=\"cancel\"]').click();")
+    time.sleep(0.5)
+    check("abgebrochen: Hinweis bleibt", d.execute_script(
+        "return !document.getElementById('flake-channel-net').classList.contains('hidden');"))
     if len(sys.argv) > 1:
-        d.execute_script("document.getElementById('_rbo-cancel')?.click();")
         d.save_screenshot(sys.argv[1])
 finally:
     d.quit()
