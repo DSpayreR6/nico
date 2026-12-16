@@ -837,7 +837,33 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
         vt = _vt(de_key)
         if vt and _np.extract_bool(vt) and de_name not in found:
             found[de_name] = de_key
+    dms = []
+    for dm, keys in _DM_KEYS:
+        for key in keys:
+            vt = _vt(key)
+            if vt and _np.extract_bool(vt):
+                dms.append((dm, key))
+                break
+    vt = _vt('services.xserver.displayManager.lightdm.enable')
+    lightdm_off = bool(vt) and _np.extract_bool(vt) is False
+    # One desktop is the single choice only when its login screen is the one
+    # the single choice writes (or none is set). Otherwise it came from
+    # "Several …" with one ticked – XFCE with SDDM, or with "None": read as
+    # single, the choice was lost and the next save wrote LightDM back
+    # (VM test 2026-12-16).
+    # Without X11 there is no LightDM line to switch off: COSMIC alone with
+    # no greeter line has no login screen, and the single choice would add
+    # the greeter.
+    single = False
     if len(found) == 1:
+        from .generator import DE_DEFAULT_DM, DE_X11
+        de_name = next(iter(found))
+        default = DE_DEFAULT_DM.get(de_name)
+        got = [dm for dm, _ in dms]
+        single = not lightdm_off and (
+            got == ([default] if default else [])
+            or (not got and (not default or de_name in DE_X11)))
+    if single:
         de_name, de_key = next(iter(found.items()))
         r['desktop_environment'] = de_name
         _mark(de_key)
@@ -849,13 +875,6 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
         r['desktop_environments'] = [d for d in DE_ORDER if d in found]
         for de_key in found.values():
             _mark(de_key)
-        dms = []
-        for dm, keys in _DM_KEYS:
-            for key in keys:
-                vt = _vt(key)
-                if vt and _np.extract_bool(vt):
-                    dms.append((dm, key))
-                    break
         if len(dms) == 1:
             r['display_manager'] = dms[0][0]
             _mark(dms[0][1])

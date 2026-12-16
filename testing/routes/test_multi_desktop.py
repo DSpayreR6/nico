@@ -158,6 +158,24 @@ check("Host-Datei mit zwei Umgebungen: #f4",
       fmt(generator.generate_host_nix({**base, "desktop_environment": "multi",
                                        "desktop_environments": ["sway", "hyprland"]},
                                       "laptop")) == 4)
+# 2026-12-16 (VM test): one desktop with another login screen or none is
+# "Several …" – a NiCo up to 0.27 would write the own one back.
+for label, kw, want in [
+    ("XFCE, Keiner", dict(desktop_environments=["xfce"], display_manager=""), 4),
+    ("XFCE, SDDM", dict(desktop_environments=["xfce"], display_manager="sddm"), 4),
+    ("XFCE, LightDM (sein eigener)", dict(desktop_environments=["xfce"], display_manager="lightdm"), 2),
+    ("GNOME, Keiner", dict(desktop_environments=["gnome"], display_manager=""), 4),
+    ("Sway, Keiner (ohne X11, nichts zu schreiben)", dict(desktop_environments=["sway"], display_manager=""), 2),
+    ("i3, LightDM", dict(desktop_environments=["i3"], display_manager="lightdm"), 4),
+]:
+    text = gen(desktop_environment="multi", **kw)
+    check(f"ein Desktop unter „Mehrere …“, {label}: #f{want}", fmt(text) == want, fmt(text))
+check("GNOME mit altem GDM-Pfad ist sein eigener: kein #f4",
+      not brix.desktop_own_login("  services.desktopManager.gnome.enable = true;\n"
+                                 "  services.xserver.displayManager.gdm.enable = true;\n"))
+check("Cinnamon unter altem Namen mit LightDM: kein #f4",
+      not brix.desktop_own_login("  services.xserver.desktopManager.cinnamon.enable = true;\n"
+                                 "  services.xserver.displayManager.lightdm.enable = true;\n"))
 check("#f4 wird gelesen (SUPPORTED_FORMATS)", 4 in brix.SUPPORTED_FORMATS
       and brix.FILE_FORMAT == 4)
 check("Datei ohne Marker bleibt #f3", brix.detect_content_format("{ ... }:\n{\n}\n") == 3)
@@ -177,6 +195,23 @@ for name, key in importer._DE_KEYS:
 check("brix kennt nichts darüber hinaus", brix.desktop_count(
     "  services.xserver.desktopManager.mate.enable = true;\n"
     "  services.desktopManager.plasma5.enable = true;\n") == 0)
+
+# ── 2b. Hin und zurück: Generator → Importer → Generator ─────────────────────
+# 2026-12-16 (VM test): "Several …" with XFCE alone and "None" came back as
+# the single XFCE, and the next save wrote LightDM. Every desktop alone with
+# every login screen, and every single choice, must survive the round trip.
+print("2b. Hin und zurück, ein Desktop")
+def roundtrip(**kw):
+    text = gen(**kw)
+    back = {k: v for k, v in importer.parse_config(text).items()
+            if k in ("desktop_environment", "desktop_environments", "display_manager", "ssh_askpass")}
+    return desk(text), desk(gen(**back))
+for de in generator.DE_ORDER:
+    a, b = roundtrip(desktop_environment=de)
+    check(f"einzeln {de}", a == b, (a, b))
+    for dm in ("", *generator.DM_LINE):
+        a, b = roundtrip(desktop_environment="multi", desktop_environments=[de], display_manager=dm)
+        check(f"„Mehrere …“ nur {de}, Anmeldung {dm or 'Keiner'}", a == b, (a, b))
 
 # ── 3. Import ────────────────────────────────────────────────────────────────
 print("3. Import")
@@ -221,6 +256,34 @@ IMPORTS = {
         "  services.desktopManager.plasma6.enable = true;\n"
         "  programs.ssh.askPassword = \"/run/current-system/sw/bin/my-askpass\";\n",
         {"desktop_environment": "multi", "display_manager": "gdm"}),
+    # 2026-12-16 (VM test): one desktop with another login screen or none.
+    "XFCE allein, LightDM aus": (
+        "  services.xserver.enable = true;\n"
+        "  services.xserver.displayManager.lightdm.enable = false;\n"
+        "  services.xserver.desktopManager.xfce.enable = true;\n",
+        {"desktop_environment": "multi", "desktop_environments": ["xfce"],
+         "display_manager": ""}),
+    "XFCE allein mit SDDM": (
+        "  services.xserver.enable = true;\n  services.displayManager.sddm.enable = true;\n"
+        "  services.xserver.desktopManager.xfce.enable = true;\n",
+        {"desktop_environment": "multi", "desktop_environments": ["xfce"],
+         "display_manager": "sddm"}),
+    "i3 allein mit LightDM": (
+        "  services.xserver.enable = true;\n"
+        "  services.xserver.displayManager.lightdm.enable = true;\n"
+        "  services.xserver.windowManager.i3.enable = true;\n",
+        {"desktop_environment": "multi", "desktop_environments": ["i3"],
+         "display_manager": "lightdm"}),
+    # The single choice would add the LightDM line: the Gegenprobe keeps the
+    # lines as they are (unchanged behaviour, only the file matters).
+    "XFCE allein ohne Anmeldezeile": (
+        "  services.xserver.enable = true;\n"
+        "  services.xserver.desktopManager.xfce.enable = true;\n",
+        {}),
+    "COSMIC allein ohne Greeter": (
+        "  services.desktopManager.cosmic.enable = true;\n",
+        {"desktop_environment": "multi", "desktop_environments": ["cosmic"],
+         "display_manager": ""}),
     "Sway + Hyprland mit zwei Anmeldebildschirmen": (
         "  services.displayManager.gdm.enable = true;\n"
         "  services.displayManager.sddm.enable = true;\n"

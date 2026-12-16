@@ -44,7 +44,9 @@ _END_OLD   = re.compile(r"#\s*</brix:\s*([\w\-]+)\s*>")
 # A file only reaches 3 once it actually holds a deactivated brick: without
 # one it stays 2 and an older NiCo keeps working on it normally. That is the
 # point of deriving the number from the content instead of the release.
-#   4                         several desktop environments (2026-12-15)
+#   4                         several desktop environments (2026-12-15), or one
+#                             with a login screen other than its own or none
+#                             (2026-12-16, desktop_own_login)
 #
 # 4 is no marker change: a NiCo up to 0.27 reads only the first desktop of a
 # file and on saving writes that one's login screen next to the one in the
@@ -75,9 +77,52 @@ _DESKTOP_NAME = {"services.xserver.desktopManager.gnome": "services.desktopManag
 def desktop_count(content: str) -> int:
     """How many different desktops `content` switches on (dot form, outside
     comments – a deactivated brick is commented out)."""
-    names = {_DESKTOP_NAME.get(m.group(1), m.group(1))
-             for m in _DESKTOP_ON.finditer(content)}
-    return len(names)
+    return len(_desktops(content))
+
+
+def _desktops(content: str) -> set:
+    return {_DESKTOP_NAME.get(m.group(1), m.group(1))
+            for m in _DESKTOP_ON.finditer(content)}
+
+
+# Login screens – importer._DM_KEYS, and the one each desktop brings
+# (generator.DE_DEFAULT_DM), by the option that switches the desktop on.
+_DM_ON = re.compile(
+    r'^[ \t]*(services\.displayManager\.(?:gdm|sddm|cosmic-greeter)'
+    r'|services\.xserver\.displayManager\.(?:gdm|lightdm))\.enable\s*=\s*true\s*;',
+    re.MULTILINE)
+_LIGHTDM_OFF = re.compile(
+    r'^[ \t]*services\.xserver\.displayManager\.lightdm\.enable\s*=\s*false\s*;',
+    re.MULTILINE)
+_DM_NAME = {"services.xserver.displayManager.gdm": "services.displayManager.gdm"}
+_DESKTOP_DM = {
+    "services.desktopManager.gnome": "services.displayManager.gdm",
+    "services.desktopManager.plasma6": "services.displayManager.sddm",
+    "services.xserver.desktopManager.xfce": "services.xserver.displayManager.lightdm",
+    "services.desktopManager.cinnamon": "services.xserver.displayManager.lightdm",
+    "services.desktopManager.cosmic": "services.displayManager.cosmic-greeter",
+}
+
+
+def desktop_own_login(content: str) -> bool:
+    """One desktop with a login screen other than the one it brings, or
+    with LightDM switched off: only "Several …" writes that. A NiCo up to
+    0.27 reads it as the single choice and writes the desktop's own login
+    screen back – silently, or next to the chosen one, which breaks the
+    rebuild (VM test 2026-12-16)."""
+    des = _desktops(content)
+    if len(des) != 1:
+        return False
+    if _LIGHTDM_OFF.search(content):
+        return True
+    dms = {_DM_NAME.get(m.group(1), m.group(1)) for m in _DM_ON.finditer(content)}
+    de = next(iter(des))
+    own = _DESKTOP_DM.get(de)
+    if not dms:
+        # Without X11 no line switches a login screen off: COSMIC alone
+        # without its greeter has none (importer reads it the same way).
+        return de == "services.desktopManager.cosmic"
+    return dms != ({own} if own else set())
 
 # ── Sections ──────────────────────────────────────────────────────────────────
 # The single source for sections: code -> (name written into the .nix, i18n key
@@ -268,10 +313,10 @@ def detect_content_format(content: str) -> int:
       1  at least one German section name or `Host: name`
       2  every marker carries a section code
       3  at least one brick is flagged inactive
-      4  several desktop environments
+      4  several desktop environments, or one with another login screen
       NO_MARKER_FORMAT  no NiCo markers at all – nothing that could be stale
     """
-    if desktop_count(content) > 1:
+    if desktop_count(content) > 1 or desktop_own_login(content):
         return 4
     # Checked first and wins over the legacy test below: a number must never
     # be stamped down. A file carrying both a German section name and an

@@ -9,12 +9,13 @@
 - Cinnamon and COSMIC in the desktop list (Cinnamon under its old option name until NixOS 27.05 – 26.11 does not know the new one)
 - *Text mode / no panel*: NiCo as a pure editor – every file opens as text (also one written for the panel, its mark stays untouched), the left column and the panel switch go, the editor gets the full width; the only notice is a slim line above the editor when Nix cannot read the file
 - The import question offers three ways one below the other – *Panel mode*, *Text mode / panel optional* (preselected), *Text mode / no panel* – each with a line of explanation; the switch *Open files in text mode by default* in the settings became the choice *Edit mode* with the same three, the only way back from *no panel*
-- File format `#f4`, only for files with several desktops: NiCo up to 0.27 refuses to write them instead of adding a second login screen that breaks the rebuild – update NiCo on every machine that edits such a config
+- File format `#f4`, only for files with several desktops or one desktop with a login screen other than its own (or none): NiCo up to 0.27 refuses to write them instead of adding a second login screen that breaks the rebuild – update NiCo on every machine that edits such a config
 
 ### Bug Fixes
 
 - Flake panel: the channel list was fetched from the internet (`nix-channels.s3.amazonaws.com`) on every opening without asking – it now needs a release like reading this machine: *Load current list …* below the choice (cancel / once / always) or the new group *Load from the internet* in the settings; without it the built-in list
 - The built-in channel list now includes `nixos-26.11` (and drops 24.11); the interface no longer keeps a second, outdated copy
+- *Several …* with only one desktop ticked (e.g. XFCE with login screen *None* or SDDM) came back as the single choice when the file was read again, and the next save wrote the desktop's own login screen back without a word – the choice now survives
 - Import from /etc/nixos: when /etc/nixos leads somewhere this user may not read (e.g. a symlink into another user's home), NiCo now says so and names the target – it used to claim silently that nothing was there, and named the wrong directory
 - Password fields (a user's initial password, the sudo password) looked like bare browser fields – they now look like every other input field
 
