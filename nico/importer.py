@@ -1652,11 +1652,28 @@ def render_notes(notes: 'list[Note]') -> str:
 # ── public API ────────────────────────────────────────────────────────────────
 
 def check_import_available() -> bool:
+    return etc_import_status() == "ok"
+
+
+def etc_import_status() -> str:
+    """'ok', 'missing' or 'unreadable' for /etc/nixos/configuration.nix.
+
+    'unreadable': the file or a directory on the way may not be read by
+    this user - typically /etc/nixos as a symlink into another user's home
+    (VM test 2026-12-16). Until then this counted as 'missing' and the
+    import screen claimed there was nothing, without a word about why.
+    """
+    import stat as _stat
     f = ETC_NIXOS / "configuration.nix"
+    # os.stat, not Path.is_file(): newer Pythons return False from is_file()
+    # for any OSError, a permission error included.
     try:
-        return f.is_file() and f.stat().st_size > 0
+        st = os.stat(f)
+        return "ok" if _stat.S_ISREG(st.st_mode) and st.st_size > 0 else "missing"
+    except PermissionError:
+        return "unreadable"
     except OSError:
-        return False
+        return "missing"
 
 
 def has_hardware_config() -> bool:

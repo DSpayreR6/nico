@@ -15,6 +15,7 @@
 
 - Flake panel: the channel list was fetched from the internet (`nix-channels.s3.amazonaws.com`) on every opening without asking – it now needs a release like reading this machine: *Load current list …* below the choice (cancel / once / always) or the new group *Load from the internet* in the settings; without it the built-in list
 - The built-in channel list now includes `nixos-26.11` (and drops 24.11); the interface no longer keeps a second, outdated copy
+- Import from /etc/nixos: when /etc/nixos leads somewhere this user may not read (e.g. a symlink into another user's home), NiCo now says so and names the target – it used to claim silently that nothing was there, and named the wrong directory
 - Password fields (a user's initial password, the sudo password) looked like bare browser fields – they now look like every other input field
 
 ## 0.27.0 (2026-12-15)

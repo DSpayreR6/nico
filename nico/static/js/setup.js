@@ -354,6 +354,11 @@ async function _lookIntoEtcNixos() {
     const listed = await showLeftOutAfter(document.getElementById('import-intro-text'), {},
                                           () => fetchSourceLeftOut('/etc/nixos'));
     if (!listed) applyBtn?.classList.add('hidden');
+  } else if (checkData?.status === 'unreadable') {
+    // /etc/nixos leads somewhere this user may not read, e.g. a symlink
+    // into another user's home (VM test 2026-12-16): say so, not "nothing".
+    document.getElementById('import-intro-text').textContent =
+      t('import.etcUnreadable', checkData.target || '/etc/nixos');
   } else {
     document.getElementById('import-intro-text').textContent = t('import.introNoSource');
   }

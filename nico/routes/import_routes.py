@@ -488,9 +488,16 @@ def register(app, ctx):
     @app.route("/api/import/check")
     def import_check():
         """Check whether an importable /etc/nixos/configuration.nix exists."""
-        available = importer.check_import_available()
+        status = importer.etc_import_status()
+        available = status == "ok"
+        # Where /etc/nixos leads, for the message when it cannot be read:
+        # the path only (realpath follows links without opening a file).
+        import os
+        target = os.path.realpath(importer.ETC_NIXOS) if status == "unreadable" else None
         return jsonify({
             "available":       available,
+            "status":          status,
+            "target":          target,
             "has_hardware":    importer.has_hardware_config(),
             "config_path":     str(importer.ETC_NIXOS / "configuration.nix") if available else None,
         })
