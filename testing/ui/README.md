@@ -42,7 +42,9 @@ Tests, die ihre Config selbst anlegen und das Skript nicht brauchen:
 `test_unmappable`, `test_flake_create`, `test_raw_panel_keep`,
 `test_git_menu_remote`, `test_rebuild_preparing`, `test_package_inactive`,
 `test_outside_change`, `test_outside_restructure`, `test_brick_adopt`,
-`test_restart_ui`, `test_admin_flows`.
+`test_restart_ui`, `test_admin_flows`, `test_multi_desktop_ui`,
+`test_pro_mode_ui`. Die Liste ist nicht vollständig (Stand 2026-12-16): wer
+sich selbst versorgt, sagt es im eigenen Kopf; im Zweifel dort nachsehen.
 
 ## test_collapse.py
 
