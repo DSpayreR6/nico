@@ -154,7 +154,7 @@ try:
     check("nur ein Fenster offen", st and st["windows"] == 1, st)
     press("ok")
     st = wait_flow(lambda s: s and "p" in s["buttons"])
-    check("Frage Textmodus/Panel im selben Fenster", st and st["buttons"] == ["cancel", "r", "p"]
+    check("Frage Bearbeitungsmodus (drei Stufen) im selben Fenster", st and st["buttons"] == ["p", "r", "x", "cancel"]
           and st["windows"] == 1 and "bearbeiten" in st["text"], st)
     press("p")
     st = wait_flow(lambda s: s is None or "ok" in s["buttons"])
