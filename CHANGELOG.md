@@ -1,6 +1,6 @@
 # NiCo – Changelog
 
-## Unreleased
+## 0.28.0 (2026-12-16)
 
 ### New Features
 
@@ -13,7 +13,7 @@
 
 ### Bug Fixes
 
-- Flake panel: the channel list was fetched from the internet (`nix-channels.s3.amazonaws.com`) on every opening without asking – it now needs a release like reading this machine: *Load current list …* below the choice (cancel / once / always) or the new group *Load from the internet* in the settings; without it the built-in list
+- Flake panel: the channel list was fetched from the internet (`nix-channels.s3.amazonaws.com`) on every opening without asking – it now needs a permission like reading this machine: *Load current list …* below the choice (cancel / once / always) or the new group *Load from the internet* in the settings; without it the built-in list
 - The built-in channel list now includes `nixos-26.11` (and drops 24.11); the interface no longer keeps a second, outdated copy
 - *Several …* with only one desktop ticked (e.g. XFCE with login screen *None* or SDDM) came back as the single choice when the file was read again, and the next save wrote the desktop's own login screen back without a word – the choice now survives
 - Import from /etc/nixos: when /etc/nixos leads somewhere this user may not read (e.g. a symlink into another user's home), NiCo now says so and names the target – it used to claim silently that nothing was there, and named the wrong directory
