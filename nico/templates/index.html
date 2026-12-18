@@ -206,6 +206,7 @@
                     title="Hilfe und Dokumentation öffnen">?</button>
             <div id="help-dropdown" class="help-dropdown hidden">
               <button id="help-docs-btn" data-i18n="header.helpDocs">Hilfe</button>
+              <button id="help-keys-btn" data-i18n="header.helpKeys">Tastenkürzel</button>
               <button id="help-mail-btn" data-i18n="header.helpMail">E-Mail an den Entwickler</button>
               <button id="help-issue-btn" data-i18n="header.helpIssue">Fehler melden (Issue)</button>
               <button id="help-discuss-btn" data-i18n="header.helpDiscuss">Frage oder Idee (Discussions)</button>
@@ -1558,6 +1559,51 @@
   </div>
 
   <!-- ── Über NiCo ───────────────────────────────────────────────────── -->
+  <!-- Keyboard shortcuts (help menu, Martin 2026-12-18). Fixed keys for
+       now; choosing them in the settings is a long-term goal (manifest). -->
+  <div id="keys-overlay" class="overlay hidden">
+    <div class="modal about-modal keys-modal">
+      <h2 class="about-title" data-i18n="keys.title">Tastenkürzel</h2>
+      <table class="about-table keys-table">
+        <tr>
+          <td><kbd><span data-i18n="keys.ctrl">Strg</span>+F</kbd></td>
+          <td data-i18n="keys.find"></td>
+        </tr>
+        <tr>
+          <td><kbd><span data-i18n="keys.ctrl">Strg</span>+S</kbd></td>
+          <td data-i18n="keys.save"></td>
+        </tr>
+        <tr>
+          <td><kbd>F1</kbd></td>
+          <td data-i18n="keys.f1"></td>
+        </tr>
+        <tr>
+          <td><span data-i18n="keys.mouseKey">Maus auf einer Option</span></td>
+          <td data-i18n="keys.mouse"></td>
+        </tr>
+        <tr>
+          <td><kbd>Tab</kbd></td>
+          <td data-i18n="keys.tab"></td>
+        </tr>
+        <tr>
+          <td><kbd>↑</kbd> <kbd>↓</kbd></td>
+          <td data-i18n="keys.arrows"></td>
+        </tr>
+        <tr>
+          <td><kbd>Enter</kbd></td>
+          <td data-i18n="keys.enter"></td>
+        </tr>
+        <tr>
+          <td><kbd>Esc</kbd></td>
+          <td data-i18n="keys.esc"></td>
+        </tr>
+      </table>
+      <div class="confirm-buttons" style="margin-top:20px">
+        <button id="keys-close-btn" data-i18n="common.close">Schließen</button>
+      </div>
+    </div>
+  </div>
+
   <div id="about-overlay" class="overlay hidden">
     <div class="modal about-modal">
       <div class="modal-logo">NiCo</div>

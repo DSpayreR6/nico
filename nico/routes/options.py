@@ -98,3 +98,27 @@ def register(app, ctx):
             return jsonify({"stale": True, "kind": kind})
         return jsonify({"stale": False, "kind": kind,
                         "option": lst.lookup(str(body.get("path") or ""))})
+
+    @app.route("/api/options/complete", methods=["POST"])
+    def options_complete():
+        """Suggestions while typing (stage 2): the names that can follow
+        `prefix.`, starting with `partial` (OptionList.children). Same
+        release, same list and the same `stale` answer as /info."""
+        if err := _check_csrf(): return err
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        if not hostread.allowed(hostread.OPTIONS):
+            return jsonify({"error": hostread.ERR_OFF}), 403
+        body = _body()
+        try:
+            host = optionlist.pick_host(nixos_dir, str(body.get("host") or ""))
+        except optionlist.OptionListError as e:
+            return jsonify({"error": str(e)}), 502
+        kind = _kind_for(nixos_dir, str(body.get("kind") or "auto"), str(body.get("file") or ""))
+        lst = optionlist.current(nixos_dir, host, kind)
+        if lst is None:
+            return jsonify({"stale": True, "kind": kind})
+        return jsonify({"stale": False, "kind": kind,
+                        "items": lst.children(str(body.get("prefix") or ""),
+                                              str(body.get("partial") or ""))})

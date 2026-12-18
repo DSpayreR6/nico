@@ -736,6 +736,13 @@ function bindUI() {
     document.getElementById('help-dropdown').classList.add('hidden');
     document.getElementById('about-overlay').classList.remove('hidden');
   });
+  // Keyboard shortcuts (Martin, 2026-12-18): one look instead of searching
+  // the help. Closes by its button only, like every dialog.
+  on('help-keys-btn', 'click', () => {
+    document.getElementById('help-dropdown').classList.add('hidden');
+    document.getElementById('keys-overlay').classList.remove('hidden');
+  });
+  on('keys-close-btn', 'click', () => document.getElementById('keys-overlay').classList.add('hidden'));
   // Feedback links open GitHub in a new tab – only on click, nothing is sent
   // by NiCo itself. The issue body carries just the version (as shown in the
   // About dialog), never config data; the user sees it before submitting.

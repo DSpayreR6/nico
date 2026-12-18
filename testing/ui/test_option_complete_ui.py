@@ -1,0 +1,226 @@
+"""Browser-Test: Vorschläge beim Tippen (Optionsinfo Stufe 2, Martin
+2026-12-18) und das Fenster „Tastenkürzel“ im Hilfe-Menü. Die Liste liefert
+ein nachgebildetes `nix eval` (gleicher Prozess wie der Server).
+
+Geprüft:
+  1. Was getippt wird (OptionInfo.completionAt): Präfix, Teilname, Seite,
+     Zeichenkette, Kommentar, `{ … }`-Block, HM-Benutzer.
+  2. Im Brick-Editor: Liste erscheint beim Tippen; Tab übernimmt den
+     ersten Eintrag; Gruppe schreibt `name.` und die Liste geht weiter;
+     Option schreibt `name = true;` mit markiertem Wert.
+  3. Enter ohne Auswahl: neue Zeile, Liste zu; ↓ + Enter übernimmt.
+  4. Esc schließt nur die Liste, der Editor bleibt offen.
+  5. Stehen `=` schon da: nur der Name; Wert in Anführungszeichen: innen
+     markiert; im `{ … }`-Block Optionen darunter.
+  6. F1 bei offener Liste: Infofenster statt Liste, nie beides.
+  7. Ausgeschaltet: keine Liste.
+  8. Tastenkürzel: Menüeintrag unter „Hilfe“, Fenster mit acht Zeilen,
+     Schließen-Knopf.
+
+Läuft mit der Wegwerf-Config von make_test_config.py (Profil standard).
+"""
+import json, os, pathlib, subprocess, sys, threading, time
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT))
+from nico.server import create_app
+from nico import optionlist
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.chrome.service import Service
+
+NIXOS = [
+    {"name": "services.openssh.enable", "type": "boolean",
+     "default": {"_type": "literalExpression", "text": "false"}, "example": None, "description": "ssh"},
+    {"name": "services.openssh.ports", "type": "list of 16 bit unsigned integer", "default": [22],
+     "example": None, "description": "ports"},
+    {"name": "services.openssh.settings.PermitRootLogin", "type": "one of \"yes\", \"no\"",
+     "default": "prohibit-password", "example": None, "description": "root"},
+    {"name": "services.openvpn.servers", "type": "attribute set", "default": {}, "example": None,
+     "description": "vpn"},
+    {"name": "services.printing.enable", "type": "boolean", "default": False, "example": None,
+     "description": "cups"},
+]
+_real = subprocess.run
+def fake_run(cmd, *a, **kw):
+    if cmd and cmd[0] == "nix":
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(NIXOS), "")
+    return _real(cmd, *a, **kw)
+optionlist.subprocess.run = fake_run
+
+PORT = 8816
+app = create_app()
+threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
+time.sleep(2)
+
+opts = webdriver.ChromeOptions()
+for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,800"):
+    opts.add_argument(f)
+opts.binary_location = os.environ["CHROME_BIN"]
+d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+
+fails = []
+def check(label, cond, info=""):
+    print(("  OK   " if cond else "  FAIL ") + label + ("" if cond else f"  ({info})"))
+    if not cond:
+        fails.append(label)
+
+def js_async(body, *args):
+    return d.execute_async_script(
+        "const done = arguments[arguments.length-1];"
+        f"(async () => {{ {body} }})().then(done, e => done('ERR ' + e));", *args)
+
+SAMPLES = [
+    ("Punkt getippt", "services.|", {"prefix": "services", "partial": ""}),
+    ("Teilname", "  services.open|", {"prefix": "services", "partial": "open"}),
+    ("oberste Ebene", "{\n  serv|\n}", {"prefix": "", "partial": "serv"}),
+    ("im Block", "{\n  services.openssh = {\n    po|\n  };\n}", {"prefix": "services.openssh", "partial": "po"}),
+    ("Block + Punkt", "{\n  services = {\n    openssh.set|\n  };\n}", {"prefix": "services.openssh", "partial": "set"}),
+    ("config. weg", "config.services.op|", {"prefix": "services", "partial": "op"}),
+    ("Wert-Seite: nichts", "services.openssh.enable = tr|", None),
+    ("in Zeichenkette: nichts", 'x = "services.op|";', None),
+    ("Kommentar: nichts", "# services.op|", None),
+    ("mitten im Namen: nichts", "services.op|enssh", None),
+    ("nur Leerzeichen: nichts", "  |", None),
+]
+HM = ("{\n  home-manager.users.anna = {\n    programs.gi|\n  };\n}", {"prefix": "programs", "partial": "gi", "kind": "hm"})
+
+try:
+    d.get(f"http://127.0.0.1:{PORT}/")
+    time.sleep(4)
+
+    print("1. Was getippt wird")
+    for label, s, want in SAMPLES:
+        got = d.execute_script("return OptionInfo.completionAt(arguments[0], arguments[1])",
+                               s.replace("|", ""), s.index("|"))
+        ok = got is None if want is None else (got is not None and all(got[k] == v for k, v in want.items()))
+        check(label, ok, got)
+    got = d.execute_script("return OptionInfo.completionAt(arguments[0], arguments[1])",
+                           HM[0].replace("|", ""), HM[0].index("|"))
+    check("HM-Benutzer", got and all(got[k] == v for k, v in HM[1].items()), got)
+
+    d.execute_script("""return csrfFetch('/api/app/settings', {method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({options_asked: true, read_host_options: true})})""")
+    d.execute_script("OptionInfo._reset()")
+    r = js_async("""
+      let res = await csrfFetch('/api/brick', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({name:'tipp-brick', section:'TAIL', file:'configuration.nix'})});
+      let data = await res.json(); if (data.error) return 'ERR ' + JSON.stringify(data);
+      await _refreshPreviewForFile('configuration.nix'); return 'ok';""")
+    check("Brick angelegt", r == "ok", r)
+    time.sleep(1)
+    wrap = d.execute_script("return [...document.querySelectorAll(`.code-brix[data-brick-name='tipp-brick']`)].find(e => e.offsetParent)")
+    if d.execute_script("return arguments[0].closest('.code-section').classList.contains('collapsed')", wrap):
+        d.execute_script("arguments[0].querySelector('.code-brix-head').click()", wrap); time.sleep(1)
+    d.execute_script("arguments[0].scrollIntoView({block:'center'}); arguments[0].querySelector('.brix-editable').click()", wrap)
+    time.sleep(1)
+    ta = wrap.find_element(By.CSS_SELECTOR, "textarea.brix-inline-textarea")
+
+    def reset(text=""):
+        d.execute_script("OptionInfo.closeList(); OptionInfo.hide(); arguments[0].value = arguments[1];"
+                         "arguments[0].focus(); arguments[0].setSelectionRange(arguments[1].length, arguments[1].length);",
+                         ta, text)
+    def items(wait=2.0):
+        time.sleep(0.4)                 # the list follows typing after ~120 ms
+        end = time.time() + wait
+        while time.time() < end:
+            got = d.execute_script("return [...document.querySelectorAll('.opt-complete-item .opt-complete-name')].map(e => e.textContent)")
+            if got:
+                return got
+            time.sleep(0.1)
+        return []
+    no_list = lambda: d.execute_script("return !document.querySelector('.opt-complete')")
+    val = lambda: d.execute_script("return arguments[0].value", ta)
+    selected = lambda: d.execute_script("return arguments[0].value.slice(arguments[0].selectionStart, arguments[0].selectionEnd)", ta)
+
+    print("\n2. Tippen, Tab")
+    reset()
+    ta.send_keys("services.op")
+    got = items()
+    check("Liste: openssh…, openvpn…", got == ["openssh…", "openvpn…"], got)
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Tab: Gruppe → services.openssh.", val() == "services.openssh.", val())
+    got = items()
+    check("Liste geht weiter: enable, ports, settings…", got == ["enable", "ports", "settings…"], got)
+    ta.send_keys("en"); time.sleep(0.1)
+    got = items()
+    check("en: nur enable", got == ["enable"], got)
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Option → enable = true;", val() == "services.openssh.enable = true;", val())
+    check("true markiert", selected() == "true", selected())
+    check("Liste zu", no_list())
+    ta.send_keys("false"); time.sleep(0.2)
+    check("Tippen ersetzt den Wert", val() == "services.openssh.enable = false;", val())
+
+    print("\n3. Enter")
+    reset("x = 1;\n")
+    ta.send_keys("services.pri"); items()
+    ta.send_keys(Keys.ENTER); time.sleep(0.3)
+    check("Enter ohne Auswahl: neue Zeile", val() == "x = 1;\nservices.pri\n", repr(val()))
+    check("Liste zu", no_list())
+    reset()
+    ta.send_keys("services.op"); items()
+    ta.send_keys(Keys.ARROW_DOWN, Keys.ARROW_DOWN, Keys.ENTER); time.sleep(0.2)
+    check("↓↓ + Enter: zweiter Eintrag", val() == "services.openvpn.", val())
+
+    print("\n4. Esc")
+    reset()
+    ta.send_keys("services.op"); items()
+    ta.send_keys(Keys.ESCAPE); time.sleep(0.2)
+    check("Liste zu", no_list())
+    check("Editor offen", d.execute_script("return !!arguments[0].querySelector('.brix-inline-editor')", wrap))
+
+    print("\n5. Kein Doppel, Anführungszeichen, Block")
+    reset("services.openssh.en = false;")
+    d.execute_script("arguments[0].setSelectionRange(19, 19)", ta)   # after "en"
+    ta.send_keys("a")
+    check("Liste vor dem = offen", items() == ["enable"], items(0.1))
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("= folgt: nur der Name", val() == "services.openssh.enable = false;", val())
+    reset("services.openssh.settings = {\n  ")
+    ta.send_keys("Per"); items()
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Block: PermitRootLogin mit Vorgabe", val().endswith('PermitRootLogin = "prohibit-password";'), val())
+    check("innen markiert", selected() == "prohibit-password", selected())
+    reset("services.openssh.")
+    ta.send_keys("po"); items()
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Liste als Wert: [22]", val() == "services.openssh.ports = [22];", val())
+
+    print("\n6. Nie beides")
+    reset()
+    ta.send_keys("services.openssh.enable")
+    check("Liste offen", items() == ["enable"], items(0.1))
+    ta.send_keys(Keys.F1); time.sleep(0.8)
+    check("F1: Infofenster offen", d.execute_script("return !!document.querySelector('.opt-info')"))
+    check("F1: Liste zu", no_list())
+
+    print("\n7. Ausgeschaltet")
+    d.execute_script("""return csrfFetch('/api/app/settings', {method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({read_host_options: false})})""")
+    d.execute_script("OptionInfo._reset()")
+    reset()
+    ta.send_keys("services.op")
+    check("keine Liste", items(1.0) == [])
+
+    print("\n8. Tastenkürzel")
+    d.execute_script("document.querySelectorAll('.brix-inline-editor .btn-secondary').forEach(b => b.click())")
+    menu = d.execute_script("return [...document.querySelectorAll('#help-dropdown button')].map(b => b.id)")
+    check("Eintrag direkt unter „Hilfe“", menu[:2] == ["help-docs-btn", "help-keys-btn"], menu)
+    d.execute_script("document.getElementById('help-btn').click()"); time.sleep(0.2)
+    d.execute_script("document.getElementById('help-keys-btn').click()"); time.sleep(0.3)
+    shown = d.execute_script("return !document.getElementById('keys-overlay').classList.contains('hidden')")
+    check("Fenster offen", shown)
+    rows = d.execute_script("return [...document.querySelectorAll('#keys-overlay tr')].map(r => r.innerText.trim())")
+    check("acht Zeilen, alle mit Text", len(rows) == 8 and all("\t" in r and r.split("\t")[1].strip() for r in rows), rows)
+    check("Strg auf Deutsch", rows and rows[0].startswith("Strg+F"), rows[:1])
+    d.execute_script("document.getElementById('keys-close-btn').click()"); time.sleep(0.2)
+    check("Schließen", d.execute_script("return document.getElementById('keys-overlay').classList.contains('hidden')"))
+finally:
+    d.quit()
+
+print()
+if fails:
+    print(f"{len(fails)} FEHLER: " + ", ".join(fails))
+    sys.exit(1)
+print("Alle Prüfungen bestanden.")

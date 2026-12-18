@@ -5,6 +5,8 @@
 ### New Features
 
 - Option info in the text mode and the Nix-Brick editor: rest the mouse on an option for half a second, or press F1 with the cursor on it, and a window shows its type, default, example and description (the description in English, as NixOS writes it); Esc or any key closes it. NiCo asks the evaluated config through Nix for the list of options – NixOS and Home Manager, including the modules of the config itself – offline, kept in memory only and built anew when a `.nix` file or `flake.lock` changed. This reads outside the config (the nixpkgs in the Nix store), so it needs a release: a yes/no question the first time a text editor opens, or *Read this machine → Suggestions for options* in the settings
+- Suggestions while typing, in the same places and with the same release: type an option name and a list of what can follow appears (with each option's type, `…` marks a group); Tab takes the chosen entry or else the first, ↑/↓ choose, Enter takes only a chosen one (else it stays a new line), Esc closes. A group writes `name.` and the list goes on; an option writes `name = value;` with the value selected – `true` for yes/no options, else its example or default – and only the name when `=` or `;` already follow. Also inside `{ … }` blocks and `home-manager.users.<name>`
+- Help menu: *Keyboard shortcuts* – a small window with every key NiCo knows (Ctrl+F, Ctrl+S, F1, the mouse on an option, Tab, ↑/↓ + Enter, Esc)
 - A new Nix-Brick opens in its editor right away – its section and the brick unfold and it scrolls to the middle of the screen; it used to land in a section that was still collapsed
 
 ### Bug Fixes

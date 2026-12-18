@@ -5,7 +5,8 @@
 // away closes it. The list comes from the config itself (optionlist.py) and
 // needs the release read_host_options – asked once, yes or no, when the text
 // mode or the brick editor first opens. Description text stays English as
-// NixOS ships it; the labels are translated.
+// NixOS ships it; the labels are translated. Stage 2 (same list, same
+// release): suggestions while a name is typed – see "Suggestions" below.
 //
 // Which option: found by walking back from the spot over the open braces
 // and reading the name before each (stage 0, hinweisliste.txt) – tree-sitter
@@ -28,7 +29,7 @@ const OptionInfo = (() => {
   /** Comments to spaces; inside strings only the characters that steer the
    *  walk ({ } ; = #) and ${…} interpolations (to "$xxx"), so a quoted name
    *  stays readable. Same length as the text: positions stay. */
-  function blank(text) {
+  function blank(text, strings = null) {
     const out = text.split('');
     const n = text.length;
     const interp = j => {          // text[j..] starts with "${"
@@ -60,6 +61,7 @@ const OptionInfo = (() => {
           if ('{};=#'.includes(text[j])) out[j] = ' ';
           j += (dl === 1 && text[j] === '\\') ? 2 : 1;
         }
+        strings?.push([i, j + dl]);   // [opening quote, after the closing one)
         i = j + dl;
       } else if (text.startsWith('${', i)) {
         i = interp(i);
@@ -153,6 +155,37 @@ const OptionInfo = (() => {
     if (!parts.length || parts.some(p => p.startsWith('$'))) return null;
     const span = tok.value || tok;
     return { path: parts.join('.'), kind, start: span.start, end: span.end };
+  }
+
+  const RE_TYPED = new RegExp(`((?:${NAME}\\s*\\.\\s*)*)([A-Za-z_][\\w'-]*)?$`);
+
+  /** Stage 2: what is being typed at `pos` on the name side of a binding –
+   *  { prefix, partial, kind, start } or null. prefix: the path the new
+   *  name goes under (enclosing sets plus what is typed before the last
+   *  dot), partial: the letters of the last name so far, start: where
+   *  they begin. Only at the end of a name, never in a string or comment. */
+  function completionAt(text, pos) {
+    const strings = [];
+    const b = blank(text, strings);
+    if (/[\w'-]/.test(b[pos] || '')) return null;           // inside a name
+    if (strings.some(([s, e]) => pos > s && pos < e)) return null;
+    const ls = b.lastIndexOf('\n', pos - 1) + 1;
+    const m = b.slice(ls, pos).match(RE_TYPED);
+    if (!m || !m[0] || (!m[2] && !m[1])) return null;
+    const typedStart = ls + m.index;
+    let k = typedStart - 1;
+    while (k >= 0 && (b[k] === ' ' || b[k] === '\t')) k--;
+    if (!(k < 0 || ';{\n'.includes(b[k]))) return null;      // value side
+    const partial = m[2] || '';
+    const typed = squash(m[1]).split('.').filter(Boolean);
+    let parts = [...prefixAt(b, typedStart), ...typed];
+    if (parts[0] === 'config') parts = parts.slice(1);
+    let kind = 'auto';
+    if (parts[0] === 'home-manager' && ['users', 'sharedModules'].includes(parts[1]) && parts.length >= 3) {
+      parts = parts.slice(3); kind = 'hm';
+    }
+    if (parts.some(p => p.startsWith('$'))) return null;
+    return { prefix: parts.join('.'), partial, kind, start: pos - partial.length };
   }
 
   // ── Pixels ────────────────────────────────────────────────────────────
@@ -270,10 +303,11 @@ const OptionInfo = (() => {
     finally { clearTimeout(timer); flow?.close(); }
   }
 
-  async function lookup(path, kind, file) {
-    const ask = () => csrfFetch('/api/options/info', { method: 'POST',
+  /** A question to the list; `stale` (no list in memory) builds it first. */
+  async function query(url, body, kind, file) {
+    const ask = () => csrfFetch(url, { method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, kind, file, host: _host() }) }).then(r => r.json());
+      body: JSON.stringify({ ...body, kind, file, host: _host() }) }).then(r => r.json());
     try {
       let d = await ask();
       if (d.stale) {
@@ -282,8 +316,12 @@ const OptionInfo = (() => {
         d = await ask();
       }
       if (d.error) { _fail(d.error); return null; }
-      return d.option || null;
+      return d;
     } catch { return null; }
+  }
+
+  async function lookup(path, kind, file) {
+    return (await query('/api/options/info', { path }, kind, file))?.option || null;
   }
 
   // ── The window ────────────────────────────────────────────────────────
@@ -341,8 +379,157 @@ const OptionInfo = (() => {
     const opt = await lookup(hit.path, hit.kind, file);
     if (!opt) { hide(); return; }
     const p = anchor || pointOfIndex(ta, hit.start);
+    closeList();                         // never both at once
     show(opt, p.x, p.y, p.lh);
     _popFor = key;
+  }
+
+  // ── Suggestions while typing (stage 2) ────────────────────────────────
+  // Decided with Martin, 2026-12-18: the list comes by itself while a name
+  // is typed; Tab takes the marked entry (the first one when none was
+  // chosen), Enter only after a choice with ↑/↓ – a plain Enter stays a new
+  // line; Esc closes. A group writes `name.` and the list goes on; an option
+  // writes `name = value;` with the value selected (after nixd, PR #801),
+  // only the name when `=` or `;` already follow.
+  const SUGGEST_MS = 120;
+  let _list = null;            // { el, ta, items, sel, ctx, fileOf }
+  let _suggestTimer = null, _suggestSeq = 0;
+
+  function closeList() {
+    clearTimeout(_suggestTimer);
+    _suggestSeq++;
+    _list?.el.remove();
+    _list = null;
+  }
+
+  function markList(i) {
+    if (!_list) return;
+    _list.sel = i;
+    _list.el.querySelectorAll('.opt-complete-item').forEach((el, n) => {
+      el.classList.toggle('selected', n === i);
+      el.classList.toggle('first', i < 0 && n === 0);
+    });
+    // Keep the marked row in view – by hand: scrollIntoView could move the
+    // page as well.
+    const row = _list.el.children[Math.max(0, i)];
+    if (row) {
+      const box = _list.el;
+      if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
+      else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)
+        box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+    }
+  }
+
+  function showList(ta, items, ctx, fileOf) {
+    _list?.el.remove();
+    hide();
+    const el = document.createElement('div');
+    el.className = 'info-tip-popup opt-complete';
+    el.setAttribute('role', 'listbox');
+    items.forEach((it, n) => {
+      const row = document.createElement('div');
+      row.className = 'opt-complete-item';
+      row.setAttribute('role', 'option');
+      row.innerHTML = `<span class="opt-complete-name">${escHtml(it.name)}` +
+        `${it.group ? '<span class="opt-complete-more">…</span>' : ''}</span>` +
+        `<span class="opt-complete-type">${escHtml(it.type || '')}</span>`;
+      // mousedown, not click: the textarea keeps its focus and caret.
+      row.addEventListener('mousedown', e => { e.preventDefault(); accept(n); });
+      el.appendChild(row);
+    });
+    document.body.appendChild(el);
+    _list = { el, ta, items, sel: -1, ctx, fileOf };
+    markList(-1);
+    const p = pointOfIndex(ta, ctx.start);
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let top = p.y + p.lh + 2;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, p.y - h - 2);
+    el.style.left = `${Math.max(8, Math.min(p.x, window.innerWidth - w - 8))}px`;
+    el.style.top = `${top}px`;
+  }
+
+  async function suggest(ta, fileOf) {
+    const seq = ++_suggestSeq;
+    const ctx = completionAt(ta.value, ta.selectionStart);
+    if (!ctx || ta.selectionStart !== ta.selectionEnd) { closeList(); return; }
+    const st = await state();
+    if (!st.allowed || seq !== _suggestSeq) return;
+    const d = await query('/api/options/complete',
+      { prefix: ctx.prefix, partial: ctx.partial }, ctx.kind, fileOf?.() || '');
+    if (seq !== _suggestSeq || !ta.isConnected || document.activeElement !== ta) return;
+    const items = d?.items || [];
+    if (!items.length) { closeList(); return; }
+    showList(ta, items, ctx, fileOf);
+  }
+
+  function scheduleSuggest(ta, fileOf) {
+    clearTimeout(_suggestTimer);
+    _suggestTimer = setTimeout(() => suggest(ta, fileOf), SUGGEST_MS);
+  }
+
+  const RE_PLAIN_NAME = /^[A-Za-z_][\w'-]*$/;
+
+  /** Write entry `n` over the typed letters. */
+  function accept(n) {
+    if (!_list) return;
+    const { ta, items, ctx, fileOf } = _list;
+    const it = items[n];
+    closeList();
+    if (!it) return;
+    const pos = ta.selectionStart;
+    const name = RE_PLAIN_NAME.test(it.name) ? it.name : `"${it.name.replace(/["\\]/g, '\\$&')}"`;
+    const lineEnd = (i => i < 0 ? ta.value.length : i)(ta.value.indexOf('\n', pos));
+    const rest = blank(ta.value).slice(pos, lineEnd);
+    let text = name, sel = null;
+    if (it.group) {
+      text = name + '.';
+    } else if (!/^\s*[=;.]/.test(rest)) {
+      let v = it.value || '';
+      if (v === '[]' || v === '{}') v = v[0] + '  ' + v[1];
+      text = `${name} = ${v};`;
+      const vs = ctx.start + name.length + 3;
+      if (!v) sel = [vs, vs];
+      else if (/^\[ {2}\]$|^\{ {2}\}$/.test(v)) sel = [vs + 2, vs + 2];
+      else if (/^".*"$/.test(v)) sel = [vs + 1, vs + v.length - 1];
+      else sel = [vs, vs + v.length];
+    }
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(ctx.start, pos);
+    // execCommand keeps the browser's undo (Ctrl+Z) and fires `input`, so the
+    // colors and the save state follow as for typed text.
+    _accepting = true;
+    try {
+      if (!document.execCommand('insertText', false, text)) {
+        ta.setRangeText(text, ctx.start, pos, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } finally { _accepting = false; }
+    if (sel) ta.setSelectionRange(...sel);
+    if (it.group) suggest(ta, fileOf);
+  }
+  let _accepting = false;
+
+  /** Keys while the list is open; true = handled. */
+  function listKey(e) {
+    if (!_list) return false;
+    const n = _list.items.length;
+    switch (e.key) {
+      case 'ArrowDown': markList(_list.sel < 0 ? 0 : (_list.sel + 1) % n); break;
+      case 'ArrowUp':   markList(_list.sel <= 0 ? n - 1 : _list.sel - 1); break;
+      case 'Tab':
+        if (e.shiftKey || e.ctrlKey || e.altKey) { closeList(); return false; }
+        accept(_list.sel < 0 ? 0 : _list.sel); break;
+      case 'Enter':
+        if (_list.sel < 0) { closeList(); return false; }
+        accept(_list.sel); break;
+      case 'Escape': closeList(); e.stopPropagation(); break;
+      case 'ArrowLeft': case 'ArrowRight': case 'Home': case 'End':
+      case 'PageUp': case 'PageDown':
+        closeList(); return false;
+      default: return false;
+    }
+    e.preventDefault();
+    return true;
   }
 
   // ── Wiring ────────────────────────────────────────────────────────────
@@ -373,6 +560,7 @@ const OptionInfo = (() => {
       if (!_pop?.contains(e.relatedTarget)) hide();
     });
     ta.addEventListener('keydown', e => {
+      if (listKey(e)) return;
       if (e.key === 'F1') {
         e.preventDefault();
         clearTimeout(timer);
@@ -384,9 +572,21 @@ const OptionInfo = (() => {
       if (e.key === 'Escape' && _pop) { e.preventDefault(); e.stopPropagation(); hide(); return; }
       if (_pop && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) hide();
     });
-    ta.addEventListener('scroll', hide);
+    // Suggestions: a letter or a dot typed on the name side asks for them,
+    // a deleted letter asks again while the list is open; anything else
+    // (space, =, a paste, undo) closes the list.
+    ta.addEventListener('input', e => {
+      if (_accepting) return;
+      const type = e.inputType || '';
+      if (type === 'insertText' && /^[\w'.-]$/.test(e.data || '')) scheduleSuggest(ta, fileOf);
+      else if (type === 'deleteContentBackward' && _list?.ta === ta) scheduleSuggest(ta, fileOf);
+      else closeList();
+    });
+    ta.addEventListener('mousedown', closeList);
+    ta.addEventListener('scroll', () => { hide(); closeList(); });
     ta.addEventListener('blur', () => setTimeout(() => {
       if (!_pop?.matches(':hover')) hide();
+      if (_list?.ta === ta && document.activeElement !== ta) closeList();
     }, 0));
 
     // The one question when an editor opens for the first time; a yes
@@ -407,7 +607,14 @@ const OptionInfo = (() => {
     });
   }
 
-  window.addEventListener('scroll', hide, true);
+  // The page scrolls: both windows would float away from their text. Not
+  // for scrolling inside them (a long description, the list).
+  window.addEventListener('scroll', e => {
+    const t = e.target;
+    if (t instanceof Node && (_pop?.contains(t) || _list?.el.contains(t))) return;
+    hide(); closeList();
+  }, true);
 
-  return { attach, pathAt, hide, _reset() { _state = null; _ready.clear(); _errorShown = false; } };
+  return { attach, pathAt, completionAt, hide, closeList,
+           _reset() { _state = null; _ready.clear(); _errorShown = false; } };
 })();

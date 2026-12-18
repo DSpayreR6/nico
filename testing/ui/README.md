@@ -377,3 +377,15 @@ Einfügen in configuration.nix (TAIL und SERV) und in home/martin.nix sind
 Abschnitt und Brick aufgeklappt, der Editor ist offen, im sichtbaren Bereich
 und hat den Fokus; Abbrechen schließt ihn, der Brick bleibt. Profil
 `standard`, Port 8815.
+
+## test_option_complete_ui.py
+
+Vorschläge beim Tippen (Optionsinfo Stufe 2, 2026-12-18), 40 Prüfungen:
+was getippt wird (Präfix, Teilname, Wert-Seite, Zeichenkette, Kommentar,
+`{ … }`-Block, HM-Benutzer); im Brick-Editor Tab (Gruppe `name.` und die
+Liste geht weiter, Option `name = true;` mit markiertem Wert), Enter ohne
+Auswahl = neue Zeile, ↓ + Enter, Esc schließt nur die Liste, kein Doppel
+vor `=`, Wert in Anführungszeichen innen markiert, F1 schließt die Liste,
+ausgeschaltet keine Liste; Fenster „Tastenkürzel“ im Hilfe-Menü. Die
+Optionsliste kommt aus einem nachgebildeten `nix eval`. Profil `standard`,
+Port 8816.

@@ -209,12 +209,16 @@ def _run_nix(nixos_dir: str, host: str, is_flake: bool, kind: str) -> list:
         raise OptionListError(_err(ERR_EVAL, "invalid JSON"))
 
 
+LIMIT = 50                      # suggestions per answer (stage 2)
+
+
 class OptionList:
     """One evaluated list: exact names plus patterns (`users.users.<name>.uid`)."""
 
     def __init__(self, raw: list):
         self.exact: dict[str, dict] = {}
         self.patterns: dict[int, list[tuple[tuple, dict]]] = {}
+        self.by_first: dict[str, list[tuple[tuple, dict]]] = {}
         for o in raw:
             name = o.get("name")
             if not isinstance(name, str) or not name:
@@ -229,9 +233,64 @@ class OptionList:
             parts = split_path(name)
             if any(_is_wild(p) for p in parts):
                 self.patterns.setdefault(len(parts), []).append((parts, entry))
+            if parts:
+                self.by_first.setdefault(parts[0], []).append((parts, entry))
+        self.firsts = sorted(self.by_first)
 
     def __len__(self) -> int:
         return len(self.exact)
+
+    def children(self, prefix: str, partial: str = "", limit: int = LIMIT) -> list[dict]:
+        """What can be written after `prefix.` (stage 2, the suggestions):
+        the next name of every option below the prefix, starting with
+        `partial`. An entry is a group (more names follow), an option (it
+        ends here) or both. A pattern part (`<name>`, `*`) matches any
+        written name; a pattern as the next name cannot be suggested.
+        Names starting with `partial` (case ignored) come first, then
+        those containing it; each block in alphabetical order."""
+        pre = split_path(prefix)
+        n = len(pre)
+        low = (partial or "").lower()
+        found: dict[str, dict] = {}
+
+        def add(nxt: str, opt: dict | None):
+            item = found.get(nxt)
+            if item is None:
+                item = found[nxt] = {"name": nxt, "group": False, "option": None}
+            if opt is None:
+                item["group"] = True
+            elif item["option"] is None or not any(_is_wild(p) for p in split_path(opt["name"])):
+                item["option"] = opt
+
+        if n == 0:
+            for first in self.firsts:
+                if low not in first.lower():
+                    continue
+                for parts, entry in self.by_first[first]:
+                    add(first, entry if len(parts) == 1 else None)
+        else:
+            for parts, entry in self.by_first.get(pre[0], ()):
+                if len(parts) <= n:
+                    continue
+                if any(not _is_wild(a) and a != b for a, b in zip(parts, pre)):
+                    continue
+                nxt = parts[n]
+                if _is_wild(nxt) or low not in nxt.lower():
+                    continue
+                add(nxt, entry if len(parts) == n + 1 else None)
+
+        def rank(item):
+            nm = item["name"].lower()
+            return (0 if nm.startswith(low) else 1, nm)
+
+        out = []
+        for item in sorted(found.values(), key=rank)[:limit]:
+            opt = item["option"]
+            out.append({"name": item["name"],
+                        "group": item["group"],
+                        "type": opt["type"] if opt else "",
+                        "value": _insert_value(opt) if opt else ""})
+        return out
 
     def lookup(self, path: str) -> dict | None:
         """The option for an attribute path as written in the config:
@@ -256,6 +315,19 @@ class OptionList:
                 if best is None or wild < best_wild:
                     best, best_wild = entry, wild
         return best
+
+
+def _insert_value(opt: dict) -> str:
+    """The value a suggestion writes after `name = ` (Martin, 2026-12-18,
+    after nixd PR #801): `true` for a yes/no option – its default is nearly
+    always false, and nobody writes an option down to repeat that; else the
+    example, else the default; nothing when neither fits on a short line."""
+    if opt.get("type") == "boolean":
+        return "true"
+    for v in (opt.get("example"), opt.get("default")):
+        if isinstance(v, str) and v and "\n" not in v and len(v) <= 60 and v != "null":
+            return v
+    return ""
 
 
 _RE_PART = re.compile(r'"((?:[^"\\]|\\.)*)"|([^.\s]+)')

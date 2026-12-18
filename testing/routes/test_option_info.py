@@ -182,6 +182,62 @@ check("optioninfo.js geladen", "/static/js/optioninfo.js" in page)
 print("\n9. Pfad zerlegen")
 check("Anführungszeichen", optionlist.split_path('fileSystems."/".fsType') == ("fileSystems", "/", "fsType"))
 
+print("\n10. Vorschläge (Stufe 2): OptionList.children")
+L = optionlist.OptionList([
+    {"name": "services.pipewire.enable", "type": "boolean", "default": False},
+    {"name": "services.pipewire.alsa.enable", "type": "boolean", "default": False},
+    {"name": "services.pipewire.alsa.support32Bit", "type": "boolean", "default": False},
+    {"name": "services.pipewire.pulse.enable", "type": "boolean", "default": False},
+    {"name": "services.printing.enable", "type": "boolean", "default": False},
+    {"name": "services.openssh.enable", "type": "boolean", "default": False},
+    {"name": "time.timeZone", "type": "null or string", "default": None,
+     "example": {"_type": "literalExpression", "text": '"America/New_York"'}},
+    {"name": "networking.hostName", "type": "string", "default": "nixos"},
+    {"name": "boot.kernelModules", "type": "list of string", "default": [],
+     "example": {"_type": "literalExpression", "text": '[\n  "kvm-intel"\n]'}},
+    {"name": "nix.settings", "type": "attribute set", "default": {}},
+    {"name": "nix.settings.substituters", "type": "list of string", "default": []},
+    {"name": "users.users.<name>.extraGroups", "type": "list of string", "default": []},
+    {"name": "users.users.<name>.isNormalUser", "type": "boolean", "default": False},
+    {"name": "users.users.root.hashedPassword", "type": "null or string", "default": None},
+    {"name": "swapDevices.*.device", "type": "string", "default": None},
+])
+names = lambda items: [i["name"] for i in items]
+r = L.children("services.pipewire")
+check("unter services.pipewire: alsa, enable, pulse", names(r) == ["alsa", "enable", "pulse"], names(r))
+check("alsa ist Gruppe, enable Option", r[0]["group"] and not r[1]["group"] and r[1]["type"] == "boolean", r)
+check("Ja/Nein-Option: Wert true", r[1]["value"] == "true", r[1])
+r = L.children("services", "p")
+check("services + p: erst Anfang (pipewire, printing), dann mittendrin (openssh)", names(r) == ["pipewire", "printing", "openssh"], names(r))
+r = L.children("services", "SH")
+check("Groß/klein egal, auch mitten im Namen", names(r) == ["openssh"], names(r))
+r = L.children("", "ti")
+check("oberste Ebene: time", names(r) == ["time"] and r[0]["group"], r)
+r = L.children("time", "")
+check("Wert: das Beispiel", r[0]["value"] == '"America/New_York"', r)
+r = L.children("networking")
+check("Wert: sonst die Vorgabe", r[0]["value"] == '"nixos"' or r[0]["value"] == "nixos", r)
+r = L.children("boot")
+check("Wert: mehrzeiliges Beispiel nicht, Vorgabe []", r[0]["value"] == "[]", r)
+r = L.children("nix")
+check("Option und Gruppe zugleich", r == [{"name": "settings", "group": True, "type": "attribute set",
+                                          "value": "{ }"}] or (r[0]["group"] and r[0]["type"] == "attribute set"), r)
+r = L.children("users.users.anna")
+check("Platzhalter <name> passt auf anna", names(r) == ["extraGroups", "isNormalUser"], names(r))
+r = L.children("users.users")
+check("Platzhalter selbst wird nicht vorgeschlagen, root schon", names(r) == ["root"], names(r))
+r = L.children('users.users."anna"', "is")
+check("Name in Anführungszeichen", names(r) == ["isNormalUser"], names(r))
+r = L.children("swapDevices.*")
+check("Liste: swapDevices.* → device", names(r) == ["device"], names(r))
+check("Höchstzahl", len(optionlist.OptionList(
+    [{"name": f"a.o{i:03}", "type": "string"} for i in range(80)]).children("a")) == optionlist.LIMIT)
+
+print("\n11. Route /api/options/complete")
+post("/api/options/prepare", {"file": "configuration.nix"})
+code, d = post("/api/options/complete", {"file": "configuration.nix", "prefix": "services.openssh", "partial": "en"})
+check("liefert enable", code == 200 and [i["name"] for i in d.get("items", [])] == ["enable"], (code, d))
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FEHLER")
