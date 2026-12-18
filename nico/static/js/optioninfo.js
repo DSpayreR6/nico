@@ -16,7 +16,7 @@
 
 const OptionInfo = (() => {
   const HOVER_MS = 500;
-  const WAIT_MS  = 300;     // a build answered faster shows no wait window
+  const NOTE_MS  = 300;     // a build answered faster shows no message
 
   // ── Text analysis ─────────────────────────────────────────────────────
   const NAME = String.raw`(?:[A-Za-z_][\w'-]*|"[^"\n]*"|\$x*)`;
@@ -281,39 +281,62 @@ const OptionInfo = (() => {
     showToast(tErr(code), 'error');
   }
 
-  /** Make sure the server has a list for this kind/file; the first build
-   *  shows a wait window (no cancel – 1–3 s). */
-  async function prepare(kind, file) {
-    const key = `${kind}|${kind === 'auto' ? file : ''}|${_host()}`;
-    if (_ready.has(key)) return true;
-    let flow = null;
-    const timer = setTimeout(() => {
-      flow = openFlowDialog(t('optInfo.waitTitle'));
-      flow.busy(t('optInfo.wait'));
-    }, WAIT_MS);
-    try {
-      const r = await csrfFetch('/api/options/prepare', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, file, host: _host() }) });
-      const d = await r.json();
-      if (d.error) { _fail(d.error); return false; }
-      _ready.add(key);
-      return true;
-    } catch { _fail(''); return false; }
-    finally { clearTimeout(timer); flow?.close(); }
+  /** Make sure the server has a list for this kind/file. Never waited
+   *  for by typing, F1 or the mouse (Martin, 2026-12-18: a wait window per
+   *  letter broke the flow of writing): the list is built in the background
+   *  when an editor opens; one build per list at a time; a slow one says so
+   *  in a message at the bottom right and again when it is ready; a failed
+   *  one says why, once, and is not tried again until the page reloads. */
+  const _builds = new Map();    // key → promise of the running build
+  const _failed = new Set();    // keys whose build failed on this page
+  function _key(kind, file) { return `${kind}|${kind === 'auto' ? file : ''}|${_host()}`; }
+
+  function prepare(kind, file) {
+    const key = _key(kind, file);
+    if (_ready.has(key)) return Promise.resolve(true);
+    if (_failed.has(key)) return Promise.resolve(false);
+    if (_builds.has(key)) return _builds.get(key);
+    let told = false;
+    const timer = setTimeout(() => { told = true; showToast(t('optInfo.building'), 'success'); }, NOTE_MS);
+    const run = (async () => {
+      try {
+        const r = await csrfFetch('/api/options/prepare', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, file, host: _host() }) });
+        const d = await r.json();
+        if (d.error) {
+          _failed.add(key);
+          if (d.error === 'ERR_HOST_READ_OFF') _fail(d.error);
+          else showToast(tErr(d.error), 'error');
+          return false;
+        }
+        _ready.add(key);
+        if (told) showToast(t('optInfo.ready'), 'success');
+        return true;
+      } catch {
+        _failed.add(key);
+        showToast(tErr(''), 'error');
+        return false;
+      } finally {
+        clearTimeout(timer);
+        _builds.delete(key);
+      }
+    })();
+    _builds.set(key, run);
+    return run;
   }
 
-  /** A question to the list; `stale` (no list in memory) builds it first. */
+  /** A question to the list. `stale` (no list on the server yet): start
+   *  the build and answer nothing now - the next question gets the list. */
   async function query(url, body, kind, file) {
-    const ask = () => csrfFetch(url, { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, kind, file, host: _host() }) }).then(r => r.json());
     try {
-      let d = await ask();
+      const d = await csrfFetch(url, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, kind, file, host: _host() }) }).then(r => r.json());
       if (d.stale) {
-        _ready.clear();
-        if (!await prepare(kind, file)) return null;
-        d = await ask();
+        _ready.delete(_key(kind, file));
+        prepare(kind, file);
+        return null;
       }
       if (d.error) { _fail(d.error); return null; }
       return d;
@@ -493,21 +516,45 @@ const OptionInfo = (() => {
       else if (/^".*"$/.test(v)) sel = [vs + 1, vs + v.length - 1];
       else sel = [vs, vs + v.length];
     }
-    ta.focus({ preventScroll: true });
-    ta.setSelectionRange(ctx.start, pos);
-    // execCommand keeps the browser's undo (Ctrl+Z) and fires `input`, so the
-    // colors and the save state follow as for typed text.
-    _accepting = true;
-    try {
-      if (!document.execCommand('insertText', false, text)) {
-        ta.setRangeText(text, ctx.start, pos, 'end');
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    } finally { _accepting = false; }
+    replaceText(ta, ctx.start, pos, text);
     if (sel) ta.setSelectionRange(...sel);
     if (it.group) suggest(ta, fileOf);
   }
   let _accepting = false;
+
+  /** Replace from..to with text as if typed: execCommand keeps the
+   *  browser's undo (Ctrl+Z) and fires `input`, so the colors and the save
+   *  state follow as for typed text. Our own input listener ignores it. */
+  function replaceText(ta, from, to, text) {
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(from, to);
+    _accepting = true;
+    try {
+      if (!document.execCommand('insertText', false, text)) {
+        ta.setRangeText(text, from, to, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } finally { _accepting = false; }
+  }
+
+  // ── Tab without a list ───────────────────────────────────────────────
+  // As in the usual web code editors (CodeMirror, Ace): Tab indents by two
+  // spaces (Nix style), a selection over several lines indents every line.
+  // Esc with nothing open frees the next Tab, which leaves the editor - the
+  // way out by keyboard that WCAG 2.1.2 (no keyboard trap) asks for.
+  // Shift+Tab stays the browser's: focus back. (Martin, 2026-12-18)
+  const INDENT = '  ';
+  function indent(ta) {
+    const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+    if (!v.slice(a, b).includes('\n')) { replaceText(ta, a, b, INDENT); return; }
+    const from = v.lastIndexOf('\n', a - 1) + 1;
+    // A selection ending right at a line start does not take that line.
+    const to = v[b - 1] === '\n' ? b - 1 : b;
+    const block = v.slice(from, to).split('\n')
+      .map(l => (l.trim() ? INDENT + l : l)).join('\n');
+    replaceText(ta, from, to, block);
+    ta.setSelectionRange(from, from + block.length);
+  }
 
   /** Keys while the list is open; true = handled. */
   function listKey(e) {
@@ -559,8 +606,19 @@ const OptionInfo = (() => {
       clearTimeout(timer); lastIdx = -1;
       if (!_pop?.contains(e.relatedTarget)) hide();
     });
+    let tabOut = false;
     ta.addEventListener('keydown', e => {
+      const freed = tabOut;
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) tabOut = false;
       if (listKey(e)) return;
+      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (freed) return;              // Esc came first: the browser moves on
+        e.preventDefault();
+        hide();
+        indent(ta);
+        return;
+      }
+      if (e.key === 'Escape' && !_pop) { tabOut = true; return; }
       if (e.key === 'F1') {
         e.preventDefault();
         clearTimeout(timer);
@@ -585,12 +643,13 @@ const OptionInfo = (() => {
     ta.addEventListener('mousedown', closeList);
     ta.addEventListener('scroll', () => { hide(); closeList(); });
     ta.addEventListener('blur', () => setTimeout(() => {
+      tabOut = false;
       if (!_pop?.matches(':hover')) hide();
       if (_list?.ta === ta && document.activeElement !== ta) closeList();
     }, 0));
 
     // The one question when an editor opens for the first time; a yes
-    // builds the list right away (with its wait window).
+    // builds the list right away (in the background).
     state().then(async st => {
       if (!st.asked) {
         const caret = [ta.selectionStart, ta.selectionEnd];
@@ -616,5 +675,5 @@ const OptionInfo = (() => {
   }, true);
 
   return { attach, pathAt, completionAt, hide, closeList,
-           _reset() { _state = null; _ready.clear(); _errorShown = false; } };
+           _reset() { _state = null; _ready.clear(); _failed.clear(); _builds.clear(); _errorShown = false; } };
 })();

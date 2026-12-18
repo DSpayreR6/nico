@@ -740,7 +740,10 @@ function bindUI() {
   // the help. Closes by its button only, like every dialog.
   on('help-keys-btn', 'click', () => {
     document.getElementById('help-dropdown').classList.add('hidden');
-    document.getElementById('keys-overlay').classList.remove('hidden');
+    const ov = document.getElementById('keys-overlay');
+    // Groups open on every opening; openAdmin closes all .settings-group.
+    ov.querySelectorAll('.settings-group').forEach(g => g.classList.remove('collapsed'));
+    ov.classList.remove('hidden');
   });
   on('keys-close-btn', 'click', () => document.getElementById('keys-overlay').classList.add('hidden'));
   // Feedback links open GitHub in a new tab – only on click, nothing is sent

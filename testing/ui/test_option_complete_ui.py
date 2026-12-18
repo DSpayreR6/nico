@@ -13,8 +13,12 @@ Geprüft:
   5. Stehen `=` schon da: nur der Name; Wert in Anführungszeichen: innen
      markiert; im `{ … }`-Block Optionen darunter.
   6. F1 bei offener Liste: Infofenster statt Liste, nie beides.
-  7. Ausgeschaltet: keine Liste.
-  8. Tastenkürzel: Menüeintrag unter „Hilfe“, Fenster mit acht Zeilen,
+  7. Nur Wortanfang; Wortmitte erst ab drei Zeichen (VM-Test 2026-12-18).
+  8. Tab ohne Liste rückt ein (mehrere Zeilen: jede), Esc + Tab verlässt
+     den Editor (WCAG 2.1.2, keine Tastaturfalle).
+  9. Ausgeschaltet: keine Liste.
+ 10. Tastenkürzel: Menüeintrag unter „Hilfe“, drei offene Rubriken, die
+     sich einklappen lassen (auch nach dem Verwaltungsbereich wieder offen),
      Schließen-Knopf.
 
 Läuft mit der Wegwerf-Config von make_test_config.py (Profil standard).
@@ -195,7 +199,39 @@ try:
     check("F1: Infofenster offen", d.execute_script("return !!document.querySelector('.opt-info')"))
     check("F1: Liste zu", no_list())
 
-    print("\n7. Ausgeschaltet")
+    print("\n7. Wortanfang, Wortmitte ab drei Zeichen")
+    reset()
+    ta.send_keys("services.pn")
+    check("pn: nichts (openvpn nur in der Mitte)", items(1.0) == [], items(0.1))
+    reset()
+    ta.send_keys("services.vpn")
+    check("vpn: openvpn (kein Treffer am Anfang)", items() == ["openvpn…"], items(0.1))
+    reset()
+    ta.send_keys("services.p")
+    check("p: nur printing, nicht openssh", items() == ["printing…"], items(0.1))
+
+    print("\n8. Tab ohne Liste, Esc + Tab")
+    reset()
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Tab: zwei Leerzeichen", val() == "  ", repr(val()))
+    check("Fokus bleibt im Editor", d.execute_script("return document.activeElement === arguments[0]", ta))
+    reset("a = 1;\n\nb = 2;\n")
+    d.execute_script("arguments[0].setSelectionRange(0, arguments[0].value.length)", ta)
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Auswahl: jede Zeile eingerückt, leere nicht", val() == "  a = 1;\n\n  b = 2;\n", repr(val()))
+    check("Auswahl bleibt", selected() == "  a = 1;\n\n  b = 2;", repr(selected()))
+    d.execute_script("document.execCommand('undo')"); time.sleep(0.2)
+    check("Rückgängig geht", val() == "a = 1;\n\nb = 2;\n", repr(val()))
+    reset("x")
+    ta.send_keys(Keys.ESCAPE, Keys.TAB); time.sleep(0.2)
+    check("Esc + Tab: Fokus verlässt den Editor", d.execute_script("return document.activeElement !== arguments[0]", ta))
+    check("Esc + Tab: nichts eingefügt", val() == "x", repr(val()))
+    check("Editor bleibt offen", d.execute_script("return !!arguments[0].querySelector('.brix-inline-editor')", wrap))
+    reset()
+    ta.send_keys(Keys.ESCAPE, "a", Keys.TAB); time.sleep(0.2)
+    check("Esc, Taste, Tab: wieder Einrücken", val() == "a  " and d.execute_script("return document.activeElement === arguments[0]", ta), repr(val()))
+
+    print("\n9. Ausgeschaltet")
     d.execute_script("""return csrfFetch('/api/app/settings', {method:'PATCH', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({read_host_options: false})})""")
     d.execute_script("OptionInfo._reset()")
@@ -203,7 +239,7 @@ try:
     ta.send_keys("services.op")
     check("keine Liste", items(1.0) == [])
 
-    print("\n8. Tastenkürzel")
+    print("\n10. Tastenkürzel")
     d.execute_script("document.querySelectorAll('.brix-inline-editor .btn-secondary').forEach(b => b.click())")
     menu = d.execute_script("return [...document.querySelectorAll('#help-dropdown button')].map(b => b.id)")
     check("Eintrag direkt unter „Hilfe“", menu[:2] == ["help-docs-btn", "help-keys-btn"], menu)
@@ -211,9 +247,18 @@ try:
     d.execute_script("document.getElementById('help-keys-btn').click()"); time.sleep(0.3)
     shown = d.execute_script("return !document.getElementById('keys-overlay').classList.contains('hidden')")
     check("Fenster offen", shown)
+    heads = d.execute_script("return [...document.querySelectorAll('#keys-overlay .settings-group-toggle')].map(h => h.textContent.trim())")
+    check("drei Rubriken", heads == ["Überall", "Textmodus und Brick-Editor", "Bei offener Vorschlagsliste"], heads)
     rows = d.execute_script("return [...document.querySelectorAll('#keys-overlay tr')].map(r => r.innerText.trim())")
-    check("acht Zeilen, alle mit Text", len(rows) == 8 and all("\t" in r and r.split("\t")[1].strip() for r in rows), rows)
+    check("elf Zeilen, alle sichtbar und mit Text", len(rows) == 11 and all("\t" in r and r.split("\t")[1].strip() for r in rows), rows)
     check("Strg auf Deutsch", rows and rows[0].startswith("Strg+F"), rows[:1])
+    check("Esc, dann Tab", "Esc, dann Tab\tEditor verlassen" in rows, rows)
+    d.execute_script("document.querySelector('#keys-overlay .settings-group-toggle').click()"); time.sleep(0.2)
+    check("Rubrik klappt ein", d.execute_script("return document.querySelector('#keys-overlay .settings-group').classList.contains('collapsed')"))
+    d.execute_script("document.getElementById('keys-close-btn').click(); openAdmin()"); time.sleep(0.5)
+    d.execute_script("closeAdmin ? closeAdmin() : null; document.getElementById('help-keys-btn').click()"); time.sleep(0.3)
+    shut = d.execute_script("return [...document.querySelectorAll('#keys-overlay .settings-group')].filter(g => g.classList.contains('collapsed')).length")
+    check("nach dem Verwaltungsbereich wieder alle offen", shut == 0, shut)
     d.execute_script("document.getElementById('keys-close-btn').click()"); time.sleep(0.2)
     check("Schließen", d.execute_script("return document.getElementById('keys-overlay').classList.contains('hidden')"))
 finally:

@@ -190,6 +190,7 @@ L = optionlist.OptionList([
     {"name": "services.pipewire.pulse.enable", "type": "boolean", "default": False},
     {"name": "services.printing.enable", "type": "boolean", "default": False},
     {"name": "services.openssh.enable", "type": "boolean", "default": False},
+    {"name": "services.cupsprint.enable", "type": "boolean", "default": False},
     {"name": "time.timeZone", "type": "null or string", "default": None,
      "example": {"_type": "literalExpression", "text": '"America/New_York"'}},
     {"name": "networking.hostName", "type": "string", "default": "nixos"},
@@ -208,9 +209,15 @@ check("unter services.pipewire: alsa, enable, pulse", names(r) == ["alsa", "enab
 check("alsa ist Gruppe, enable Option", r[0]["group"] and not r[1]["group"] and r[1]["type"] == "boolean", r)
 check("Ja/Nein-Option: Wert true", r[1]["value"] == "true", r[1])
 r = L.children("services", "p")
-check("services + p: erst Anfang (pipewire, printing), dann mittendrin (openssh)", names(r) == ["pipewire", "printing", "openssh"], names(r))
-r = L.children("services", "SH")
-check("Groß/klein egal, auch mitten im Namen", names(r) == ["openssh"], names(r))
+check("services + p: nur Wortanfang (pipewire, printing), nicht openssh", names(r) == ["pipewire", "printing"], names(r))
+r = L.children("services", "sh")
+check("zwei Zeichen: Wortmitte zählt noch nicht", names(r) == [], names(r))
+r = L.children("services", "SSH")
+check("ab drei Zeichen ohne Treffer am Anfang: Wortmitte, Groß/klein egal", names(r) == ["openssh"], names(r))
+r = L.children("services", "pri")
+check("Treffer am Anfang verdrängt Wortmitte (nicht cupsprint)", names(r) == ["printing"], names(r))
+r = L.children("services", "rint")
+check("ohne Treffer am Anfang: alle mit rint", names(r) == ["cupsprint", "printing"], names(r))
 r = L.children("", "ti")
 check("oberste Ebene: time", names(r) == ["time"] and r[0]["group"], r)
 r = L.children("time", "")

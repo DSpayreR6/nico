@@ -1,9 +1,10 @@
 """Option list for the info window (optionlist.py, Martin 2026-12-18).
 
-The list is built on request of the interface – the first time with a
-"please wait" window – and kept in memory; looking an option up is then
-instant. Reading the Nix store for it needs the release read_host_options
-(hostread.py), asked once when the text mode or the brick editor opens.
+The list is built on request of the interface – in the background, a slow
+build with a message at the bottom right – and kept in memory; looking an
+option up is then instant. Reading the Nix store for it needs the release
+read_host_options (hostread.py), asked once when the text mode or the brick
+editor opens.
 """
 from pathlib import Path
 
@@ -79,7 +80,7 @@ def register(app, ctx):
     @app.route("/api/options/info", methods=["POST"])
     def options_info():
         """The option for an attribute path. `stale`: no list in memory yet –
-        the interface calls prepare first (with its wait window). An outdated
+        the interface starts prepare in the background. An outdated
         list answers while the new one is built (optionlist.current)."""
         if err := _check_csrf(): return err
         nixos_dir, err = _require_setup()

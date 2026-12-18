@@ -210,6 +210,7 @@ def _run_nix(nixos_dir: str, host: str, is_flake: bool, kind: str) -> list:
 
 
 LIMIT = 50                      # suggestions per answer (stage 2)
+MID_MIN = 3                     # typed characters before a match inside a name counts
 
 
 class OptionList:
@@ -246,8 +247,10 @@ class OptionList:
         `partial`. An entry is a group (more names follow), an option (it
         ends here) or both. A pattern part (`<name>`, `*`) matches any
         written name; a pattern as the next name cannot be suggested.
-        Names starting with `partial` (case ignored) come first, then
-        those containing it; each block in alphabetical order."""
+        Only names starting with `partial` (case ignored), alphabetical.
+        Names merely containing it count only from MID_MIN typed characters
+        and only when nothing starts with it - one typed "x" listed every
+        name with an x somewhere (VM test 2026-12-18)."""
         pre = split_path(prefix)
         n = len(pre)
         low = (partial or "").lower()
@@ -279,12 +282,13 @@ class OptionList:
                     continue
                 add(nxt, entry if len(parts) == n + 1 else None)
 
-        def rank(item):
-            nm = item["name"].lower()
-            return (0 if nm.startswith(low) else 1, nm)
+        items = sorted(found.values(), key=lambda i: i["name"].lower())
+        starts = [i for i in items if i["name"].lower().startswith(low)]
+        if starts or len(low) < MID_MIN:
+            items = starts
 
         out = []
-        for item in sorted(found.values(), key=rank)[:limit]:
+        for item in items[:limit]:
             opt = item["option"]
             out.append({"name": item["name"],
                         "group": item["group"],

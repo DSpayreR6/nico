@@ -162,6 +162,11 @@ try:
     # NiCo reacts to movement: off the text first, then onto the option.
     d.execute_script("arguments[0].dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX:1, clientY:1}))", ta)
     hover_on(ta, "services.openssh.enable"); time.sleep(1.2)
+    # Without a list nothing waits (Martin, 2026-12-18): the first touch
+    # starts the build in the background and shows nothing yet.
+    check("ohne Liste: noch nichts, kein Wartefenster", popup() is None and not d.execute_script("return document.querySelector('.overlay:not(.hidden) .dialog-title')"), popup())
+    d.execute_script("arguments[0].dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX:1, clientY:1}))", ta)
+    hover_on(ta, "services.openssh.enable"); time.sleep(1.2)
     txt = popup() or ""
     check("Fenster erscheint", "services.openssh.enable" in txt, txt[:80])
     check("Typ und Standard", "boolean" in txt and "false" in txt and "Standard" in txt, txt[:200])

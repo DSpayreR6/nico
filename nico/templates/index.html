@@ -1564,40 +1564,47 @@
   <div id="keys-overlay" class="overlay hidden">
     <div class="modal about-modal keys-modal">
       <h2 class="about-title" data-i18n="keys.title">Tastenkürzel</h2>
-      <table class="about-table keys-table">
-        <tr>
-          <td><kbd><span data-i18n="keys.ctrl">Strg</span>+F</kbd></td>
-          <td data-i18n="keys.find"></td>
-        </tr>
-        <tr>
-          <td><kbd><span data-i18n="keys.ctrl">Strg</span>+S</kbd></td>
-          <td data-i18n="keys.save"></td>
-        </tr>
-        <tr>
-          <td><kbd>F1</kbd></td>
-          <td data-i18n="keys.f1"></td>
-        </tr>
-        <tr>
-          <td><span data-i18n="keys.mouseKey">Maus auf einer Option</span></td>
-          <td data-i18n="keys.mouse"></td>
-        </tr>
-        <tr>
-          <td><kbd>Tab</kbd></td>
-          <td data-i18n="keys.tab"></td>
-        </tr>
-        <tr>
-          <td><kbd>↑</kbd> <kbd>↓</kbd></td>
-          <td data-i18n="keys.arrows"></td>
-        </tr>
-        <tr>
-          <td><kbd>Enter</kbd></td>
-          <td data-i18n="keys.enter"></td>
-        </tr>
-        <tr>
-          <td><kbd>Esc</kbd></td>
-          <td data-i18n="keys.esc"></td>
-        </tr>
-      </table>
+      <!-- Three groups that fold like the settings (.settings-group, the
+           fold handler in admin.js); open, as all fits one screen
+           (Martin, 2026-12-18). -->
+      <div class="settings-group">
+        <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+          <span data-i18n="keys.groupGeneral"></span>
+        </div>
+        <div class="settings-group-body">
+          <table class="about-table keys-table">
+            <tr><td><kbd><span data-i18n="keys.ctrl">Strg</span>+F</kbd></td><td data-i18n="keys.find"></td></tr>
+            <tr><td><kbd><span data-i18n="keys.ctrl">Strg</span>+S</kbd></td><td data-i18n="keys.save"></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+          <span data-i18n="keys.groupEditor"></span>
+        </div>
+        <div class="settings-group-body">
+          <table class="about-table keys-table">
+            <tr><td><kbd>F1</kbd></td><td data-i18n="keys.f1"></td></tr>
+            <tr><td><span data-i18n="keys.mouseKey"></span></td><td data-i18n="keys.mouse"></td></tr>
+            <tr><td><kbd>Esc</kbd></td><td data-i18n="keys.escInfo"></td></tr>
+            <tr><td><kbd>Tab</kbd></td><td data-i18n="keys.indent"></td></tr>
+            <tr><td><kbd>Esc</kbd>, <span data-i18n="keys.then">dann</span> <kbd>Tab</kbd></td><td data-i18n="keys.leave"></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+          <span data-i18n="keys.groupList"></span>
+        </div>
+        <div class="settings-group-body">
+          <table class="about-table keys-table">
+            <tr><td><kbd>Tab</kbd></td><td data-i18n="keys.tab"></td></tr>
+            <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td data-i18n="keys.arrows"></td></tr>
+            <tr><td><kbd>Enter</kbd></td><td data-i18n="keys.enter"></td></tr>
+            <tr><td><kbd>Esc</kbd></td><td data-i18n="keys.escList"></td></tr>
+          </table>
+        </div>
+      </div>
       <div class="confirm-buttons" style="margin-top:20px">
         <button id="keys-close-btn" data-i18n="common.close">Schließen</button>
       </div>

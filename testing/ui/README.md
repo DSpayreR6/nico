@@ -380,12 +380,23 @@ und hat den Fokus; Abbrechen schließt ihn, der Brick bleibt. Profil
 
 ## test_option_complete_ui.py
 
-Vorschläge beim Tippen (Optionsinfo Stufe 2, 2026-12-18), 40 Prüfungen:
+Vorschläge beim Tippen (Optionsinfo Stufe 2, 2026-12-18), 56 Prüfungen:
 was getippt wird (Präfix, Teilname, Wert-Seite, Zeichenkette, Kommentar,
 `{ … }`-Block, HM-Benutzer); im Brick-Editor Tab (Gruppe `name.` und die
 Liste geht weiter, Option `name = true;` mit markiertem Wert), Enter ohne
 Auswahl = neue Zeile, ↓ + Enter, Esc schließt nur die Liste, kein Doppel
 vor `=`, Wert in Anführungszeichen innen markiert, F1 schließt die Liste,
-ausgeschaltet keine Liste; Fenster „Tastenkürzel“ im Hilfe-Menü. Die
-Optionsliste kommt aus einem nachgebildeten `nix eval`. Profil `standard`,
-Port 8816.
+ausgeschaltet keine Liste; nur Wortanfang, Wortmitte ab drei Zeichen; Tab
+ohne Liste rückt ein (mehrere Zeilen: jede, Rückgängig geht), Esc + Tab
+verlässt den Editor; Fenster „Tastenkürzel“ im Hilfe-Menü mit drei offenen,
+einklappbaren Rubriken. Die Optionsliste kommt aus einem nachgebildeten
+`nix eval`. Profil `standard`, Port 8816.
+
+## test_option_build_ui.py
+
+Optionsliste im Hintergrund (VM-Fund 2026-12-18: pro Buchstabe ein
+Wartefenster, nie eine Liste), 14 Prüfungen: HM-Datei und configuration.nix
+mit langsamem `nix eval` – kein Wartefenster, Fokus und Getipptes bleiben,
+„wird erstellt“ und „bereit“ je einmal unten rechts, nix einmal, danach
+Vorschläge; gescheiterte Erstellung: Fehlermeldung einmal, kein neuer
+Versuch. Scheitert auf 374e0d8 mit 6 Fehlern. Profil `standard`, Port 8818.
