@@ -5,10 +5,10 @@ defined in server.create_app() (CSRF check, setup guard, sudo nonces, ...).
 """
 
 from . import (brix, config, files, flake, git, hardware, hm, import_routes,
-               packages, rebuild, symlink)
+               options, packages, rebuild, symlink)
 
 _MODULES = (config, import_routes, brix, flake, rebuild,
-            packages, git, files, hardware, hm, symlink)
+            packages, git, files, hardware, hm, symlink, options)
 
 
 def register_all(app, ctx):

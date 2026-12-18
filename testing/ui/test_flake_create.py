@@ -26,7 +26,7 @@ os.environ["XDG_CONFIG_HOME"] = str(xdg)
 os.environ["XDG_CACHE_HOME"] = str(xdg / "cache")
 (xdg / "nico").mkdir(parents=True)
 (xdg / "nico" / "settings.json").write_text(
-    json.dumps({"nixos_config_dir": str(cfg), "language": "de", "git_sync": False}),
+    json.dumps({"nixos_config_dir": str(cfg), "language": "de", "options_asked": True, "git_sync": False}),
     encoding="utf-8")
 
 from nico import config_manager, generator

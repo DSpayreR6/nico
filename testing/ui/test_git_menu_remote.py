@@ -18,7 +18,7 @@ cfg = pathlib.Path(tempfile.mkdtemp(prefix="nico-cfg-"))
 (cfg / "config.json").write_text(json.dumps({"hosts_dir": "hosts"}), encoding="utf-8")
 (xdg / "nico").mkdir(parents=True)
 (xdg / "nico" / "settings.json").write_text(
-    json.dumps({"nixos_config_dir": str(cfg), "language": "de", "git_sync": False}), encoding="utf-8")
+    json.dumps({"nixos_config_dir": str(cfg), "language": "de", "options_asked": True, "git_sync": False}), encoding="utf-8")
 
 from nico.server import create_app
 from selenium import webdriver

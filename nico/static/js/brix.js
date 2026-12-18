@@ -525,7 +525,7 @@ function openBrixInlineEdit(name, currentContent, wrapEl, bodyWrapper, file = 'c
   editor.appendChild(box);
   editor.appendChild(actions);
   wrapEl.appendChild(editor);
-  attachColoredEditor(textarea, { grow: true });
+  attachColoredEditor(textarea, { grow: true, fileOf: () => file });
 
   const lines = currentContent.split('\n');
   const line  = Math.max(0, Math.min(at?.line ?? 0, lines.length - 1));

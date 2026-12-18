@@ -83,7 +83,7 @@ def build(profile: str, base: Path) -> Path:
 
     (xdg / "nico" / "settings.json").write_text(json.dumps(
         {"nixos_config_dir": str(cfg), "language": "de", "theme": "auto",
-         "git_sync": False, "git_status_only": False}, indent=2), encoding="utf-8")
+         "options_asked": True, "git_sync": False, "git_status_only": False}, indent=2), encoding="utf-8")
     (cfg / "config.json").write_text(json.dumps(
         {"hosts_dir": "hosts", "hm_dir": "home"}, indent=2), encoding="utf-8")
 

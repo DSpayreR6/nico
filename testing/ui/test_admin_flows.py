@@ -28,7 +28,7 @@ os.environ["XDG_CACHE_HOME"] = str(xdg / "cache")
 (xdg / "nico").mkdir(parents=True)
 SETTINGS = xdg / "nico" / "settings.json"
 SETTINGS.write_text(json.dumps(
-    {"nixos_config_dir": str(cfg), "language": "de", "git_sync": False,
+    {"nixos_config_dir": str(cfg), "language": "de", "options_asked": True, "git_sync": False,
      "git_status_only": False}), encoding="utf-8")
 (cfg / "config.json").write_text(json.dumps({"hosts_dir": "hosts"}), encoding="utf-8")
 

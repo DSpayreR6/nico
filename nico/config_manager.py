@@ -143,6 +143,10 @@ DEFAULT_APP_SETTINGS = {
     "read_host_profile":     False,
     # The channel list from the network (2026-12-15), see hostread.py.
     "read_net_channels":     False,
+    # The option list for the info window (2026-12-18), see hostread.py;
+    # options_asked: the one question (yes/no) was answered.
+    "read_host_options":     False,
+    "options_asked":         False,
 }
 
 # Default config settings (travel with the config)

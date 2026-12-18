@@ -2861,6 +2861,28 @@ button:disabled {
   white-space: pre-line;
   box-shadow: 0 4px 16px rgba(0,0,0,.4);
 }
+/* Option info in the editors (optioninfo.js, 2026-12-18): the ⓘ bubble,
+   wider, with the option's fields; scrolls when the description is long. */
+.info-tip-popup.opt-info {
+  max-width: 520px;
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: normal;
+}
+.opt-info-name { font-family: var(--mono, monospace); color: var(--blue); margin-bottom: 6px; }
+.opt-info-ro   { font-family: inherit; color: var(--overlay1); font-size: 11px; }
+.opt-info-row  { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.opt-info-label { color: var(--overlay1); min-width: 70px; flex-shrink: 0; }
+.opt-info-code {
+  margin: 0;
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.opt-info-desc { margin-top: 6px; border-top: 1px solid var(--surface1); padding-top: 6px; }
+.opt-info-desc p { margin: 0 0 6px; }
+.opt-info code { font-family: var(--mono, monospace); font-size: 11px; color: var(--text); }
 
 .settings-path-row {
   display: flex;

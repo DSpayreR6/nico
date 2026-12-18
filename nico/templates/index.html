@@ -2194,6 +2194,17 @@
                 <span class="toggle-track"><span class="toggle-thumb"></span></span>
               </span>
             </label>
+            <!-- 2026-12-18: the option list for the info window (optionlist.py). -->
+            <label class="toggle-row" for="setting-read-options" style="margin-top:8px">
+              <span class="settings-label">
+                <span data-i18n="admin.settings.readOptions">Vorschläge für Optionen</span>
+                <button type="button" class="info-tip" data-tip="admin.settings.readOptionsHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </span>
+              <span class="toggle-wrap">
+                <input type="checkbox" id="setting-read-options" data-host-read-setting="read_host_options">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </span>
+            </label>
 
               </div>
             </div>
@@ -2611,6 +2622,7 @@
   <script src="/static/vendor/prism/prism.min.js?v={{ static_v }}"></script>
   <script src="/static/vendor/prism/prism-nix.min.js?v={{ static_v }}"></script>
   <script src="/static/js/core.js?v={{ static_v }}"></script>
+  <script src="/static/js/optioninfo.js?v={{ static_v }}"></script>
   <script src="/static/js/setup.js?v={{ static_v }}"></script>
   <script src="/static/js/git.js?v={{ static_v }}"></script>
   <script src="/static/js/hardware.js?v={{ static_v }}"></script>

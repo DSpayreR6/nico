@@ -1887,6 +1887,7 @@ const Sidebar = (() => {
     _paintTextEditor = attachColoredEditor(ta, {
       afterHighlight: () => Search.remark(ta),
       afterBrackets:  (view, code) => _showParseError(ta, view, code),
+      fileOf:         () => _rawEditPath,
     });
   }
 

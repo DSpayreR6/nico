@@ -1035,8 +1035,10 @@ function initNixosLinks() {
  *  Expects `ta` next to a `.text-editor-view > code` in a `.text-editor`.
  *  Used by the text mode (sidebar.js, with search and Nix's error spot as
  *  hooks) and by the brick editor (brix.js, with `grow`: as tall as its text,
- *  so only the preview scrolls – Martin, 2026-11-25). Returns the repaint. */
-function attachColoredEditor(ta, { afterHighlight, afterBrackets, grow = false } = {}) {
+ *  so only the preview scrolls – Martin, 2026-11-25). `fileOf()` names the
+ *  file the text belongs to, for the option info (optioninfo.js). Returns
+ *  the repaint. */
+function attachColoredEditor(ta, { afterHighlight, afterBrackets, grow = false, fileOf = null } = {}) {
   const view = ta.parentElement.querySelector('.text-editor-view');
   const code = view?.querySelector('code');
   if (!view || !code) return null;
@@ -1090,6 +1092,9 @@ function attachColoredEditor(ta, { afterHighlight, afterBrackets, grow = false }
   fitHeight();
   paint();
   fit();
+  // Option info on hover and F1 (optioninfo.js, 2026-12-18) - every
+  // colored editor, so the text mode and the brick editor alike.
+  if (typeof OptionInfo !== 'undefined') OptionInfo.attach(ta, fileOf);
   return paint;
 }
 

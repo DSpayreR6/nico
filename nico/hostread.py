@@ -30,6 +30,11 @@ function needs it and all of them in the settings:
                exception from 2026-07-03 older than the rule above). Not this
                machine but the network - same switch, own group in the
                settings. Off: the built-in list in server.py.
+  OPTIONS      the nixpkgs of the config (and its other inputs) in the Nix
+               store, evaluated by `nix eval` for the option list of the
+               info window in the text mode and the brick editor
+               (optionlist.py, Martin 2026-12-18). Asked once, yes or no,
+               when the text mode or the brick editor first opens.
 
 Not behind a switch, because the user's own click is the consent: the import
 from /etc/nixos, creating the /etc/nixos symlink, and /proc/meminfo, read only
@@ -48,7 +53,8 @@ HARDWARE    = "read_host_hardware"
 GENERATIONS = "read_host_generations"
 PROFILE     = "read_host_profile"
 NET_CHANNELS = "read_net_channels"
-KINDS = (VALIDATOR, HARDWARE, GENERATIONS, PROFILE, NET_CHANNELS)
+OPTIONS     = "read_host_options"
+KINDS = (VALIDATOR, HARDWARE, GENERATIONS, PROFILE, NET_CHANNELS, OPTIONS)
 
 # The answer of a route that would have to read and may not.
 ERR_OFF = "ERR_HOST_READ_OFF"
@@ -82,7 +88,7 @@ def allowed(kind: str) -> bool:
 
 
 def state() -> dict:
-    """{kind: bool} for all five switches, for the frontend - the stored
+    """{kind: bool} for all six switches, for the frontend - the stored
     ones only, a release once is not a setting."""
     from . import config_manager
     try:

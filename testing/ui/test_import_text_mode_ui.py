@@ -29,7 +29,7 @@ os.environ["XDG_CONFIG_HOME"] = str(xdg)
 os.environ["XDG_CACHE_HOME"] = str(xdg / "cache")
 (xdg / "nico").mkdir(parents=True)
 (xdg / "nico" / "settings.json").write_text(json.dumps(
-    {"nixos_config_dir": str(cfg), "language": "de", "git_sync": True,
+    {"nixos_config_dir": str(cfg), "language": "de", "options_asked": True, "git_sync": True,
      "git_status_only": False}), encoding="utf-8")
 
 ORIG = """# Edit this configuration file to define what should be installed on
