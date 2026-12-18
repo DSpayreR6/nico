@@ -1069,8 +1069,11 @@ def read_config_file(nixos_dir: str, rel_path: str, *, persist_stamp: bool = Tru
 
     # Not for a file changed outside: the user is about to be asked whether
     # it may be restructured, and has to see it as it is. Not for a foreign
-    # file either: the editor shows it byte for byte.
-    if ftype == "hm" and not outside and not foreign:
+    # file either: the editor shows it byte for byte. Not in text mode: the
+    # text editor shows the file as it is, and the regenerated header carried
+    # #p – the switch to text wrote #r and the reload showed the panel again
+    # (VM test 2026-12-18, Martin: "der Schalter geht gleich wieder zurück").
+    if ftype == "hm" and not outside and not foreign and mode != "r":
         try:
             content, _ = normalize_hm_content(content)
         except Exception:
