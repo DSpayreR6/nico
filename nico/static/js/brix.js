@@ -107,9 +107,30 @@ async function insertBrix() {
   showToast(t('brix.inserted', data.brick_name));
 
   await _refreshPreviewForFile(_brixTargetFile);
+  _openNewBrick(data.brick_name, _brixTargetFile);
+}
 
-  const brickEl = document.querySelector(`[data-brick-name="${CSS.escape(data.brick_name)}"]`);
-  brickEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+/** A new brick opens in its editor right away (Martin, 2026-12-18: "optisch
+ *  manchmal schwer zu finden"). Sections start collapsed, so the brick often
+ *  landed in a closed one; and the first match in the DOM could sit in a
+ *  hidden preview tab. Open its section and the brick, scroll it to the
+ *  middle, then click its body – the same editor as a click by hand. */
+function _openNewBrick(name, file) {
+  const wrap = [...document.querySelectorAll('.code-brix[data-brick-name]')]
+    .find(el => el.dataset.brickName === name
+             && (el.closest('[id^="preview-"]') || el).offsetParent !== null);
+  if (!wrap) return;
+  const section = wrap.closest('.code-section');
+  if (section?.classList.contains('collapsed')) toggleSection(section.dataset.section, { scroll: false });
+  if (wrap.classList.contains('collapsed')) toggleBrix(name, wrap);
+  wrap.scrollIntoView({ block: 'center' });
+  const body = wrap.querySelector('.brix-editable');
+  if (!body || wrap.querySelector('.brix-inline-editor')) return;
+  // A click on the first body line: the editor puts the caret there.
+  const nums = body.querySelector('.line-nums');
+  const top  = nums ? nums.getBoundingClientRect().top : body.getBoundingClientRect().top;
+  const lh   = nums ? (parseFloat(getComputedStyle(nums).lineHeight) || 21.45) : 21.45;
+  body.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: top + lh * 1.5 }));
 }
 
 // ── Nix-Brick löschen ───────────────────────────────────────────────────────

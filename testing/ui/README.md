@@ -369,3 +369,11 @@ Datei; in den Einstellungen steht die Auswahl auf Profi, Panel zeigt Spalte,
 Formular und Schalter wieder, zurück auf Profi blendet sie aus; die
 Importfrage hat vier Knöpfe, Textmodus vorgewählt. Legt Config und XDG
 selbst an, Port 8859. Gegenstück ohne Browser: `testing/routes/test_pro_mode.py`.
+
+## test_brick_new_opens.py
+
+Neuer Brick öffnet sofort seinen Editor (2026-12-18), 21 Prüfungen: nach dem
+Einfügen in configuration.nix (TAIL und SERV) und in home/martin.nix sind
+Abschnitt und Brick aufgeklappt, der Editor ist offen, im sichtbaren Bereich
+und hat den Fokus; Abbrechen schließt ihn, der Brick bleibt. Profil
+`standard`, Port 8815.
