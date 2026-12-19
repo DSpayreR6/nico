@@ -94,6 +94,43 @@ check("notes.txt weiter da", (cfg / "notes.txt").read_text() == "alt\n")
 check("Arbeitsbaum sauber", git(cfg, "status", "--porcelain").stdout.strip() == "",
       git(cfg, "status", "--porcelain").stdout)
 
+print("\n4. Private Datei übernommen, danach scheitert ein späterer Schritt")
+# Codex-Nachprüfung 2026-12-19 (Restbefund 05): die 0600-Datei kam als 0644
+# zurück. notes.txt wird erfolgreich übernommen, z.nix (danach) scheitert.
+cfg = Path(tempfile.mkdtemp(prefix="nico-rb-"))
+(cfg / "configuration.nix").write_text("{ ... }:\n{\n  # A\n}\n", encoding="utf-8")
+(cfg / "notes.txt").write_text("alt\n", encoding="utf-8")
+(cfg / "z.nix").write_text("{ a = 1; }\n", encoding="utf-8")
+for x in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "A"]):
+    git(cfg, *x)
+a = git(cfg, "rev-parse", "HEAD").stdout.strip()
+git(cfg, "rm", "-q", "--cached", "notes.txt")
+(cfg / ".gitignore").write_text("notes.txt\n", encoding="utf-8")
+(cfg / "z.nix").write_text("{ a = 2; }\n", encoding="utf-8")
+for x in (["add", "-A"], ["commit", "-q", "-m", "B"]):
+    git(cfg, *x)
+os.chmod(cfg / "notes.txt", 0o600)
+calls = []
+def failing_z(args, cwd, **kw):
+    if args[:1] == ["checkout"] and args[-1] == "notes.txt":
+        calls.append("notes")
+    if args[:1] == ["checkout"] and args[-1] == "z.nix":
+        return 1, "simulated failure"
+    return real_run(args, cwd, **kw)
+git_manager._run = failing_z
+try:
+    ok, msg = git_manager.rollback(str(cfg), a[:7])
+finally:
+    git_manager._run = real_run
+check("notes.txt wurde vorher übernommen", calls == ["notes"], calls)
+check("ERR_ROLLBACK_UNDONE", msg.startswith("ERR_ROLLBACK_UNDONE"), msg)
+check("notes.txt: Inhalt gleich", (cfg / "notes.txt").read_text() == "alt\n")
+mode = (cfg / "notes.txt").stat().st_mode & 0o777
+check("notes.txt: Rechte weiter 0600", mode == 0o600, oct(mode))
+check("notes.txt weiter unversioniert",
+      git(cfg, "ls-files", "notes.txt").stdout.strip() == "")
+check("z.nix auf Stand B", "a = 2" in (cfg / "z.nix").read_text())
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FEHLER")

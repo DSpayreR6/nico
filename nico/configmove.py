@@ -137,7 +137,7 @@ def _flush_tree(root: Path) -> None:
 
 def _digest(path: str) -> str:
     h = hashlib.sha256()
-    with open(path, "rb") as fh:
+    with open(path, "rb") as fh:  # link-checked
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()

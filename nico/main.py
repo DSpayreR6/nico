@@ -98,7 +98,7 @@ def _load_theme_css() -> str:
     if not toml_path.exists():
         toml_path = themes_dir / default / "theme.toml"
     try:
-        with open(toml_path, "rb") as f:
+        with open(toml_path, "rb") as f:  # outside-config
             data = tomllib.load(f)
         css_vars = "\n".join(f"  --{k}: {v};" for k, v in data.get("vars", {}).items())
         return f":root {{\n{css_vars}\n}}"
@@ -125,7 +125,7 @@ def _version_note(running: tuple, started: tuple, lang: str) -> str:
     lang_dir = Path(__file__).resolve().parent / "static" / "lang"
     for name in (lang, "en"):
         try:
-            text = json.loads((lang_dir / f"{name}.json").read_text(encoding="utf-8"))[
+            text = json.loads((lang_dir / f"{name}.json").read_text(encoding="utf-8"))[  # outside-config
                 "running.versionDiffers"]
             break
         except (OSError, ValueError, KeyError):
@@ -258,7 +258,7 @@ def _running_texts(lang: str) -> dict:
     texts: dict = {}
     for name in ("en", lang):                       # later wins
         try:
-            data = json.loads((lang_dir / f"{name}.json").read_text(encoding="utf-8"))
+            data = json.loads((lang_dir / f"{name}.json").read_text(encoding="utf-8"))  # outside-config
         except (OSError, ValueError):
             continue
         for key in _RUNNING_KEYS.values():

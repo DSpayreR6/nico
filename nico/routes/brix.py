@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from ..brix import (extract_brick_blocks, format_brick, next_order_for_section,
                     check_bracket_balance, deactivate_body, activate_body, valid_section,
                     is_reserved_brick)
@@ -183,7 +184,7 @@ def register(app, ctx):
             # there before.
             fpath = Path(nixos_dir) / fname
             if fpath.exists():
-                on_disk = extract_brick_blocks(fpath.read_text(encoding="utf-8"))
+                on_disk = extract_brick_blocks(configfiles.read_text(fpath))
                 b = on_disk.get(name)
                 if b is not None and b.get("inactive", False):
                     errs = check_bracket_balance(activate_body(_brick_body(b["text"])))
@@ -248,7 +249,7 @@ def register(app, ctx):
         # Pre-check current state
         fpath = Path(nixos_dir) / fname
         if fpath.exists():
-            existing = extract_brick_blocks(fpath.read_text(encoding="utf-8"))
+            existing = extract_brick_blocks(configfiles.read_text(fpath))
             if old_name not in existing:
                 return jsonify({"error": "ERR_BRICK_NOT_FOUND"}), 404
             if new_name != old_name and new_name in existing:

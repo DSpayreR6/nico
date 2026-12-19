@@ -25,7 +25,7 @@ def get_version() -> str:
     stamped = Path(__file__).resolve().parent / "VERSION"
     try:
         if stamped.is_file():
-            value = stamped.read_text(encoding="utf-8").strip()
+            value = stamped.read_text(encoding="utf-8").strip()  # outside-config
             if value:
                 return value
     except OSError:
@@ -34,7 +34,7 @@ def get_version() -> str:
     flake = Path(__file__).resolve().parent.parent / "flake.nix"
     try:
         if flake.is_file():
-            match = _VERSION_RE.search(flake.read_text(encoding="utf-8"))
+            match = _VERSION_RE.search(flake.read_text(encoding="utf-8"))  # outside-config
             if match:
                 return match.group(1)
     except OSError:
@@ -54,7 +54,7 @@ def get_revision() -> str:
     stamped = Path(__file__).resolve().parent / "REVISION"
     try:
         if stamped.is_file():
-            value = stamped.read_text(encoding="utf-8").strip()
+            value = stamped.read_text(encoding="utf-8").strip()  # outside-config
             if value and value != "unknown":
                 return value
     except OSError:

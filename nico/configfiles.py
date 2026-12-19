@@ -121,6 +121,27 @@ def refuse_link_out(path: str | Path, root: str | Path | None = None) -> None:
     raise LinkOutError(rel_s)
 
 
+# ── The one way to read a file that may lie in the config ───────────────────
+# Every read of a config file goes through these two (Codex re-check
+# 2026-12-19, rest of finding 06: some twenty direct reads of flake.nix and
+# configuration.nix still followed a link out). A path outside the config
+# passes unchecked, so they are safe for any path. Reads of NiCo's own or
+# system files carry `# outside-config` instead;
+# testing/routes/test_read_guard.py fails on any other direct read.
+
+def read_text(path: str | Path, root: str | Path | None = None,
+              errors: str | None = None) -> str:
+    refuse_link_out(path, root)
+    if errors:
+        return Path(path).read_text(encoding="utf-8", errors=errors)  # link-checked
+    return Path(path).read_text(encoding="utf-8")  # link-checked
+
+
+def read_bytes(path: str | Path, root: str | Path | None = None) -> bytes:
+    refuse_link_out(path, root)
+    return Path(path).read_bytes()  # link-checked
+
+
 def link_leaves(path: Path, root: Path) -> bool:
     """True for a symlink whose target lies outside `root` (or cannot be
     resolved - a loop, a dangling link: not something to follow either)."""
@@ -214,7 +235,7 @@ def nix_state(nixos_dir: str | Path) -> dict[str, str]:
     out = {}
     for rel, p in scan(nixos_dir).files:
         try:
-            out[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+            out[rel] = hashlib.sha256(read_bytes(p)).hexdigest()
         except OSError:
             out[rel] = ""
     return out
@@ -261,7 +282,7 @@ def nix_paths(path: Path, rel: str, root: Path, *, move: bool = False) -> list[L
     """Path literals in a .nix file that point outside the config (and, when
     moving, absolute ones into it)."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_text(path)
     except (OSError, UnicodeDecodeError):
         return []
     from .importer import _mask_literals     # importer uses this module

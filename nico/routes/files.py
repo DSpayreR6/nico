@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from .. import atomic, config_manager, git_manager, importer, outside
 from ..hardware import _keep_replaced
 from ..core import (
@@ -188,6 +189,8 @@ def register(app, ctx):
                 # deleted, and with it the only copy of an earlier state
                 # (revision 2026-11-10, B45 – the second place after B26).
                 _keep_replaced(dst)
+            # copy2 writes through a link at the target (finding 06).
+            configfiles.refuse_link_out(dst)
             shutil.copy2(src, dst)
         except PermissionError:
             return jsonify({"error": "ERR_IMPORT_PERMISSION"}), 403
@@ -433,7 +436,7 @@ def register(app, ctx):
         except ValueError:
             return None, (jsonify({"error": "ERR_SYSTEM_PATH"}), 403)
         try:
-            content = target.read_text(encoding="utf-8")
+            content = configfiles.read_text(target)
         except OSError:
             return None, (jsonify({"error": "ERR_FILE_READ"}), 500)
         return (target, content, bool(_outside_status(nixos_dir, rel, content)
@@ -542,7 +545,7 @@ def register(app, ctx):
             return jsonify({"error": "ERR_FILE_NOT_FOUND"}), 404
 
         try:
-            content = target.read_text(encoding="utf-8")
+            content = configfiles.read_text(target)
         except OSError:
             return jsonify({"error": "ERR_FILE_READ"}), 500
 
@@ -703,7 +706,7 @@ def register(app, ctx):
             if target.suffix != '.nix':
                 return jsonify({"error": "ERR_NOT_NIX"}), 400
             try:
-                existing = target.read_text(encoding='utf-8') if target.exists() else ''
+                existing = configfiles.read_text(target) if target.exists() else ''
             except OSError:
                 existing = ''
             # Refuse to overwrite NiCo-managed files unless explicitly in raw mode.
@@ -806,7 +809,7 @@ def register(app, ctx):
                 return jsonify({"ok": True, "file_type": _FILENAME_TYPE_HINTS.get(target.name) or ftype})
 
             try:
-                content = target.read_text(encoding="utf-8")
+                content = configfiles.read_text(target)
             except OSError:
                 return jsonify({"error": "ERR_FILE_READ"}), 500
 
@@ -863,7 +866,7 @@ def register(app, ctx):
                 return jsonify({"error": "ERR_NOT_NIX"}), 400
 
             try:
-                current = target.read_text(encoding="utf-8")
+                current = configfiles.read_text(target)
             except OSError:
                 return jsonify({"error": "ERR_FILE_READ"}), 500
 

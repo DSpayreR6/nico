@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from .. import atomic, config_manager, generator, git_manager, importer, validator
 from ..brix import extract_brick_blocks
 from ..core import flake_is_managed as _flake_is_managed
@@ -45,7 +46,7 @@ def register(app, ctx):
         flake_path = Path(nixos_dir) / "flake.nix"
         mappable = False
         try:
-            flake_content = flake_path.read_text(encoding="utf-8")
+            flake_content = configfiles.read_text(flake_path)
             mappable = importer.flake_unmappable(flake_content) is None
             if mappable:
                 # Parse flake.nix for up-to-date host data
@@ -90,7 +91,7 @@ def register(app, ctx):
             return jsonify({"error": "ERR_FLAKE_EXISTS"}), 409
         if conf_path.is_file():
             try:
-                if importer.config_unmappable(conf_path.read_text(encoding="utf-8")):
+                if importer.config_unmappable(configfiles.read_text(conf_path)):
                     return jsonify({"error": "ERR_NOT_MAPPABLE",
                                     "file": "configuration.nix"}), 409
             except OSError:
@@ -105,7 +106,7 @@ def register(app, ctx):
         host_default = host_dir / "default.nix"
         if host_default.is_file():
             try:
-                if importer.config_unmappable(host_default.read_text(encoding="utf-8")):
+                if importer.config_unmappable(configfiles.read_text(host_default)):
                     return jsonify({"error": "ERR_NOT_MAPPABLE",
                                     "file": str(host_default.relative_to(root))}), 409
             except OSError:
@@ -185,11 +186,11 @@ def register(app, ctx):
         flake_path = Path(nixos_dir) / "flake.nix"
         if not flake_path.exists():
             return jsonify({"error": "ERR_NO_FLAKE"}), 400
-        if not _flake_is_managed(flake_path.read_text(encoding="utf-8")):
+        if not _flake_is_managed(configfiles.read_text(flake_path)):
             return jsonify({"error": "ERR_EXTERNAL_FLAKE"}), 400
 
         data = config_manager.load_config(nixos_dir) or {}
-        flake_content = flake_path.read_text(encoding="utf-8")
+        flake_content = configfiles.read_text(flake_path)
         data.update(importer.parse_flake_nix(flake_content))
         data["flake_brick_blocks"] = importer.ensure_flake_host_bricks(
             flake_content, extract_brick_blocks(flake_content)
@@ -254,11 +255,11 @@ def register(app, ctx):
         flake_path = Path(nixos_dir) / "flake.nix"
         if not flake_path.exists():
             return jsonify({"error": "ERR_NO_FLAKE"}), 400
-        if not _flake_is_managed(flake_path.read_text(encoding="utf-8")):
+        if not _flake_is_managed(configfiles.read_text(flake_path)):
             return jsonify({"error": "ERR_EXTERNAL_FLAKE"}), 400
 
         data = config_manager.load_config(nixos_dir) or {}
-        flake_content = flake_path.read_text(encoding="utf-8")
+        flake_content = configfiles.read_text(flake_path)
         data.update(importer.parse_flake_nix(flake_content))
         brix = importer.ensure_flake_host_bricks(flake_content, extract_brick_blocks(flake_content))
         data["flake_brick_blocks"] = brix

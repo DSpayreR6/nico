@@ -109,6 +109,49 @@ atomic.write_text(etc / "configuration.nix", "{ y = 2; }\n")
 check("durchgeschrieben", (cfg / "b.nix").read_text() == "{ y = 2; }\n")
 check("Link bleibt Link", (etc / "configuration.nix").is_symlink())
 
+print("\n6. flake.nix nach außen: kein einziger Lesezugriff "
+      "(Codex-Nachprüfung 2026-12-19, Restbefund 06)")
+import io  # noqa: E402
+config_manager.save_config(str(cfg), {"hostname": "vm", "username": "nico"})
+flake_text = generator.generate_flake_nix(
+    {"hostname": "vm", "username": "nico", "flake_hosts": []}, nixos_dir=str(cfg))
+(out / "flake.nix").write_text(flake_text, encoding="utf-8")
+(cfg / "flake.nix").symlink_to(out / "flake.nix")
+target = (out / "flake.nix").resolve()
+opened = []
+real_open = io.open
+def counting_open(file, *a, **kw):
+    try:
+        if Path(file).resolve() == target:
+            opened.append(str(file))
+    except (TypeError, OSError):
+        pass
+    return real_open(file, *a, **kw)
+io.open = counting_open
+import builtins  # noqa: E402
+real_builtin_open = builtins.open
+builtins.open = counting_open
+try:
+    for url in ("/api/flake/hosts", "/api/config"):
+        opened.clear()
+        r = client.get(url, headers=hdr)
+        check(f"{url}: null Zugriffe auf das Ziel", not opened, opened)
+        check(f"{url}: Hinweis nennt flake.nix", r.headers.get("X-NiCo-Link-Out") == "flake.nix",
+              (r.status_code, r.headers.get("X-NiCo-Link-Out")))
+finally:
+    io.open = real_open
+    builtins.open = real_builtin_open
+check("fremde flake.nix unverändert", (out / "flake.nix").read_text() == flake_text)
+(cfg / "flake.nix").unlink()
+
+print("\n7. Gegenprobe: flake.nix als Link innerhalb der Config")
+(cfg / "flake-echt.nix").write_text(flake_text, encoding="utf-8")
+(cfg / "flake.nix").symlink_to(cfg / "flake-echt.nix")
+r = client.get("/api/flake/hosts", headers=hdr)
+body = r.get_json(silent=True) or {}
+check("liest weiter", r.status_code == 200 and body.get("flake_mode") is True, (r.status_code, body))
+check("kein Hinweis", r.headers.get("X-NiCo-Link-Out") is None, r.headers.get("X-NiCo-Link-Out"))
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FEHLER")

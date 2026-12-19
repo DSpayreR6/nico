@@ -15,6 +15,7 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template, request
 
+from . import configfiles
 from . import config_manager, git_manager, outside, routes, validator
 from .core import apply_import_result as _apply_import_result_core
 from .core import reimport_flake as _reimport_flake_core
@@ -80,7 +81,7 @@ def _load_theme_css(theme_name: str) -> str:
     if not toml_path.exists():
         toml_path = _THEMES_DIR / _DEFAULT_THEME / "theme.toml"
     try:
-        with open(toml_path, "rb") as f:
+        with open(toml_path, "rb") as f:  # outside-config
             data = tomllib.load(f)
         css_vars = "\n".join(
             f"  --{k}: {v};" for k, v in data.get("vars", {}).items()
@@ -151,6 +152,10 @@ def create_app() -> Flask:
             resp.headers["X-NiCo-Link-Out"] = quote(str(link)[:1000], safe="")
         # Changes marked outside NiCo held a checkpoint or a staging back
         # (git_manager.index_marked_outside, finding 11): the page asks.
+        skipped = getattr(g, "nico_checkpoint_skipped", None)
+        if skipped:
+            import json as _json
+            resp.headers["X-NiCo-Checkpoint-Skipped"] = quote(_json.dumps(skipped)[:2000], safe="")
         if getattr(g, "nico_index_marked", False):
             resp.headers["X-NiCo-Index-Marked"] = "1"
         return resp
@@ -251,7 +256,7 @@ def create_app() -> Flask:
         themes = []
         for toml_path in sorted(_THEMES_DIR.glob("*/theme.toml")):
             try:
-                with open(toml_path, "rb") as f:
+                with open(toml_path, "rb") as f:  # outside-config
                     data = tomllib.load(f)
                 themes.append({"id": toml_path.parent.name, "name": data.get("name", toml_path.parent.name)})
             except Exception:
@@ -320,7 +325,7 @@ def create_app() -> Flask:
             # (revision 2026-11-25, S2).
             for _rel, path in configfiles.scan(nixos_dir).files:
                 try:
-                    fmt = get_file_format(path.read_text(encoding="utf-8"))
+                    fmt = get_file_format(configfiles.read_text(path))
                 except Exception:
                     continue
                 if fmt not in SUPPORTED_FORMATS and fmt > FILE_FORMAT:
@@ -434,7 +439,7 @@ def create_app() -> Flask:
             # The config's own files (revision 2026-11-25, S2).
             for rel, path in configfiles.scan(nixos_dir).files:
                 try:
-                    fmt = get_file_format(path.read_text(encoding="utf-8"))
+                    fmt = get_file_format(configfiles.read_text(path))
                 except Exception:
                     continue
                 if fmt not in SUPPORTED_FORMATS and fmt > FILE_FORMAT:
@@ -507,6 +512,9 @@ def create_app() -> Flask:
         if hostread.allowed(hostread.HARDWARE) and hw_src.is_file() and not hw_dst.exists():
             try:
                 import shutil as _shutil
+                # copy2 writes through a link at the target, a dangling
+                # one included (finding 06).
+                configfiles.refuse_link_out(hw_dst)
                 _shutil.copy2(hw_src, hw_dst)
                 hw_copied = True
             except OSError:

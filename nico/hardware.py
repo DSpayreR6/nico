@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from . import configfiles
 from . import atomic
 
 HW_NAME = "hardware-configuration.nix"
@@ -194,7 +195,7 @@ def classify(path: Path, local_ids: set[str] | None = None) -> tuple[str, list[s
     """(verdict, missing, unresolved) for one hardware-configuration.nix."""
     ids = local_device_ids() if local_ids is None else local_ids
     try:
-        content = path.read_text(encoding="utf-8", errors="replace")
+        content = configfiles.read_text(path, errors="replace")
     except OSError:
         return UNKNOWN, [], []
 
@@ -388,7 +389,7 @@ def replace_with_local(target: Path, source: Path | None = None) -> Path:
 
     # Read before moving anything: a failure after the rename would leave the
     # target gone, which is the one outcome this function must never produce.
-    payload = src.read_bytes()
+    payload = configfiles.read_bytes(src)
 
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
@@ -404,7 +405,7 @@ def _keep_replaced(target: Path) -> None:
     A file identical to an existing backup is already kept, so it is left where
     it is and the caller's write replaces it.
     """
-    content = target.read_bytes()
+    content = configfiles.read_bytes(target)
     number = 1
     while True:
         suffix = IMPORT_BAK_SUFFIX if number == 1 else f"{IMPORT_BAK_SUFFIX}.{number}"
@@ -412,7 +413,7 @@ def _keep_replaced(target: Path) -> None:
         if not bak.exists():
             target.replace(bak)
             return
-        if bak.read_bytes() == content:
+        if configfiles.read_bytes(bak) == content:
             return
         number += 1
 
@@ -475,7 +476,7 @@ def stash_hw_files(nixos_dir: str) -> list[dict]:
         if f.verdict == MISMATCH:
             continue
         try:
-            payload = f.path.read_bytes()
+            payload = configfiles.read_bytes(f.path)
         except OSError:
             continue
         try:
@@ -520,7 +521,7 @@ def _stash_entries() -> list[dict]:
     import json
 
     try:
-        entries = json.loads((_stash_dir() / _STASH_META).read_text(encoding="utf-8"))
+        entries = json.loads((_stash_dir() / _STASH_META).read_text(encoding="utf-8"))  # outside-config
     except (OSError, ValueError):
         return []
     if not isinstance(entries, list):
@@ -681,7 +682,7 @@ def candidate_targets(nixos_dir: str) -> list[dict]:
 
 def _content_fp(path: Path) -> str:
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        return hashlib.sha256(configfiles.read_bytes(path)).hexdigest()[:16]
     except OSError:
         return ""
 

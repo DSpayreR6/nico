@@ -36,6 +36,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from . import configfiles
 from . import outside
 
 # Mode for a file that does not exist yet. The temporary file is created 0600,
@@ -154,7 +155,7 @@ class Rollback:
             p = Path(raw)
             # Reading fails here, before anything is written - the caller
             # stops with nothing changed.
-            self._files[p] = p.read_bytes() if p.is_file() else None
+            self._files[p] = configfiles.read_bytes(p) if p.is_file() else None
             self._known[p] = outside.known(p)
             d = p.parent
             while not d.exists():
@@ -168,7 +169,7 @@ class Rollback:
             try:
                 if data is None:
                     p.unlink(missing_ok=True)
-                elif p.is_file() and p.read_bytes() == data:
+                elif p.is_file() and configfiles.read_bytes(p) == data:
                     # Untouched - the failed write was atomic. Writing it
                     # again would only fail again when the disk is full.
                     pass

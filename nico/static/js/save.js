@@ -596,7 +596,6 @@ async function _writeFilesRun() {
       showToast(t('write.success', data.written.join(', ')));
       if (data.push_error) _showGitPushErrorModal(data.push_error, data.push_error_code);
     }
-    if (data.skipped_large?.length) _showSkippedLargeModal(data.skipped_large);
     reportNestedBricks(data.nested);
   } else {
     showToast(tErr(data.error) || t('toast.error'), 'error');

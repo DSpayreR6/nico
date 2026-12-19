@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from .. import atomic, config_manager, git_manager, hm_generator
 from ..core import (
     get_nico_type as _get_nico_type,
@@ -108,7 +109,7 @@ def register(app, ctx):
             return jsonify({"error": "ERR_NOT_HM_FILE"}), 400
 
         try:
-            content = target.read_text(encoding="utf-8")
+            content = configfiles.read_text(target)
         except OSError:
             return jsonify({"error": "ERR_FILE_READ"}), 500
 

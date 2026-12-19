@@ -150,7 +150,7 @@
           <div class="flow">1. 保存 → 点击软盘按钮或按 Ctrl+S，将 .nix 文件写入磁盘。
 2. Dry run → 检查 Nix 能否构建配置（nixos-rebuild dry-build）。
 3. Rebuild → 构建系统，监视器实时显示输出。</div>
-          <p>每次 dry run 和 rebuild 前，<strong>Validator</strong> 都会检查已保存的内容。发现严重错误时会显示错误并停止构建。启用版本控制后，rebuild 前会创建<strong>检查点</strong>。通过<strong>时间机器</strong>可以恢复文件；系统仍会从当前 generation 启动。在 flake 模式下，NiCo 会询问要构建哪台主机。</p>
+          <p>每次 dry run 和 rebuild 前，<strong>Validator</strong> 都会检查已保存的内容。发现严重错误时会显示错误并停止构建。rebuild 本身不会创建<strong>检查点</strong>：rebuild 成功后，监视器会提供创建选项。通过<strong>时间机器</strong>可以将文件恢复到某个检查点；系统仍会从当前 generation 启动。在 flake 模式下，NiCo 会询问要构建哪台主机。</p>
           <p><strong>Rebuild 选项</strong>对话框提供以下设置：</p>
           <ul class="help-list">
             <li><strong>模式：</strong><code>switch</code> 表示立即切换并用于以后启动（常规选择）。<code>boot</code> 从下次启动起生效。<code>test</code> 仅当前生效，重启即恢复原状态，适合试用。</li>
@@ -311,7 +311,7 @@
 
         <div class="subchapter" id="k5-1">
           <h3><span class="sub-num">5.1</span><span>检查点和时间机器</span></h3>
-          <p>启用配置目录的版本控制后，NiCo 会在每次保存后以及 rebuild、导入、覆盖或重组文件前创建<strong>检查点</strong>，在 git 中称为提交。rebuild 成功后，监视器提供<strong>创建检查点</strong>和<strong>创建检查点并上传</strong>。未启用版本控制时，NiCo 会在上述操作前保存 ZIP。</p>
+          <p>启用配置目录的版本控制后，NiCo 会在以下情况创建<strong>检查点</strong>（在 git 中称为提交）：在文本模式下保存时、对文件执行操作时（Nix-Brix、在面板和文本之间切换、重组）、通过菜单 <strong>检查点（提交）</strong>、导入前，以及文件被覆盖、重组或被时间机器恢复之前。面板中的表单保存文件时不会单独创建检查点，dry run 和 rebuild 在构建前也不会。如果检查点缺少某个过大的文件，NiCo 会提示，并且不会自动上传。rebuild 成功后，监视器提供<strong>创建检查点</strong>和<strong>创建检查点并上传</strong>。未启用版本控制时，NiCo 会在上述操作前保存 ZIP。</p>
           <p><strong>时间机器</strong>（管理区的“时间机器”选项卡，<strong>Config</strong>页）列出检查点。用<strong>恢复</strong>可取回任一检查点的 Nix 文件，并创建新检查点，完整保留历史记录。这就是时间机器的<strong>Config</strong>页。</p>
           <p>恢复的是<strong>文件</strong>。系统继续从当前 generation 启动，直到下次 rebuild，或在时间机器的<strong>系统</strong>页选择较早的 generation（3.5）。</p>
         </div>

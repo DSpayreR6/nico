@@ -17,6 +17,7 @@ from pathlib import Path
 
 from flask import Response, jsonify, request
 
+from .. import configfiles
 from .. import buildlimits, config_manager, git_manager, hostread, nixerrors, prebuild, rebuildsummary
 from ..core import (
     clean_nix_error as _clean_nix_error,
@@ -629,7 +630,7 @@ def _write_rebuild_log(log_path: Path, lines: "list[str] | _LogBuffer",
     dropped = len(lines) - len(kept) + getattr(lines, "dropped", 0)
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "w", encoding="utf-8") as fh:
+        with open(log_path, "w", encoding="utf-8") as fh:  # outside-config
             for line in (errors.header() if errors else []):
                 fh.write(line + "\n")
             if dropped:
@@ -897,7 +898,7 @@ def _terminal_answer(answer: Path, text: str) -> str:
         return text
     except FileExistsError:
         try:
-            return answer.read_text(encoding="utf-8").strip()
+            return answer.read_text(encoding="utf-8").strip()  # outside-config
         except OSError:
             return ""
     finally:
@@ -935,7 +936,7 @@ def _terminal_watch(run_id: str, d: Path) -> None:
         reported = False
         while time.monotonic() < end:
             try:
-                if ready.read_text(encoding="utf-8").strip() == run_id:
+                if ready.read_text(encoding="utf-8").strip() == run_id:  # outside-config
                     reported = True
                     break
             except OSError:
@@ -958,7 +959,7 @@ def _terminal_watch(run_id: str, d: Path) -> None:
             # What stands on disk decides, not how the writing ended: if "go"
             # is there, the script may be building - watch it.
             try:
-                got = answer.read_text(encoding="utf-8").strip()
+                got = answer.read_text(encoding="utf-8").strip()  # outside-config
             except Exception:
                 got = ""
         go = got == "go " + run_id and fd is not None
@@ -2352,7 +2353,7 @@ def register(app, ctx):
         if not log_path.exists():
             return jsonify({"error": "ERR_NO_LOG"}), 404
         try:
-            content = log_path.read_text(encoding="utf-8", errors="replace")
+            content = log_path.read_text(encoding="utf-8", errors="replace")  # outside-config
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
         return Response(content, mimetype="text/plain; charset=utf-8")

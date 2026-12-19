@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from .. import config_manager, hostread, optionlist
 
 
@@ -33,7 +34,7 @@ def register(app, ctx):
         except (ValueError, OSError):
             return "nixos"
         try:
-            content = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+            content = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""  # link-checked
         except OSError:
             content = ""
         return "hm" if _is_home_manager_file(path, _hm_dir_path(nixos_dir), content) else "nixos"

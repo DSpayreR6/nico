@@ -235,7 +235,7 @@ async function _showTransferModal(kind, info) {
  * toast: the user just saved and would otherwise assume everything went into
  * git, which is how a 2.1 GB log went unnoticed until it blocked every push.
  */
-function _showSkippedLargeModal(files) {
+function _showSkippedLargeModal(files, { incomplete = false, onClose = null } = {}) {
   const rows = files.map(f =>
     `<div style="overflow-wrap:anywhere;margin:2px 0">${escHtml(f)}</div>`).join('');
   const overlay = document.createElement('div');
@@ -244,6 +244,7 @@ function _showSkippedLargeModal(files) {
     <div class="modal">
       <div class="modal-logo">${escHtml(t('git.skippedLarge.title'))}</div>
       <p>${escHtml(t('git.skippedLarge.body'))}</p>
+      ${incomplete ? `<p>${escHtml(t('git.skippedLarge.incomplete'))}</p>` : ''}
       <div class="gsi"><div class="gsi-block">
         <div class="gsi-block-body">${rows}</div>
       </div></div>
@@ -252,7 +253,10 @@ function _showSkippedLargeModal(files) {
       </div>
     </div>`;
   document.body.appendChild(overlay);
-  overlay.querySelector('#_skipped-large-ok').addEventListener('click', () => overlay.remove());
+  overlay.querySelector('#_skipped-large-ok').addEventListener('click', () => {
+    overlay.remove();
+    onClose?.();
+  });
 }
 
 /**

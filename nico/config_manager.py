@@ -24,6 +24,7 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 
+from . import configfiles
 from . import atomic
 
 
@@ -98,7 +99,7 @@ def _migrate_legacy_app_settings() -> None:
     if APP_SETTINGS_FILE.exists() or not _LEGACY_APP_SETTINGS_FILE.exists():
         return
     try:
-        content = _LEGACY_APP_SETTINGS_FILE.read_text(encoding="utf-8")
+        content = _LEGACY_APP_SETTINGS_FILE.read_text(encoding="utf-8")  # outside-config
         json.loads(content)  # migrate only valid JSON
         APP_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
         atomic.write_text(APP_SETTINGS_FILE, content)
@@ -319,7 +320,7 @@ def get_app_settings() -> dict:
         return defaults
     for attempt in range(3):
         try:
-            with open(APP_SETTINGS_FILE, encoding="utf-8") as f:
+            with open(APP_SETTINGS_FILE, encoding="utf-8") as f:  # outside-config
                 stored = json.load(f)
             if not isinstance(stored, dict):
                 raise ValueError("settings.json does not hold an object")
@@ -412,10 +413,7 @@ def load_config_settings(nixos_dir: str) -> dict:
         return defaults
     try:
         # Linked in from outside: not read, the defaults carry (finding 06).
-        from .configfiles import refuse_link_out
-        refuse_link_out(f, nixos_dir)
-        with open(f, encoding="utf-8") as fh:
-            stored = json.load(fh)
+        stored = json.loads(configfiles.read_text(f, nixos_dir))
         if not isinstance(stored, dict):
             raise ValueError("config.json does not hold an object")
         for key in DIR_SETTING_KEYS:
@@ -460,8 +458,7 @@ def migrate_nico_json(nixos_dir: str) -> None:
     if not old_file.exists():
         return
     try:
-        with open(old_file) as fh:
-            old_data = json.load(fh)
+        old_data = json.loads(configfiles.read_text(old_file, nixos_dir))
         # Migrate known keys to config.json
         migrate_keys = {"hm_dir", "flake_update_on_rebuild"}
         to_migrate = {k: v for k, v in old_data.items() if k in migrate_keys}
@@ -596,9 +593,7 @@ def _read_disk(nix_file: Path) -> str:
 def _read_own(nix_file: Path) -> str:
     """Read a file of the config, never one linked in from outside
     (configfiles.refuse_link_out, finding 06)."""
-    from .configfiles import refuse_link_out
-    refuse_link_out(nix_file)
-    return nix_file.read_text(encoding="utf-8")
+    return configfiles.read_text(nix_file)
 
 
 def save_config(nixos_config_dir: str, data: dict) -> None:

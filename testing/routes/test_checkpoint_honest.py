@@ -150,6 +150,28 @@ lock.write_text("", encoding="utf-8")
 ok, msg, _ = git_manager.auto_commit(str(cfg))
 check("auto_commit meldet den Fehler", not ok and msg, msg)
 lock.unlink()
+git_manager.auto_commit(str(cfg))
+
+print("\n02b. Größenlimit (Codex-Nachprüfung 2026-12-19, Restbefund)")
+git_manager.MAX_STAGE_BYTES = 1000            # the 50 MiB limit, scaled down
+print("  nur eine neue, zu große Datei")
+(cfg / "gross.nix").write_text("{ }\n" + "# x\n" * 400, encoding="utf-8")
+pushes.clear()
+resp, r = post("/api/write", {})
+check("Datei ausgelassen und genannt", r.get("skipped_large") == ["gross.nix"], r)
+check("als unvollständig gemeldet", r.get("checkpoint_incomplete") is True, r)
+check("kein falsches „unverändert“", "unchanged" not in r, r.get("unchanged"))
+check("nicht hochgeladen", not pushes and "pushed" not in r, pushes)
+check("Kopfzeile nennt die Datei",
+      "gross.nix" in (resp.headers.get("X-NiCo-Checkpoint-Skipped") or ""), dict(resp.headers))
+print("  zu große Datei und eine kleine Änderung (Textmodus)")
+head = git("rev-parse", "HEAD").stdout
+resp, r = raw_save("{ ... }:\n{\n  # klein geändert\n}\n")
+check("kleine Änderung gesichert", git("rev-parse", "HEAD").stdout != head)
+check("gross.nix nicht in der Historie", "gross.nix" not in git("ls-files").stdout)
+check("Auslassung gemeldet", r.get("skipped_large") == ["gross.nix"]
+      and "gross.nix" in (resp.headers.get("X-NiCo-Checkpoint-Skipped") or ""), r)
+check("nicht hochgeladen", not pushes and "pushed" not in r, pushes)
 
 print()
 if FAILS:

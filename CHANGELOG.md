@@ -8,13 +8,14 @@
 
 - Setting up Git no longer takes private files into the first checkpoint: with the foreign-file guard on, only config files go in, the rest waits for the foreign-file question
 - A checkpoint that fails is now reported with its reason, for every way of saving. The file is still saved, but nothing is uploaded and the old checkpoint is no longer called "unchanged"
+- A checkpoint that leaves out a file too large for version control is called incomplete and names the file, in text mode too; it is not uploaded automatically and no longer reported as "unchanged"
 - Two Nix-Brix with the same name no longer lose one of them: brick actions and form saves are refused, the file opens in text mode only and names the duplicate, and stays unchanged until one is renamed
 - A Home Manager file in text mode is saved exactly as typed; it was rebuilt on every save (comments moved into a notes brick, panel mode switched back on)
 - Changes saved during a rebuild are no longer uploaded automatically as "rebuild succeeded" – the notice says why; uploading by hand stays possible
-- The Validator no longer shows "all fine" when it could not check: a manual check saves the text mode first and reports a failed request as such; before a build, a failed check asks whether to build anyway
+- The Validator no longer shows "all fine" when it could not check: a manual check saves the text mode first and reports a failed request as such; before a build, a failed check asks whether to build anyway – with several hosts after checking all of them, findings and unchecked hosts in one window
 - The update monitor no longer shows the rebuild switches and phase bar after a quick update
 - Settings for hosts and Home Manager in a folder several levels deep (e.g. `nix/hosts`) are recognised everywhere – files there were treated as plain modules in some places
-- The time machine no longer overwrites files it cannot back up first: it stops and names them. If restoring fails halfway, everything is put back as it was before
+- The time machine no longer overwrites files it cannot back up first: it stops and names them. If restoring fails halfway, everything is put back as it was before, with each file's permissions
 - Files linked in from outside the config directory are neither read nor written any more, in every place – the message names the file; links inside the config keep working
 - Quitting NiCo waits for running saves and is refused during a rebuild or move, with the reason; it could cut a save in half
 - A save that writes several files at once (text mode, configuration.nix with flake.nix) is all or nothing: if one file fails, the others are put back

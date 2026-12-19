@@ -75,7 +75,7 @@ def _real(path: Path) -> str:
 
 def _read(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8").strip()
+        return path.read_text(encoding="utf-8").strip()  # outside-config
     except OSError:
         return ""
 

@@ -39,6 +39,8 @@ import hashlib
 import threading
 from pathlib import Path
 
+from . import configfiles
+
 # Which browser tab the current request comes from (X-NiCo-Tab, set by
 # server.py before every request). None outside a request and for clients
 # that do not send it. Found 2026-12-06 (Martin, two tabs): NiCo's own last
@@ -130,7 +132,7 @@ def changed_outside(path: str | Path, base: str | None = None) -> bool:
     if base is None and record is None:
         return False
     try:
-        now = Path(path).read_text(encoding="utf-8")
+        now = configfiles.read_text(Path(path))
     except OSError:
         # Deleted or unreadable: saving the form would recreate the file
         # from old values. Counted as unchanged before (finding 4). Only
@@ -156,7 +158,7 @@ def differs_from_base(path: str | Path, base: str) -> bool:
     A missing or unreadable file counts as changed - saving would recreate it.
     """
     try:
-        now = Path(path).read_text(encoding="utf-8")
+        now = configfiles.read_text(Path(path))
     except OSError:
         return True
     return digest(now) != base
@@ -186,7 +188,7 @@ def diff(path: str | Path, label: str, base: str | None = None) -> dict:
         record = known(path)
         before = record[0] if record else ""
     try:
-        now = Path(path).read_text(encoding="utf-8")
+        now = configfiles.read_text(Path(path))
     except OSError:
         now = ""
     return diff_texts(before, now, label)

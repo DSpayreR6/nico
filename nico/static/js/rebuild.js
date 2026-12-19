@@ -1845,6 +1845,7 @@ async function _validationGate(hosts, mode) {
   const targets = (hosts && hosts.length) ? hosts : [null];
   const seen = new Set();
   const findings = [];
+  const failures = [];
 
   for (const host of targets) {
     let list;
@@ -1863,11 +1864,13 @@ async function _validationGate(hosts, mode) {
     }
     // The gate still never stops a build by itself, but it no longer lets
     // it through in silence: the user decides (revision 2026-12-19,
-    // finding 12, decision Martin: warn, then go on or cancel).
+    // finding 12, decision Martin: warn, then go on or cancel). Collected,
+    // not returned: with several hosts the first failure ended the loop,
+    // an error of an earlier host stayed unseen and the later hosts went
+    // unchecked (Codex re-check 2026-12-19, rest of finding 12).
     if (failed) {
-      return await nicoConfirm(t('validator.gateFailed', failed), {
-        okLabel: t('validator.gateFailedGo'),
-      });
+      failures.push({ host, reason: failed });
+      continue;
     }
     for (const f of list) {
       // The shared base config produces the same finding for every host.
@@ -1879,6 +1882,20 @@ async function _validationGate(hosts, mode) {
     }
   }
 
+  // One host, no findings, the check failed: the short question as before.
+  if (failures.length && !findings.length && targets.length === 1) {
+    return await nicoConfirm(t('validator.gateFailed', failures[0].reason), {
+      okLabel: t('validator.gateFailedGo'),
+    });
+  }
+  // Otherwise every unchecked host is a red card among the findings, in
+  // the same window: the user decides once, with everything in view.
+  for (const { host, reason } of failures) {
+    findings.push({
+      severity: 'error', rule_id: 'validator_unavailable',
+      message: t('validator.gateHostFailed', host || 'configuration.nix', reason),
+    });
+  }
   if (!findings.some(f => f.severity === 'error')) return true;
   return await showValidationGate(findings, mode);
 }

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from .. import atomic, buildlimits, config_manager, generator, git_manager, importer, outside, validator
 from ..brix import extract_brick_blocks, brix_content_to_bricks
 from ..core import (
@@ -63,7 +64,7 @@ def _saved(nixos_dir: str, rel: str):
     left it. Without it the next diff for this form would also show the
     user's own saved changes as coming from outside."""
     try:
-        content = (Path(nixos_dir) / rel).read_text(encoding="utf-8")
+        content = configfiles.read_text(Path(nixos_dir) / rel)
     except OSError:
         return jsonify({"success": True})
     return jsonify({"success": True, "_base": outside.loaded(Path(nixos_dir) / rel, content)})
@@ -326,7 +327,7 @@ def register(app, ctx):
         flake_nix_path = Path(nixos_dir) / "flake.nix"
         if flake_nix_path.exists():
             try:
-                flake_content = flake_nix_path.read_text(encoding="utf-8")
+                flake_content = configfiles.read_text(flake_nix_path)
                 data.update(importer.parse_flake_nix(flake_content))
                 flake_brix = extract_brick_blocks(flake_content)
                 flake_brix = importer.ensure_flake_host_bricks(flake_content, flake_brix)
@@ -368,7 +369,7 @@ def register(app, ctx):
 
             if target.exists():
                 try:
-                    nix_content = target.read_text(encoding="utf-8")
+                    nix_content = configfiles.read_text(target)
                     on_disk = extract_brick_blocks(nix_content)
                     # Same as the write paths, or the preview shows a file
                     # without what the next save keeps (core.keep_unmodelled).
@@ -433,7 +434,7 @@ def register(app, ctx):
             cfg_nix = Path(nixos_dir) / "configuration.nix"
             if cfg_nix.exists():
                 try:
-                    nix_content = cfg_nix.read_text(encoding="utf-8")
+                    nix_content = configfiles.read_text(cfg_nix)
                     on_disk = extract_brick_blocks(nix_content)
                     brick_blocks = _keep_unmodelled(
                         nix_content, on_disk if on_disk else brick_blocks,
@@ -454,7 +455,7 @@ def register(app, ctx):
         if data["_flake_mode"]:
             flake_content = None
             try:
-                flake_content = (Path(nixos_dir) / "flake.nix").read_text(encoding="utf-8")
+                flake_content = configfiles.read_text(Path(nixos_dir) / "flake.nix")
             except OSError:
                 pass
             if flake_content is not None and not _flake_is_managed(flake_content):
@@ -552,7 +553,7 @@ def register(app, ctx):
         hw_config = (host_dir / "hardware-configuration.nix").exists()
         # Merge brix from existing file into host_data before the single write below
         if host_nix.exists():
-            host_disk    = host_nix.read_text(encoding="utf-8")
+            host_disk    = configfiles.read_text(host_nix)
             # Not only behind the form save that runs first in the page: this
             # route regenerates the file itself, and two bricks of one name
             # would come out as one (revision 2026-12-19, finding 03).

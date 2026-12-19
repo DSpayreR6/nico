@@ -17,6 +17,7 @@ import shutil
 import textwrap
 from dataclasses import dataclass
 from pathlib import Path
+from . import configfiles
 from . import atomic
 from .brix import strip_brick_blocks, kernel_attr
 
@@ -2144,7 +2145,7 @@ def scrub_nico_comments_in_tree(nixos_dir: str | Path) -> list[str]:
     # file at the other end, which the backup before had left out
     # (revision 2026-11-25, S1).
     for rel, f in configfiles.scan(nixos_dir).files:
-        original = f.read_text(encoding="utf-8")
+        original = configfiles.read_text(f)
         cleaned = strip_nico_comment_lines(original)
         if cleaned == original:
             continue
@@ -2772,7 +2773,7 @@ def copy_nix_tree(source_dir: str | Path, nixos_dir: str | Path) -> list[str]:
     # that cannot be read used to surface only after the old config was
     # already deleted (revision 2026-11-18, finding 1).
     try:
-        files = {rel: path.read_bytes() for rel, path in source_files(src)[0]}
+        files = {rel: configfiles.read_bytes(path) for rel, path in source_files(src)[0]}
     except OSError as exc:
         raise ImportReadError(str(exc)) from exc
     return replace_nix_tree(dst, files)
@@ -2920,7 +2921,7 @@ def _entry_state(p: Path) -> tuple:
     state as restored (revision 2026-11-25, S4)."""
     if p.is_symlink():
         return ("link", os.readlink(p))
-    return ("file", p.read_bytes(), p.stat().st_mode & 0o7777)
+    return ("file", configfiles.read_bytes(p), p.stat().st_mode & 0o7777)
 
 
 def _restore_entry(dest: Path, state: tuple) -> None:
@@ -2937,6 +2938,8 @@ def _restore_entry(dest: Path, state: tuple) -> None:
 def copy_hardware_config(nixos_dir: str, src_path: str | None = None) -> bool:
     src = Path(src_path) if src_path else (ETC_NIXOS / "hardware-configuration.nix")
     dst = Path(nixos_dir) / "hardware-configuration.nix"
+    # copy2 writes through a link at the target (finding 06).
+    configfiles.refuse_link_out(dst, nixos_dir)
     shutil.copy2(src, dst)
     return True
 

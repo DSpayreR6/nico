@@ -13,6 +13,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from . import configfiles
 from . import atomic
 
 # SSH-Optionen für alle Remote-Operationen: kein interaktiver Prompt,
@@ -242,7 +243,7 @@ def _get_primary_remote_name(nixos_dir: str) -> str:
 def create_gitignore(nixos_dir: str) -> tuple[bool, str]:
     """Add missing GITIGNORE_ENTRIES to .gitignore (creates file if absent)."""
     path = Path(nixos_dir) / ".gitignore"
-    existing_lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    existing_lines = configfiles.read_text(path).splitlines() if path.exists() else []
     existing = {l.strip() for l in existing_lines if l.strip() and not l.startswith("#")}
     missing = [e for e in GITIGNORE_ENTRIES if e not in existing]
     if not missing:
@@ -265,7 +266,7 @@ def read_gitignore(nixos_dir: str) -> tuple[bool, str]:
     path = Path(nixos_dir) / ".gitignore"
     if not path.exists():
         return False, ""
-    return True, path.read_text(encoding="utf-8")
+    return True, configfiles.read_text(path)
 
 
 def write_gitignore(nixos_dir: str, content: str) -> tuple[bool, str]:
@@ -508,7 +509,7 @@ def index_marked_outside(nixos_dir: str) -> bool:
     if tree == (head or "4b825dc642cb6eb9a060e54bf8d69288fbee4904"):
         return False
     try:
-        mark = _index_mark_file(nixos_dir).read_text(encoding="utf-8").strip()
+        mark = _index_mark_file(nixos_dir).read_text(encoding="utf-8").strip()  # outside-config
     except OSError:
         mark = ""
     return tree != mark
@@ -637,7 +638,7 @@ def differs_from_head(nixos_dir: str, rel: str) -> bool:
     if head is None:
         return False
     try:
-        return p.read_bytes() != head
+        return configfiles.read_bytes(p) != head
     except OSError:
         return False
 
@@ -684,7 +685,7 @@ def backup_before_write(nixos_dir: str, rels: list[str], label: str) -> "tuple[s
         held = True
         for rel in rels:
             path = root / rel
-            if path.is_file() and _head_bytes(nixos_dir, rel) != path.read_bytes():
+            if path.is_file() and _head_bytes(nixos_dir, rel) != configfiles.read_bytes(path):
                 held = False
                 break
         if held:
@@ -698,7 +699,7 @@ def backup_before_write(nixos_dir: str, rels: list[str], label: str) -> "tuple[s
 def _append_gitignore_entries(nixos_dir: str, entries: list[str]) -> None:
     """Append entries to .gitignore (created if missing), skipping duplicates."""
     path = Path(nixos_dir) / ".gitignore"
-    existing_lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    existing_lines = configfiles.read_text(path).splitlines() if path.exists() else []
     existing = {l.strip() for l in existing_lines if l.strip() and not l.startswith("#")}
     add = [e for e in entries if e not in existing]
     if not add:
@@ -1692,20 +1693,23 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
         return False, _err(ERR_GIT_FAILED_OUT, "git ls-files", "")
     tracked_now = set(tracked)
     unsaved = []
-    same_untracked: dict[str, bytes] = {}   # untracked, already as in the target
+    # untracked, already as in the target: content and permissions - a
+    # private 0600 file came back as 0644 after an undo (Codex re-check
+    # 2026-12-19, rest of finding 05).
+    same_untracked: dict[str, tuple[bytes, int]] = {}
     root = Path(nixos_dir)
     for fname in sorted(target_files - tracked_now):
         p = root / fname
         if not (p.exists() or p.is_symlink()):
             continue
         try:
-            current = p.read_bytes() if p.is_file() and not p.is_symlink() else None
+            current = configfiles.read_bytes(p) if p.is_file() and not p.is_symlink() else None
         except OSError:
             current = None
         if current is None or current != _blob_bytes(nixos_dir, commit_hash, fname):
             unsaved.append(fname)
         else:
-            same_untracked[fname] = current
+            same_untracked[fname] = (current, p.stat().st_mode & 0o7777)
     if unsaved:
         return False, _err(ERR_ROLLBACK_UNSAVED, ", ".join(unsaved[:10]))
 
@@ -1717,9 +1721,11 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
         the target were taken into the index by the checkout; the reset
         deletes them, so they are written back as they were."""
         rc_back, _ = _run(["reset", "-q", "--hard", "HEAD"], cwd=nixos_dir)
-        for name, data in same_untracked.items():
+        for name, (data, mode) in same_untracked.items():
             try:
-                atomic.write_bytes(root / name, data)
+                atomic.write_bytes(root / name, data, mode=mode)
+                if (root / name).stat().st_mode & 0o7777 != mode:
+                    rc_back = 1
             except OSError:
                 rc_back = 1
         files = ", ".join(sorted(failed_files)[:10])

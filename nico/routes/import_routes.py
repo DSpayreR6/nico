@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+from .. import configfiles
 from .. import atomic, config_manager, git_manager, hardware, importer
 from ..generator import check_version_hash as _check_version_hash
 from ..core import backup_checkpoint as _backup_checkpoint
@@ -259,7 +260,7 @@ def register(app, ctx):
         content = ""
         if cfg_path.is_file():
             try:
-                content   = cfg_path.read_text(encoding="utf-8", errors="replace")
+                content   = configfiles.read_text(cfg_path, errors="replace")
                 recognized = importer.parse_config(content)
                 rest_brix  = importer.build_rest_brix(content, recognized)
             except OSError:
@@ -320,7 +321,7 @@ def register(app, ctx):
                     continue
 
             try:
-                content = nix_file.read_text(encoding="utf-8")
+                content = configfiles.read_text(nix_file)
                 # Text mode (flag #r, or no flag and the config default):
                 # the file belongs to the editor and stays byte for byte –
                 # a type stamp is a line NiCo adds (Martin, 2026-11-22).
@@ -440,7 +441,7 @@ def register(app, ctx):
             if importer.main_file_leaves(cfg_file):
                 return jsonify({"error": "ERR_IMPORT_NO_MAIN"}), 400
             try:
-                content = cfg_file.read_text(encoding="utf-8", errors="replace")
+                content = configfiles.read_text(cfg_file, errors="replace")
             except FileNotFoundError:
                 return jsonify({"error": "ERR_FILE_NOT_FOUND"}), 404
             except PermissionError:
@@ -549,7 +550,7 @@ def register(app, ctx):
         if not src.is_file():
             return jsonify({"error": "ERR_FILE_NOT_FOUND"}), 404
         try:
-            content = src.read_text(encoding="utf-8", errors="replace")
+            content = configfiles.read_text(src, errors="replace")
         except PermissionError:
             return jsonify({"error": "ERR_IMPORT_PERMISSION"}), 403
         except OSError as e:
@@ -603,7 +604,7 @@ def register(app, ctx):
             return jsonify({"error": "ERR_FILE_NOT_FOUND"}), 404
 
         try:
-            content = src.read_text(encoding="utf-8", errors="replace")
+            content = configfiles.read_text(src, errors="replace")
         except PermissionError:
             return jsonify({"error": "ERR_IMPORT_PERMISSION"}), 403
         except OSError as e:

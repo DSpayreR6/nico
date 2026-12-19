@@ -150,7 +150,7 @@
           <div class="flow">1. 保存 → ディスクボタンまたは Ctrl+S で .nix ファイルをディスクに書き込みます。
 2. Dry run → Nix が設定をビルドできるか確認します（nixos-rebuild dry-build）。
 3. Rebuild → システムをビルドし、モニターに出力を随時表示します。</div>
-          <p>dry run と rebuild の前に <strong>Validator</strong> が保存済みの内容を確認します。重大なエラーがあれば表示してビルドを中止します。バージョン管理が有効なら rebuild 前に<strong>チェックポイント</strong>を作成します。<strong>タイムマシン</strong>でファイルを復元しても、システムは引き続き元の generation で起動します。flake モードではビルドするホストを選びます。</p>
+          <p>dry run と rebuild の前に <strong>Validator</strong> が保存済みの内容を確認します。重大なエラーがあれば表示してビルドを中止します。rebuild 自体は<strong>チェックポイント</strong>を作りません。rebuild 成功後にモニターが作成を提案します。<strong>タイムマシン</strong>でチェックポイントに戻してファイルを復元しても、システムは引き続き元の generation で起動します。flake モードではビルドするホストを選びます。</p>
           <p><strong>Rebuildオプション</strong> には次の項目があります。</p>
           <ul class="help-list">
             <li><strong>モード：</strong> <code>switch</code> は今すぐ切り替え、次回以降も使用（通常の設定）。<code>boot</code> は次回起動時から使用。<code>test</code> は今回だけ適用し、再起動で元に戻るので試用に向きます。</li>
@@ -311,7 +311,7 @@
 
         <div class="subchapter" id="k5-1">
           <h3><span class="sub-num">5.1</span><span>チェックポイントとタイムマシン</span></h3>
-          <p>設定ディレクトリでバージョン管理を使うと、保存のたびに、また rebuild、インポート、ファイルの上書きや再構成の前に<strong>チェックポイント</strong>を作ります。git ではコミットと呼びます。rebuild 成功後はモニターで <strong>チェックポイントを作成</strong> または <strong>チェックポイントを作成してアップロード</strong> を選べます。バージョン管理なしでは、こうした操作の前に ZIP を保存します。</p>
+          <p>設定ディレクトリでバージョン管理を使うと、テキストモードでの保存時、ファイルへの操作（Nix-Brix、パネルとテキストの切り替え、再構成）、メニューの <strong>チェックポイント（コミット）</strong>、インポートの前、そしてファイルの上書き・再構成・タイムマシンによる復元の前に<strong>チェックポイント</strong>を作ります。パネルのフォームは独自のチェックポイントなしでファイルを保存します。dry run と rebuild もビルド前には作りません。大きすぎるファイルがチェックポイントから外れた場合、NiCo はそれを伝え、自動アップロードはしません。git ではコミットと呼びます。rebuild 成功後はモニターで <strong>チェックポイントを作成</strong> または <strong>チェックポイントを作成してアップロード</strong> を選べます。バージョン管理なしでは、こうした操作の前に ZIP を保存します。</p>
           <p><strong>タイムマシン</strong>（管理画面の「タイムマシン」タブ、<strong>Config</strong> 側）にチェックポイントが並びます。<strong>復元</strong> で任意の時点の Nix ファイルを新しいチェックポイントとして復元し、履歴全体を維持します。これがタイムマシンの <strong>Config</strong> 側です。</p>
           <p>復元の対象は<strong>ファイル</strong>です。rebuild するかタイムマシンの <strong>システム</strong> 側で以前の generation を選ぶまで、システムは現在の generation で起動します（3.5）。</p>
         </div>

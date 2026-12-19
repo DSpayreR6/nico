@@ -47,7 +47,7 @@ def read_meminfo(path: Path = MEMINFO) -> dict | None:
     the machine unusable long before it fails.
     """
     try:
-        raw = Path(path).read_text(encoding="ascii", errors="replace")
+        raw = Path(path).read_text(encoding="ascii", errors="replace")  # outside-config
     except OSError:
         return None
     found = {}

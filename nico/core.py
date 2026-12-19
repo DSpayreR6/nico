@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from . import configfiles
 from . import atomic, config_manager, fidelity, generator, git_manager, hm_generator, importer, validator
 from . import outside as _outside_mod
 from .brix import (
@@ -174,7 +175,7 @@ def file_in_raw_mode(path: Path) -> bool:
     the default is all that protects it from the panel.
     """
     try:
-        content = path.read_text(encoding="utf-8")
+        content = configfiles.read_text(path)
     except OSError:
         return False
     nixos_dir = config_manager.get_nixos_config_dir()
@@ -299,7 +300,7 @@ def modify_brick_in_file(
     if not fpath.exists():
         return False, "ERR_FILE_NOT_FOUND", []
     try:
-        content = fpath.read_text(encoding="utf-8")
+        content = configfiles.read_text(fpath)
     except OSError:
         return False, "ERR_READ", []
 
@@ -642,7 +643,7 @@ def unmappable_files(nixos_dir: str) -> list[str]:
         path = Path(nixos_dir) / rel
         try:
             if path.is_file() and file_unmappable(
-                    nixos_dir, rel, path.read_text(encoding="utf-8")):
+                    nixos_dir, rel, configfiles.read_text(path)):
                 found.append(rel)
         except OSError:
             pass
@@ -721,7 +722,7 @@ def reimport_flake(nixos_dir: str, data: dict) -> bool:
         return False
     data["_flake_mode"] = True
     try:
-        flake_content = flake_path.read_text(encoding="utf-8")
+        flake_content = configfiles.read_text(flake_path)
         if importer.flake_unmappable(flake_content) is not None:
             return False
         flake_fields  = importer.parse_flake_nix(flake_content)
@@ -747,7 +748,7 @@ def reimport_flake(nixos_dir: str, data: dict) -> bool:
 def scan_flake_hosts(flake_path: Path) -> list[str]:
     """Scan an external flake.nix for nixosConfigurations host names."""
     try:
-        content = flake_path.read_text(encoding="utf-8")
+        content = configfiles.read_text(flake_path)
     except OSError:
         return []
     found: list[str] = []
@@ -789,12 +790,12 @@ def get_flake_hosts(nixos_dir: str, data: dict) -> list[str]:
     if flake_path.exists():
         try:
             flake_data = dict(data)
-            flake_data.update(importer.parse_flake_nix(flake_path.read_text(encoding="utf-8")))
+            flake_data.update(importer.parse_flake_nix(configfiles.read_text(flake_path)))
             for h in flake_data.get("flake_hosts") or []:
                 name = h.get("name", "")
                 if name and name not in hosts:
                     hosts.append(name)
-            flake_text = flake_path.read_text(encoding="utf-8")
+            flake_text = configfiles.read_text(flake_path)
             if importer.flake_unmappable(flake_text) is not None:
                 for name in scan_unmapped_flake_hosts(flake_text):
                     if name not in hosts:
@@ -809,7 +810,7 @@ def get_flake_hosts(nixos_dir: str, data: dict) -> list[str]:
 
     if flake_path.exists():
         try:
-            brix = extract_brick_blocks(flake_path.read_text(encoding="utf-8"))
+            brix = extract_brick_blocks(configfiles.read_text(flake_path))
             for bname, block in brix.items():
                 if block.get("section") == "OUTH" and bname not in hosts:
                     hosts.append(bname)
@@ -1028,7 +1029,7 @@ def brick_blocks_for_file(nixos_dir: str, rel_path: str) -> dict[str, dict]:
     if not target.exists():
         raise FileNotFoundError("ERR_FILE_NOT_FOUND")
 
-    return extract_brick_blocks(target.read_text(encoding="utf-8"))
+    return extract_brick_blocks(configfiles.read_text(target))
 
 
 def read_config_file(nixos_dir: str, rel_path: str, *, persist_stamp: bool = True) -> dict:
@@ -1047,7 +1048,7 @@ def read_config_file(nixos_dir: str, rel_path: str, *, persist_stamp: bool = Tru
     if not target.exists():
         raise FileNotFoundError("ERR_FILE_NOT_FOUND")
 
-    content = target.read_text(encoding="utf-8")
+    content = configfiles.read_text(target)
     # What lies on disk once this function is done - the base the text
     # editor sends back with its save (outside.py, revision 2026-11-25, F3).
     # A stamp written below changes it; one only shown does not.
@@ -1159,7 +1160,7 @@ def write_raw_config_file(
     previous = ""
     if target.exists():
         try:
-            previous = target.read_text(encoding="utf-8")
+            previous = configfiles.read_text(target)
         except OSError:
             previous = ""
     if not force:
@@ -1217,7 +1218,18 @@ def checkpoint_after_write(nixos_dir: str, label: str = "",
     except Exception as exc:          # a git that cannot even be started
         ok, msg, skipped = False, str(exc), []
     if skipped:
+        # Files left out for their size: the checkpoint is incomplete. It
+        # was reported as "unchanged" and uploaded when only such a file was
+        # new (Codex re-check 2026-12-19, rest of finding 02). Named through
+        # the header for every way of saving, text mode included.
         out["skipped_large"] = skipped
+        out["checkpoint_incomplete"] = True
+        try:
+            from flask import g, has_request_context
+            if has_request_context():
+                g.nico_checkpoint_skipped = list(skipped)
+        except ImportError:
+            pass
     if not ok:
         out["checkpoint_error"] = msg or git_manager._err(git_manager.ERR_GIT_FAILED, "git commit")
         try:
@@ -1227,6 +1239,8 @@ def checkpoint_after_write(nixos_dir: str, label: str = "",
         except ImportError:
             pass
         return out
+    if skipped:
+        return out          # no "unchanged", no automatic upload
     if report_unchanged:
         unchanged = git_manager.checkpoint_unchanged(nixos_dir, head_before)
         if unchanged:
@@ -1526,7 +1540,7 @@ def _restructure_host(nixos_dir: str, host: str) -> str:
     host_dir = Path(nixos_dir) / ((cfg.get("hosts_dir") or "hosts").strip() or "hosts") / host
     host_nix = host_dir / "default.nix"
     hw_config = (host_dir / "hardware-configuration.nix").exists()
-    disk = host_nix.read_text(encoding="utf-8")
+    disk = configfiles.read_text(host_nix)
     bricks = dict(host_data.get("brick_blocks", {}))
     bricks.update(extract_brick_blocks(disk))
     host_data["brick_blocks"] = keep_unmodelled(
@@ -1567,7 +1581,7 @@ def restructure_file(nixos_dir: str, rel: str) -> str:
     """Restructure the file on disk; returns the new text. No checkpoint
     here - the caller makes it first, with the state from outside."""
     target = _resolve_config_rel(Path(nixos_dir).resolve(), rel)
-    text = restructured_text(nixos_dir, rel, target.read_text(encoding="utf-8"))
+    text = restructured_text(nixos_dir, rel, configfiles.read_text(target))
     if _host_of(nixos_dir, rel):
         duplicates = validator.duplicate_attrs_in(text)
         if duplicates:
@@ -1586,7 +1600,7 @@ def load_and_normalize_config(nixos_dir: str) -> dict:
     cfg_nix = Path(nixos_dir) / "configuration.nix"
     if cfg_nix.exists():
         try:
-            nix_content = cfg_nix.read_text(encoding="utf-8")
+            nix_content = configfiles.read_text(cfg_nix)
             hash_status = generator.check_version_hash(nix_content)
             if data is None:
                 data = config_manager.get_defaults()
@@ -1614,7 +1628,7 @@ def load_and_normalize_config(nixos_dir: str) -> dict:
     flake_nix_path = Path(nixos_dir) / "flake.nix"
     if flake_nix_path.exists():
         try:
-            flake_content = flake_nix_path.read_text(encoding="utf-8")
+            flake_content = configfiles.read_text(flake_nix_path)
             parsed = importer.parse_flake_nix(flake_content)
             data.update(parsed)
             # No save_config() here: the flake_* fields live in flake.nix, not
@@ -1636,7 +1650,7 @@ def load_and_normalize_config(nixos_dir: str) -> dict:
     if home_nix_path.exists():
         try:
             data["hm_brick_blocks"] = extract_brick_blocks(
-                home_nix_path.read_text(encoding="utf-8")
+                configfiles.read_text(home_nix_path)
             )
         except OSError:
             pass
@@ -1768,7 +1782,7 @@ def write_config_files(
     nested: list[dict] = []
     for fname in written:
         try:
-            text = (nixos_path / fname).read_text(encoding="utf-8")
+            text = configfiles.read_text((nixos_path / fname))
         except OSError:
             continue
         for f in find_nested_bricks(text):
@@ -1864,7 +1878,7 @@ def adopt_brick(nixos_dir: str, rel: str, name: str) -> str:
     """
     from .brix import is_reserved_brick
     target = _resolve_config_rel(Path(nixos_dir).resolve(), rel)
-    content = target.read_text(encoding="utf-8")
+    content = configfiles.read_text(target)
     host = _host_of(nixos_dir, rel)
     if rel != "configuration.nix" and not host:
         raise ValueError("ERR_ADOPT_FILE")

@@ -75,7 +75,7 @@ def _read_own(path: str | Path, nixos_dir: str | Path) -> str:
         real.relative_to(root)
     except ValueError:
         raise OSError("ERR_OUTSIDE_CONFIG") from None
-    return real.read_text(encoding="utf-8")
+    return real.read_text(encoding="utf-8")  # link-checked
 
 # ── Rule catalogue ─────────────────────────────────────────────────────────────
 
@@ -550,7 +550,7 @@ def _rule_user_in_config(nixos_dir: str, config: dict, is_flake: bool,
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         for m in re.finditer(r'users\.users\.([\w]+)\s*[={]', content):
@@ -1079,7 +1079,7 @@ def _scoped_nix_files(nixos_dir: str, host: str | None = None,
         if any(d in nix_file.parents for d in skip_dirs):
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         try:
@@ -1275,7 +1275,7 @@ def _mutable_users_off(nixos_dir: str) -> bool:
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         for a in _np.assignments(content):
@@ -1472,7 +1472,7 @@ def _hardware_declared_elsewhere(nixos_dir: str) -> bool:
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         if _HW_STAND_IN.search(_strip_nix_comments(content)):
@@ -1645,7 +1645,7 @@ def _rule_duplicate_attrs(nixos_dir: str, config: dict, is_flake: bool,
         if not nix_file.exists():
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
 
@@ -1864,7 +1864,7 @@ def _rule_imports_exist(nixos_dir: str, config: dict, is_flake: bool,
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
 
@@ -2215,10 +2215,10 @@ def _running_release() -> str:
     """The release this machine runs, as 'YY.MM' – empty if unreadable."""
     text = ""
     try:
-        text = Path("/run/current-system/nixos-version").read_text(encoding="utf-8")
+        text = Path("/run/current-system/nixos-version").read_text(encoding="utf-8")  # outside-config
     except OSError:
         try:
-            osr = Path("/etc/os-release").read_text(encoding="utf-8")
+            osr = Path("/etc/os-release").read_text(encoding="utf-8")  # outside-config
             m = re.search(r'^VERSION_ID="?([^"\n]+)', osr, re.M)
             text = m.group(1) if m else ""
         except OSError:
@@ -2899,7 +2899,7 @@ def _rule_hm_duplicate_args(nixos_dir: str, config: dict, is_flake: bool,
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         m = re.search(r'^\s*\{([^}]*)\}\s*:', content, re.MULTILINE)
@@ -2948,7 +2948,7 @@ def _rule_brix_nested(nixos_dir: str, config: dict, is_flake: bool,
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         nested = find_nested_bricks(content)
@@ -2998,7 +2998,7 @@ def _rule_pkg_inactive_brick(nixos_dir: str, config: dict, is_flake: bool,
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         if INACTIVE_PKG_BRICK not in content:
@@ -3139,7 +3139,7 @@ def _rule_hm_user_defined(nixos_dir: str, config: dict, is_flake: bool,
         if ".git" in nix_file.parts:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         if pattern.search(content):
@@ -3196,7 +3196,7 @@ def _rule_hm_orphan_root(nixos_dir: str, config: dict, is_flake: bool,
         if nix_file == root_home:
             continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         if re.search(r'[./"]home\.nix["/\s]', content) or "home.nix" in content:
@@ -3251,7 +3251,7 @@ def _rule_hm_allowunfree(nixos_dir: str, config: dict, is_flake: bool,
     pattern = re.compile(r'nixpkgs\s*\.\s*config\s*\.\s*allowUnfree\s*=\s*true')
     for nix_file in hm_files:
         try:
-            if pattern.search(nix_file.read_text(encoding="utf-8")):
+            if pattern.search(configfiles.read_text(nix_file)):
                 return []
         except OSError:
             continue
@@ -3505,7 +3505,7 @@ def _rule_flake_untracked_reference(nixos_dir: str, config: dict, is_flake: bool
         if ".git" in nix_file.parts:
             continue
         try:
-            text = nix_file.read_text(encoding="utf-8")
+            text = configfiles.read_text(nix_file)
         except OSError:
             continue
         for m in _NIX_REL_PATH_RE.finditer(text):
@@ -3586,7 +3586,7 @@ def _swap_files() -> list[str]:
     by the kernel, so \\040 and friends are decoded back.
     """
     try:
-        raw = Path("/proc/swaps").read_text()
+        raw = Path("/proc/swaps").read_text()  # outside-config
     except Exception:
         return []
     files = []
@@ -3634,7 +3634,7 @@ def host_fingerprint(nixos_dir: str, host: str | None) -> str:
     for f in sorted(set(files)):
         try:
             digest.update(str(f.relative_to(base)).encode())
-            digest.update(f.read_bytes())
+            digest.update(configfiles.read_bytes(f))
         except Exception:
             continue
     return digest.hexdigest()[:16]
@@ -3646,7 +3646,7 @@ def _mounted_fstypes() -> set[str]:
     """Filesystem types currently mounted on this machine."""
     types: set[str] = set()
     try:
-        raw = Path("/proc/self/mounts").read_text()
+        raw = Path("/proc/self/mounts").read_text()  # outside-config
     except Exception:
         return types
     for line in raw.splitlines():
@@ -3696,7 +3696,7 @@ def _btrfs_declarations(nixos_dir: str, host: str | None) -> list[str]:
             if host and below[0] != host:
                 continue
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = configfiles.read_text(nix_file)
         except OSError:
             continue
         content = _strip_nix_comments(content)
@@ -4081,7 +4081,7 @@ def _removed_options(source: Path) -> dict:
     removed: dict = {}
     for module in (source / "nixos" / "modules").rglob("*.nix"):
         try:
-            text = module.read_text(encoding="utf-8", errors="replace")
+            text = module.read_text(encoding="utf-8", errors="replace")  # outside-config
         except OSError:
             continue
         if "mkRemovedOptionModule" not in text:

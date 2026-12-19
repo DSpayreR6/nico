@@ -74,7 +74,7 @@ def flake_inputs(nixos_dir: str) -> list[str]:
     try:
         if configfiles.link_leaves(lock, root):
             return []
-        data = json.loads(lock.read_text(encoding="utf-8"))
+        data = json.loads(configfiles.read_text(lock))
     except (OSError, ValueError):
         return []
     nodes = data.get("nodes") if isinstance(data, dict) else None
@@ -97,7 +97,7 @@ def flake_input_ages(nixos_dir: str) -> dict[str, int]:
     try:
         if configfiles.link_leaves(lock, root):
             return {}
-        data = json.loads(lock.read_text(encoding="utf-8"))
+        data = json.loads(configfiles.read_text(lock))
     except (OSError, ValueError):
         return {}
     nodes = data.get("nodes") if isinstance(data, dict) else None

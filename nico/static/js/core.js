@@ -92,6 +92,7 @@ window.fetch = (input, init = {}) => {
   }
   return _plainFetch(input, init).then(res => {
     _noteIndexMarked(res);
+    _noteCheckpointSkipped(res);
     _noteCheckpointError(res);
     _noteLinkOut(res);
     return res;
@@ -129,6 +130,20 @@ function _noteCheckpointError(res) {
   _checkpointAlertOpen = true;
   Promise.resolve(nicoAlert(t('git.checkpointFailed', tErr(reason))))
     .finally(() => { _checkpointAlertOpen = false; });
+}
+
+// Files left out of a checkpoint for their size (header X-NiCo-Checkpoint-
+// Skipped, Codex re-check 2026-12-19, rest of finding 02): named for every
+// way of saving, text mode included; nothing was uploaded automatically.
+let _skippedOpen = false;
+function _noteCheckpointSkipped(res) {
+  const raw = res.headers?.get?.('X-NiCo-Checkpoint-Skipped');
+  if (!raw || _skippedOpen || typeof _showSkippedLargeModal !== 'function') return;
+  let files = [];
+  try { files = JSON.parse(decodeURIComponent(raw)); } catch { return; }
+  if (!files.length) return;
+  _skippedOpen = true;
+  _showSkippedLargeModal(files, { incomplete: true, onClose: () => { _skippedOpen = false; } });
 }
 
 // Any route that ran into changes marked outside NiCo (header X-NiCo-Index-

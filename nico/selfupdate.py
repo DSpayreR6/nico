@@ -131,7 +131,7 @@ def store_version(store: str | None) -> str:
 
     def _read(fname: str) -> str:
         try:
-            return (base / fname).read_text(encoding="utf-8").strip()
+            return (base / fname).read_text(encoding="utf-8").strip()  # outside-config
         except OSError:
             return ""
     ver, rev = _read("VERSION"), _read("REVISION")
