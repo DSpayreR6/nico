@@ -10,7 +10,9 @@ wird gespeichert – kein Datenverlust. Geprüft:
   4. Neu starten: speichert, ruft /api/restart, zeigt die Warteseite und lädt
      neu, sobald /api/status eine andere Instanz meldet
   5. Update: speichert vorher; danach im Monitor „NiCo neu starten“ und
-     „Später“ statt „Schließen“
+     „Später“ statt „Schließen“; keine Rebuild-Schalter, keine Phasenleiste,
+     dafür „Version: alt → neu“ (Martin, 2026-12-19)
+  6. Update ohne Neues: „bereits aktuell“, kein Neustart-Knopf
 /api/shutdown und /api/restart sind im Browser ersetzt – der echte Aufruf
 beendete den Testprozess (der echte Neustart: testing/routes/test_restart.py
 und von Hand). Das Update läuft gegen ein ersetztes `nix profile`.
@@ -43,6 +45,11 @@ MOD.write_text("{ ... }:\n{\n  services.a.enable = true;\n}\n", encoding="utf-8"
 selfupdate.running_store_path = lambda here=None: "/nix/store/abc-nico-0.25.0"
 selfupdate.profile_entry = lambda store=None: ("nico", "github:DSpayreR6/nico/dev")
 selfupdate.upgrade_command = lambda name: ["sh", "-c", "echo upgraded"]
+# After the upgrade the profile holds a new store path - or the old one.
+NEW = {"store": "/nix/store/def-nico-0.26.0"}
+selfupdate.installed_store_path = lambda name: NEW["store"]
+selfupdate.store_version = lambda s: {"/nix/store/abc-nico-0.25.0": "0.25.0 (aaa1111)",
+                                      "/nix/store/def-nico-0.26.0": "0.26.0 (bbb2222)"}.get(s, "")
 
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -176,6 +183,39 @@ try:
               close: c.textContent, closeCls: c.className};""")
     check("„NiCo neu starten“ sichtbar", st["restart"] and st["restartText"] == "NiCo neu starten", st)
     check("Schließen heißt „Später“", st["close"] == "Später", st["close"])
+    vis = d.execute_script("""const v = id => { const e = document.getElementById(id); return !!(e && e.offsetParent); };
+      return {verbose: v('rebuild-verbose-toggle'), summary: v('rebuild-summary-toggle'),
+              phases: v('rebuild-monitor'), result: document.getElementById('rebuild-result').innerText};""")
+    check("keine Rebuild-Schalter", not vis["verbose"] and not vis["summary"], vis)
+    check("keine Phasenleiste", not vis["phases"], vis)
+    check("Version alt → neu", "Version: 0.25.0 (aaa1111) → 0.26.0 (bbb2222)" in vis["result"], vis["result"])
+
+    print("6. Update ohne Neues: bereits aktuell")
+    d.execute_script("document.getElementById('rebuild-close-btn').click()"); time.sleep(0.5)
+    NEW["store"] = "/nix/store/abc-nico-0.25.0"
+    d.execute_script("document.getElementById('selfupdate-btn').click()"); time.sleep(0.6)
+    if d.execute_script("return !!document.querySelector(\".flow-dialog [data-flow='once']\")"):
+        d.execute_script("document.querySelector(\".flow-dialog [data-flow='once']\").click()"); time.sleep(0.6)
+    press("ok")
+    for _ in range(40):
+        time.sleep(0.3)
+        if d.execute_script("return !document.getElementById('rebuild-close-btn').disabled"):
+            break
+    st2 = d.execute_script("""const r = document.getElementById('rebuild-restart-btn');
+      return {restart: !r.classList.contains('hidden'), close: document.getElementById('rebuild-close-btn').textContent,
+              result: document.getElementById('rebuild-result').innerText};""")
+    check("„bereits aktuell“ mit Version", "NiCo ist bereits aktuell (0.25.0 (aaa1111))" in st2["result"], st2["result"])
+    check("kein Neustart-Knopf", not st2["restart"], st2)
+    check("Knopf heißt „Schließen“", st2["close"] == "Schließen", st2["close"])
+    # Back to an update with something new, for the restart below.
+    d.execute_script("document.getElementById('rebuild-close-btn').click()"); time.sleep(0.5)
+    NEW["store"] = "/nix/store/def-nico-0.26.0"
+    d.execute_script("document.getElementById('selfupdate-btn').click()"); time.sleep(0.6)
+    press("ok")
+    for _ in range(40):
+        time.sleep(0.3)
+        if d.execute_script("return !document.getElementById('rebuild-close-btn').disabled"):
+            break
     d.execute_script("document.getElementById('rebuild-restart-btn').click()"); time.sleep(0.8)
     check("Knopf startet neu", calls() == ["/api/restart"],
           calls())

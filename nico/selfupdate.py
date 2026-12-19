@@ -54,18 +54,7 @@ def parse_profile_list(text: str, store_path: str | None = None) -> tuple[str, s
 
     Two formats: since Nix 2.20 `elements` is an object keyed by name; before
     it was a list, and upgrade took the index instead of a name."""
-    try:
-        data = json.loads(text)
-    except (ValueError, TypeError):
-        return None
-    elements = data.get("elements") if isinstance(data, dict) else None
-    if isinstance(elements, dict):
-        items = list(elements.items())
-    elif isinstance(elements, list):
-        items = [(str(i), e) for i, e in enumerate(elements)]
-    else:
-        return None
-    for name, entry in items:
+    for name, entry in _elements(text):
         if not isinstance(entry, dict):
             continue
         url = str(entry.get("originalUrl") or "")
@@ -79,18 +68,76 @@ def parse_profile_list(text: str, store_path: str | None = None) -> tuple[str, s
     return None
 
 
-def profile_entry(store_path: str | None = None) -> tuple[str, str] | None:
-    """The installed NiCo of this user's profile (the one holding
-    `store_path`, when given), or None. Reads `nix profile list` - only
-    with the release hostread.PROFILE, checked by the caller."""
+def _elements(text: str) -> list[tuple[str, dict]]:
+    """(name, entry) of every element in `nix profile list --json` output;
+    [] when it cannot be read. Both formats, see parse_profile_list."""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return []
+    elements = data.get("elements") if isinstance(data, dict) else None
+    if isinstance(elements, dict):
+        items = list(elements.items())
+    elif isinstance(elements, list):
+        items = [(str(i), e) for i, e in enumerate(elements)]
+    else:
+        return []
+    return [(n, e) for n, e in items if isinstance(e, dict)]
+
+
+def _profile_list() -> str | None:
     try:
         res = subprocess.run(_NIX + ["profile", "list", "--json"],
                              capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if res.returncode != 0:
-        return None
-    return parse_profile_list(res.stdout, store_path)
+    return res.stdout if res.returncode == 0 else None
+
+
+def profile_entry(store_path: str | None = None) -> tuple[str, str] | None:
+    """The installed NiCo of this user's profile (the one holding
+    `store_path`, when given), or None. Reads `nix profile list` - only
+    with the release hostread.PROFILE, checked by the caller."""
+    text = _profile_list()
+    return parse_profile_list(text, store_path) if text is not None else None
+
+
+def store_path_in(text: str, name: str) -> str | None:
+    """The NiCo store path of profile element `name`, or None."""
+    for n, entry in _elements(text):
+        if n != name:
+            continue
+        for p in entry.get("storePaths") or []:
+            if "-nico-" in str(p):
+                return str(p)
+    return None
+
+
+def installed_store_path(name: str) -> str | None:
+    """Store path of profile element `name` as it is now - after an upgrade
+    the new one. Same release as profile_entry (checked by the caller)."""
+    text = _profile_list()
+    return store_path_in(text, name) if text is not None else None
+
+
+def store_version(store: str | None) -> str:
+    """"0.29.0-dev (41dc1ed)" of the NiCo in `store`, from the VERSION and
+    REVISION files flake.nix stamps in; "" when unreadable. For the line
+    old -> new after an update (Martin, 2026-12-19: "so sehe ich nicht was
+    sich geändert hat")."""
+    if not store:
+        return ""
+    base = Path(store) / "lib" / "nico" / "nico"
+
+    def _read(fname: str) -> str:
+        try:
+            return (base / fname).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    ver, rev = _read("VERSION"), _read("REVISION")
+    if rev == "unknown":
+        rev = ""
+    return f"{ver} ({rev})" if ver and rev else ver
 
 
 def upgrade_command(name: str) -> list[str]:

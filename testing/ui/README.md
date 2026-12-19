@@ -62,10 +62,12 @@ Speichern ohne Sprung. Profil `standard`, legt den langen Brick selbst an.
 
 ## test_restart_ui.py
 
-Beenden-Dialog mit Neustart (2026-11-25), 16 Prüfungen: Abbrechen / Neu
+Beenden-Dialog mit Neustart (2026-11-25), 22 Prüfungen: Abbrechen / Neu
 starten / Beenden, Beenden und Neu starten speichern ungespeicherten Text
 im Textmodus vorher, schlägt das Speichern fehl, bleibt NiCo offen; nach
-einem Update bietet der Monitor „NiCo neu starten“ und „Später“.
+einem Update bietet der Monitor „NiCo neu starten“ und „Später“, zeigt
+„Version: alt → neu“ ohne Rebuild-Schalter und Phasenleiste; ohne Neues
+„bereits aktuell“ und kein Neustart-Knopf (2026-12-19).
 `/api/shutdown` und `/api/restart` sind im Browser ersetzt, der echte
 Aufruf beendete den Testprozess. Legt Wegwerf-Config und XDG_CONFIG_HOME
 selbst an. Der echte Neustart ohne Browser: `testing/routes/test_restart.py`.

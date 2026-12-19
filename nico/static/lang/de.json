@@ -1825,6 +1825,8 @@
   "header.helpUpdate": "NiCo aktualisieren",
   "selfupdate.confirm": "NiCo jetzt aktualisieren? Geholt wird der neueste Stand von {0}. Deine Config bleibt unverändert; die neue Version gilt nach einem Neustart von NiCo.",
   "selfupdate.done": "NiCo ist aktualisiert. Die neue Version gilt nach einem Neustart.",
+  "selfupdate.versions": "Version: {0} → {1}",
+  "selfupdate.upToDate": "NiCo ist bereits aktuell ({0}). Ein Neustart ist nicht nötig.",
   "errors.ERR_NOT_INSTALLED": "NiCo ist nicht über nix profile installiert – hier gibt es nichts zu aktualisieren.",
   "errors.ERR_NIX_MISSING": "Der Befehl nix wurde nicht gefunden.",
   "errors.ERR_RESTART_FAILED": "NiCo konnte nicht neu gestartet werden.",

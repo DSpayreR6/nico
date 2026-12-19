@@ -2097,10 +2097,25 @@ def register(app, ctx):
             for raw_line in proc.stdout:
                 yield _out(raw_line.rstrip("\r\n"))
             proc.wait()
+            ok = proc.returncode == 0
+            # Old and new version for the end of the monitor (Martin,
+            # 2026-12-19: one had to look in Info whether anything came).
+            # The new one from the profile as it is now; the same store
+            # path as the running one means nothing new was fetched.
+            versions = {}
+            if ok:
+                new_store = selfupdate.installed_store_path(entry[0])
+                if new_store:
+                    versions = {
+                        "old_version": selfupdate.store_version(store),
+                        "new_version": selfupdate.store_version(new_store),
+                        "same":        new_store == store,
+                    }
             yield ("data: " + _json.dumps({
-                "type": "done", "success": proc.returncode == 0, "kind": "selfupdate",
+                "type": "done", "success": ok, "kind": "selfupdate",
                 "failed_units": [], "error_lines": [], "error_lines_dropped": 0,
                 "activated_with_warnings": False, "unrestarted_units": [],
+                **versions,
             }) + "\n\n")
 
         busy = reserve("selfupdate")

@@ -97,6 +97,19 @@ check("laufende NiCo in keinem Eintrag (nix run): None",
 check("Store-Pfad aus dem eigenen Pfad",
       selfupdate.running_store_path("/nix/store/bbb-nico-0.25.0-dev/lib/nico/nico/selfupdate.py")
       == "/nix/store/bbb-nico-0.25.0-dev")
+check("Store-Pfad eines Eintrags (neues Format)",
+      selfupdate.store_path_in(two, "nico-dev") == "/nix/store/bbb-nico-0.25.0-dev",
+      selfupdate.store_path_in(two, "nico-dev"))
+check("Store-Pfad: unbekannter Name -> None", selfupdate.store_path_in(two, "nix") is None)
+check("Store-Pfad: Eintrag ohne storePaths -> None", selfupdate.store_path_in(old_fmt, "1") is None)
+import tempfile as _tf
+_st = Path(_tf.mkdtemp(prefix="nico-store-"))
+(_st / "lib" / "nico" / "nico").mkdir(parents=True)
+(_st / "lib" / "nico" / "nico" / "VERSION").write_text("0.29.0-dev")
+check("Version ohne REVISION", selfupdate.store_version(str(_st)) == "0.29.0-dev", selfupdate.store_version(str(_st)))
+(_st / "lib" / "nico" / "nico" / "REVISION").write_text("41dc1ed\n")
+check("Version mit Commit", selfupdate.store_version(str(_st)) == "0.29.0-dev (41dc1ed)", selfupdate.store_version(str(_st)))
+check("Version: kein Pfad -> leer", selfupdate.store_version(None) == "" and selfupdate.store_version("/nix/store/nope") == "")
 check("Checkout: kein Store-Pfad", selfupdate.running_store_path("/home/x/projects/nico/nico/selfupdate.py") is None)
 
 # ── 2. Befehl ────────────────────────────────────────────────────────────────
@@ -173,14 +186,26 @@ def run_job(script):
     return r, (done[0] if done else None)
 
 
+NEW = {"store": "/nix/store/new-nico-0.26.0"}
+selfupdate.installed_store_path = lambda name: NEW["store"]
+selfupdate.store_version = lambda s: {STORE: "0.25.0 (aaa)", "/nix/store/new-nico-0.26.0": "0.26.0 (bbb)"}.get(s, "")
 r, done = run_job("echo upgraded")
 check("Job gestartet", r.status_code == 200 and r.get_json().get("success"), r.get_json())
 check("Name des laufenden Eintrags an upgrade_command", ran[-1:] == ["nico-dev"], ran)
 check("Abschluss kind=selfupdate, erfolgreich",
       done and done.get("kind") == "selfupdate" and done.get("success") is True, done)
+check("alte und neue Version im Abschluss",
+      done and done.get("old_version") == "0.25.0 (aaa)" and done.get("new_version") == "0.26.0 (bbb)"
+      and done.get("same") is False, done)
+client.post("/api/rebuild/ack", headers=hdr, data="{}")
+
+NEW["store"] = STORE
+r, done = run_job("echo nothing new")
+check("nichts Neues: same=true", done and done.get("same") is True, done)
 client.post("/api/rebuild/ack", headers=hdr, data="{}")
 
 r, done = run_job("echo kaputt; exit 1")
+check("Fehlschlag: keine Versionen", done and "new_version" not in done, done)
 check("Fehlschlag: success=false", done and done.get("success") is False, done)
 client.post("/api/rebuild/ack", headers=hdr, data="{}")
 

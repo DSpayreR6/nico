@@ -1757,6 +1757,8 @@
   "header.helpUpdate": "Mettre à jour NiCo",
   "selfupdate.confirm": "Mettre à jour NiCo maintenant ? La dernière version est récupérée depuis {0}. Ta configuration reste inchangée ; la nouvelle version est utilisée après un redémarrage de NiCo.",
   "selfupdate.done": "NiCo est à jour. La nouvelle version est utilisée après un redémarrage.",
+  "selfupdate.versions": "Version : {0} → {1}",
+  "selfupdate.upToDate": "NiCo est déjà à jour ({0}). Aucun redémarrage nécessaire.",
   "errors.ERR_NOT_INSTALLED": "NiCo n'est pas installé avec nix profile – il n'y a rien à mettre à jour ici.",
   "errors.ERR_NIX_MISSING": "La commande nix est introuvable.",
   "errors.ERR_RESTART_FAILED": "NiCo n’a pas pu être redémarré.",

@@ -910,6 +910,13 @@ function attachRebuildMonitor(fromIndex = 0) {
     if (logo) { logo.dataset.i18n = key; logo.textContent = t(key); }
     overlay.querySelector('[data-i18n="rebuild.restartHint"]')
       ?.classList.toggle('hidden', selfupdate);
+    // Nothing of the rebuild's own parts applies to the update (Martin,
+    // 2026-12-19): the detail filter only works on a rebuild's output, no
+    // summary follows, and `nix profile upgrade` reports no phases - the
+    // bar stayed empty.
+    for (const id of ['rebuild-verbose-toggle', 'rebuild-summary-toggle'])
+      document.getElementById(id)?.closest('.toggle-row')?.classList.toggle('hidden', selfupdate);
+    document.getElementById('rebuild-monitor')?.classList.toggle('hidden', selfupdate);
   };
   _setMonitorKind(false);
 
@@ -1248,8 +1255,14 @@ function attachRebuildMonitor(fromIndex = 0) {
       const isGeneration = msg.kind === 'generation';
       // An update of NiCo itself: no build of the config either.
       const isSelfupdate = msg.kind === 'selfupdate';
-      const label = msg.success && isSelfupdate
+      // Old -> new version, or "already up to date" (Martin, 2026-12-19).
+      const upToDate = msg.success && isSelfupdate && msg.same === true;
+      const label = upToDate
+        ? niIcon('check-circle') + ' ' + escHtml(t('selfupdate.upToDate', msg.new_version || ''))
+        : msg.success && isSelfupdate
         ? niIcon('check-circle') + ' ' + escHtml(t('selfupdate.done'))
+          + (msg.old_version && msg.new_version
+             ? '<br>' + escHtml(t('selfupdate.versions', msg.old_version, msg.new_version)) : '')
         : msg.success && isGeneration
         ? niIcon('check-circle') + ' ' + escHtml(t(msg.mode === 'boot' ? 'generations.doneBoot'
                                                                       : 'generations.doneSwitch', msg.number))
@@ -1267,7 +1280,7 @@ function attachRebuildMonitor(fromIndex = 0) {
       // the monitor is closed. Not for a system state switch or an update.
       _summaryPending = (msg.success || activatedWarn) && !isGeneration && !isSelfupdate;
       // Updated NiCo: offer the restart right here (Martin, 2026-11-25).
-      if (msg.success && isSelfupdate) {
+      if (msg.success && isSelfupdate && !upToDate) {
         document.getElementById('rebuild-restart-btn')?.classList.remove('hidden');
         closeBtn.textContent = t('rebuild.later');
         closeBtn.className   = 'btn-secondary';

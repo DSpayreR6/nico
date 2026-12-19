@@ -1757,6 +1757,8 @@
   "header.helpUpdate": "Обновить NiCo",
   "selfupdate.confirm": "Обновить NiCo сейчас? Последняя версия загружается из {0}. Твоя конфигурация не меняется; новая версия используется после перезапуска NiCo.",
   "selfupdate.done": "NiCo обновлён. Новая версия будет использоваться после перезапуска.",
+  "selfupdate.versions": "Версия: {0} → {1}",
+  "selfupdate.upToDate": "NiCo уже обновлён ({0}). Перезапуск не нужен.",
   "errors.ERR_NOT_INSTALLED": "NiCo не установлен через nix profile — здесь нечего обновлять.",
   "errors.ERR_NIX_MISSING": "Команда nix не найдена.",
   "errors.ERR_RESTART_FAILED": "Не удалось перезапустить NiCo.",

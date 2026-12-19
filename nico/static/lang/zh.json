@@ -1757,6 +1757,8 @@
   "header.helpUpdate": "更新 NiCo",
   "selfupdate.confirm": "现在更新 NiCo？将从 {0} 获取最新版本。你的配置保持不变；重启 NiCo 后使用新版本。",
   "selfupdate.done": "NiCo 已更新。重新启动后将使用新版本。",
+  "selfupdate.versions": "版本：{0} → {1}",
+  "selfupdate.upToDate": "NiCo 已是最新版本（{0}），无需重启。",
   "errors.ERR_NOT_INSTALLED": "NiCo 未通过 nix profile 安装——这里没有可更新的内容。",
   "errors.ERR_NIX_MISSING": "未找到 nix 命令。",
   "errors.ERR_RESTART_FAILED": "无法重新启动 NiCo。",
