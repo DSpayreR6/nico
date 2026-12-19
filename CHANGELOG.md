@@ -13,6 +13,7 @@
 
 ### Bug Fixes
 
+- The Nix-Brick of deactivated packages did not fold: it was marked collapsed but its content stayed visible
 - Home Manager file: the switch *Panel | Text* jumped back to the panel right away – the file was marked for text mode, but reading it again rebuilt it for the panel and showed the panel
 
 ## 0.28.0 (2026-12-16)

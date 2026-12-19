@@ -139,6 +139,21 @@ try:
     time.sleep(0.5)
     check("Klick auf den Inhalt öffnet keinen Editor",
           lambda: not brick().find_elements(By.CSS_SELECTOR, ".brix-inline-editor"))
+    # Martin, 2026-12-19: it got "eingeklappt" but its body stayed visible -
+    # the CSS hid only editable bodies.
+    body_shown = lambda: js("""const b = arguments[0].querySelector('.code-with-lines');
+      return getComputedStyle(b).display !== 'none'""", brick())
+    js("""const s = arguments[0].closest('.code-section');
+      if (s && s.classList.contains('collapsed')) toggleSection(s.dataset.section, {scroll: false});""", brick())
+    time.sleep(0.5)
+    if "collapsed" in brick().get_attribute("class"):
+        js("arguments[0].querySelector('.code-brix-head').click()", brick()); time.sleep(0.8)
+    open_before = body_shown()
+    js("arguments[0].querySelector('.code-brix-head').click()", brick()); time.sleep(0.8)
+    check("Einklappen verbirgt den Inhalt", lambda: open_before and not body_shown()
+          and "collapsed" in brick().get_attribute("class"))
+    js("arguments[0].querySelector('.code-brix-head').click()", brick()); time.sleep(0.8)
+    check("Aufklappen zeigt ihn wieder", body_shown)
     other = lambda: d.find_elements(By.CSS_SELECTOR, f'.code-brix:not([data-brick-name="{NAME}"])')
     check("codex steht im Brick, nicht in der Liste",
           lambda: in_brick(preview(), "codex") and not in_list(preview(), "codex"))

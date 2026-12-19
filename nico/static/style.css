@@ -1432,9 +1432,12 @@ mark.search-match-active {
   user-select: none;
 }
 
-.code-brix.collapsed .code-with-lines.brix-editable,
+/* Every brick body, editable or not: the reserved brick of deactivated
+   packages has no .brix-editable and stayed open when collapsed (Martin,
+   2026-12-19). */
+.code-brix.collapsed .code-with-lines,
 .code-brix.collapsed .brix-inline-editor,
-.code-section.collapsed .code-brix.collapsed .code-with-lines.brix-editable,
+.code-section.collapsed .code-brix.collapsed .code-with-lines,
 .code-section.collapsed .code-brix.collapsed .brix-inline-editor {
   display: none;
 }
