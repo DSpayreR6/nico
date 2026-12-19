@@ -163,15 +163,16 @@ const OptionInfo = (() => {
    *  { prefix, partial, kind, start } or null. prefix: the path the new
    *  name goes under (enclosing sets plus what is typed before the last
    *  dot), partial: the letters of the last name so far, start: where
-   *  they begin. Only at the end of a name, never in a string or comment. */
-  function completionAt(text, pos) {
+   *  they begin. Only at the end of a name, never in a string or comment.
+   *  empty: also where nothing is typed yet (Ctrl+Space asks for it). */
+  function completionAt(text, pos, empty = false) {
     const strings = [];
     const b = blank(text, strings);
     if (/[\w'-]/.test(b[pos] || '')) return null;           // inside a name
     if (strings.some(([s, e]) => pos > s && pos < e)) return null;
     const ls = b.lastIndexOf('\n', pos - 1) + 1;
     const m = b.slice(ls, pos).match(RE_TYPED);
-    if (!m || !m[0] || (!m[2] && !m[1])) return null;
+    if (!m || (!empty && (!m[0] || (!m[2] && !m[1])))) return null;
     const typedStart = ls + m.index;
     let k = typedStart - 1;
     while (k >= 0 && (b[k] === ' ' || b[k] === '\t')) k--;
@@ -471,9 +472,9 @@ const OptionInfo = (() => {
     el.style.top = `${top}px`;
   }
 
-  async function suggest(ta, fileOf) {
+  async function suggest(ta, fileOf, asked = false) {
     const seq = ++_suggestSeq;
-    const ctx = completionAt(ta.value, ta.selectionStart);
+    const ctx = completionAt(ta.value, ta.selectionStart, asked);
     if (!ctx || ta.selectionStart !== ta.selectionEnd) { closeList(); return; }
     const st = await state();
     if (!st.allowed || seq !== _suggestSeq) return;
@@ -517,10 +518,27 @@ const OptionInfo = (() => {
       else sel = [vs, vs + v.length];
     }
     replaceText(ta, ctx.start, pos, text);
-    if (sel) ta.setSelectionRange(...sel);
+    if (sel) { ta.setSelectionRange(...sel); _value = ta; }
     if (it.group) suggest(ta, fileOf);
   }
   let _accepting = false;
+
+  // After an option was written, its value stands selected (or the caret
+  // waits in an empty one). Tab then takes it and moves behind the `;` -
+  // as a snippet field in the usual code editors. Before, Tab indented and
+  // so replaced the selected `true` by two spaces (VM test, Martin
+  // 2026-12-19). Over once the caret leaves the line, the editor loses
+  // focus, or Esc/Enter is pressed.
+  let _value = null;
+  function leaveValue(ta) {
+    _value = null;
+    const v = ta.value, end = ta.selectionEnd;
+    const lineEnd = (i => i < 0 ? v.length : i)(v.indexOf('\n', end));
+    const semi = blank(v).indexOf(';', end);
+    if (semi < 0 || semi >= lineEnd) return false;
+    ta.setSelectionRange(semi + 1, semi + 1);
+    return true;
+  }
 
   /** Replace from..to with text as if typed: execCommand keeps the
    *  browser's undo (Ctrl+Z) and fires `input`, so the colors and the save
@@ -546,7 +564,14 @@ const OptionInfo = (() => {
   const INDENT = '  ';
   function indent(ta) {
     const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
-    if (!v.slice(a, b).includes('\n')) { replaceText(ta, a, b, INDENT); return; }
+    if (a === b) { replaceText(ta, a, b, INDENT); return; }
+    // A selection is never replaced: its lines move in (Martin, 2026-12-19).
+    if (!v.slice(a, b).includes('\n')) {
+      const ls = v.lastIndexOf('\n', a - 1) + 1;
+      replaceText(ta, ls, ls, INDENT);
+      ta.setSelectionRange(a + INDENT.length, b + INDENT.length);
+      return;
+    }
     const from = v.lastIndexOf('\n', a - 1) + 1;
     // A selection ending right at a line start does not take that line.
     const to = v[b - 1] === '\n' ? b - 1 : b;
@@ -611,10 +636,22 @@ const OptionInfo = (() => {
       const freed = tabOut;
       if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) tabOut = false;
       if (listKey(e)) return;
+      // Ctrl+Space: the suggestions for where the caret is, nothing typed
+      // needed - the usual key for it (VS Code, CodeMirror, Ace).
+      if (e.key === ' ' && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        hide();
+        clearTimeout(_suggestTimer);
+        suggest(ta, fileOf, true);
+        return;
+      }
+      if (['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key)) _value = null;
       if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         if (freed) return;              // Esc came first: the browser moves on
         e.preventDefault();
         hide();
+        if (_value === ta && leaveValue(ta)) return;
+        _value = null;
         indent(ta);
         return;
       }
@@ -640,10 +677,11 @@ const OptionInfo = (() => {
       else if (type === 'deleteContentBackward' && _list?.ta === ta) scheduleSuggest(ta, fileOf);
       else closeList();
     });
-    ta.addEventListener('mousedown', closeList);
+    ta.addEventListener('mousedown', () => { closeList(); _value = null; });
     ta.addEventListener('scroll', () => { hide(); closeList(); });
     ta.addEventListener('blur', () => setTimeout(() => {
       tabOut = false;
+      if (document.activeElement !== ta && _value === ta) _value = null;
       if (!_pop?.matches(':hover')) hide();
       if (_list?.ta === ta && document.activeElement !== ta) closeList();
     }, 0));

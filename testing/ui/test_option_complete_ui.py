@@ -16,6 +16,11 @@ Geprüft:
   7. Nur Wortanfang; Wortmitte erst ab drei Zeichen (VM-Test 2026-12-18).
   8. Tab ohne Liste rückt ein (mehrere Zeilen: jede), Esc + Tab verlässt
      den Editor (WCAG 2.1.2, keine Tastaturfalle).
+  8b. VM-Test 2026-12-19: Tab bei markiertem eingesetztem Wert übernimmt
+     ihn und springt hinter das `;` (vorher ersetzte Tab ihn durch zwei
+     Leerzeichen); eine Markierung in einer Zeile rückt die Zeile ein statt
+     sie zu löschen; Strg+Leertaste zeigt die Liste ohne Tippen. Neuer
+     Brick: leer, Hinweis nur als Platzhalter.
   9. Ausgeschaltet: keine Liste.
  10. Tastenkürzel: Menüeintrag unter „Hilfe“, drei offene Rubriken, die
      sich einklappen lassen (auch nach dem Verwaltungsbereich wieder offen),
@@ -119,6 +124,13 @@ try:
     d.execute_script("arguments[0].scrollIntoView({block:'center'}); arguments[0].querySelector('.brix-editable').click()", wrap)
     time.sleep(1)
     ta = wrap.find_element(By.CSS_SELECTOR, "textarea.brix-inline-textarea")
+    # Martin, 2026-12-19: the hint in a new brick is a placeholder, no text.
+    check("neuer Brick: leer", d.execute_script("return arguments[0].value", ta) == "",
+          repr(d.execute_script("return arguments[0].value", ta)))
+    check("neuer Brick: Hinweis als Platzhalter", ta.get_attribute("placeholder") == "# Nix-Code hier eingeben",
+          ta.get_attribute("placeholder"))
+    ph = d.execute_script("return getComputedStyle(arguments[0], '::placeholder').color", ta)
+    check("Platzhalter sichtbar (nicht durchsichtig)", ph and "rgba(0, 0, 0, 0)" not in ph and ph != "transparent", ph)
 
     def reset(text=""):
         d.execute_script("OptionInfo.closeList(); OptionInfo.hide(); arguments[0].value = arguments[1];"
@@ -231,6 +243,47 @@ try:
     ta.send_keys(Keys.ESCAPE, "a", Keys.TAB); time.sleep(0.2)
     check("Esc, Taste, Tab: wieder Einrücken", val() == "a  " and d.execute_script("return document.activeElement === arguments[0]", ta), repr(val()))
 
+    print("\n8b. Tab nach dem Einsetzen, Markierung, Strg+Leertaste")
+    caret = lambda: d.execute_script("return [arguments[0].selectionStart, arguments[0].selectionEnd]", ta)
+    reset()
+    ta.send_keys("services.openssh.en"); items()
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("true markiert", selected() == "true", selected())
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Tab: Wert bleibt", val() == "services.openssh.enable = true;", repr(val()))
+    check("Tab: Cursor hinter dem ;", caret() == [len(val())] * 2, caret())
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("danach wieder Einrücken", val() == "services.openssh.enable = true;  ", repr(val()))
+    reset("services.openssh.settings = {\n  ")
+    ta.send_keys("Per"); items()
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Zeichenkette: Wert bleibt", val().endswith('PermitRootLogin = "prohibit-password";'), val())
+    check("Zeichenkette: Cursor hinter dem ;", caret() == [len(val())] * 2, caret())
+    reset()
+    ta.send_keys("services.openssh.en"); items()
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    ta.send_keys(Keys.ESCAPE, Keys.TAB); time.sleep(0.2)
+    check("Wert markiert, Esc + Tab: verlässt den Editor",
+          d.execute_script("return document.activeElement !== arguments[0]", ta) and val() == "services.openssh.enable = true;", repr(val()))
+    reset("  a = 1;")
+    d.execute_script("arguments[0].setSelectionRange(6, 7)", ta)
+    ta.send_keys(Keys.TAB); time.sleep(0.2)
+    check("Markierung in einer Zeile: Zeile rückt ein", val() == "    a = 1;", repr(val()))
+    check("Markierung bleibt auf 1", selected() == "1", repr(selected()))
+    reset("services.openssh.")
+    ta.send_keys(Keys.CONTROL, " ")
+    got = items()
+    check("Strg+Leertaste hinter services.openssh.", got == ["enable", "ports", "settings…"], got)
+    check("Strg+Leertaste fügt nichts ein", val() == "services.openssh.", repr(val()))
+    reset("")
+    ta.send_keys(Keys.CONTROL, " ")
+    got = items()
+    check("Strg+Leertaste in leerer Zeile: services…", "services…" in got, got)
+    reset("services.openssh.enable = ")
+    ta.send_keys(Keys.CONTROL, " ")
+    check("Strg+Leertaste auf der Wertseite: keine Liste", items(1.0) == [], items(0.1))
+
     print("\n9. Ausgeschaltet")
     d.execute_script("""return csrfFetch('/api/app/settings', {method:'PATCH', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({read_host_options: false})})""")
@@ -250,9 +303,10 @@ try:
     heads = d.execute_script("return [...document.querySelectorAll('#keys-overlay .settings-group-toggle')].map(h => h.textContent.trim())")
     check("drei Rubriken", heads == ["Überall", "Textmodus und Brick-Editor", "Bei offener Vorschlagsliste"], heads)
     rows = d.execute_script("return [...document.querySelectorAll('#keys-overlay tr')].map(r => r.innerText.trim())")
-    check("elf Zeilen, alle sichtbar und mit Text", len(rows) == 11 and all("\t" in r and r.split("\t")[1].strip() for r in rows), rows)
+    check("13 Zeilen, alle sichtbar und mit Text", len(rows) == 13 and all("\t" in r and r.split("\t")[1].strip() for r in rows), rows)
     check("Strg auf Deutsch", rows and rows[0].startswith("Strg+F"), rows[:1])
     check("Esc, dann Tab", "Esc, dann Tab\tEditor verlassen" in rows, rows)
+    check("Strg+Leertaste", any(r.startswith("Strg+Leertaste\tVorschläge") for r in rows), rows)
     d.execute_script("document.querySelector('#keys-overlay .settings-group-toggle').click()"); time.sleep(0.2)
     check("Rubrik klappt ein", d.execute_script("return document.querySelector('#keys-overlay .settings-group').classList.contains('collapsed')"))
     d.execute_script("document.getElementById('keys-close-btn').click(); openAdmin()"); time.sleep(0.5)

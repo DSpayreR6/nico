@@ -1580,6 +1580,13 @@ mark.search-match-active {
   outline: none;
 }
 
+/* The hint in an empty brick: looks like a Nix comment, is no text. */
+.brix-inline-textarea::placeholder {
+  color: var(--overlay0);
+  font-style: italic;
+  opacity: 1;
+}
+
 .brix-inline-textarea::selection {
   background: color-mix(in srgb, var(--mauve, #cba6f7) 35%, transparent);
   color: transparent;

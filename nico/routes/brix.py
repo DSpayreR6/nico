@@ -103,12 +103,12 @@ def register(app, ctx):
                 name_collision[0] = True
                 return blocks
             order     = next_order_for_section(blocks, section)
-            # File text, so English - same rule as the section names
-            # (vorgaben.txt: "Kommentare im Code Englisch"). Not translated:
-            # the comment lands in the .nix and must not change with the UI
-            # language, or two machines with different languages would write
-            # alternating diffs on the same config.
-            body_text = "  # Put your Nix code here"
+            # Empty body: the hint lives in the editor as a placeholder, not
+            # in the file (Martin, 2026-12-19: the example comment was real
+            # text and a careless click could keep or half-delete it). Up to
+            # then it was the file line "  # Put your Nix code here"; bricks
+            # created before keep theirs.
+            body_text = ""
             blocks[name] = {
                 "section": section,
                 "order":   order,

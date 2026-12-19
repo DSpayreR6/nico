@@ -503,6 +503,9 @@ function openBrixInlineEdit(name, currentContent, wrapEl, bodyWrapper, file = 'c
   textarea.spellcheck = false;
   textarea.setAttribute('wrap', 'off');
   textarea.value = currentContent;
+  // Shown only while empty – a hint, never text in the file (Martin,
+  // 2026-12-19). A new brick starts with an empty body.
+  textarea.placeholder = t('brix.placeholder');
   box.appendChild(textarea);
 
   // After the editor closes, the brick's head goes back where it was.
