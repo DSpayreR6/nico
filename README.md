@@ -4,7 +4,7 @@ NiCo is a program for managing your NixOS configuration. It runs locally in your
 
 You can edit your configuration in two ways, and switch between them per file — before the panel would rewrite a file, NiCo shows what would change and asks:
 
-- **Text mode** — your file as text in the middle, the file tree on the right, edited the way you know from any editor: syntax colours, search, matching brackets, the faulty spot marked when Nix cannot read a line. NiCo changes nothing you did not type. Around the text you get everything a NixOS config needs: the Validator before every build, rebuild and dry run with a live monitor and errors explained in plain words, the time machine for config checkpoints and earlier system states, updating single flake inputs, a safe rebuild for machines with little memory, and a summary of what changed after each rebuild. If you never want the panel, choose *Text mode / no panel*: the form column and the switch disappear and the editor gets the full width.
+- **Text mode** — your file as text in the middle, the file tree on the right, edited the way you know from any editor: syntax colours, search, matching brackets, the faulty spot marked when Nix cannot read a line, and the options of your own config at hand: rest the mouse on an option (or press F1) for its type, default and description, and get suggestions while you type. NiCo changes nothing you did not type. Around the text you get everything a NixOS config needs: the Validator before every build, rebuild and dry run with a live monitor and errors explained in plain words, the time machine for config checkpoints and earlier system states, updating single flake inputs, a safe rebuild for machines with little memory, and a summary of what changed after each rebuild. If you never want the panel, choose *Text mode / no panel*: the form column and the switch disappear and the editor gets the full width.
 
 - **Panel mode** — forms for the options NiCo knows on the left, the resulting file live in the middle. A good way in if you are new to NixOS, but not limited to simple setups: multi-host flakes, Home Manager per user, users and groups, services, boot, file systems and snapshots all have their forms. Whatever the forms do not cover stays in the file as a *Nix-Brick* — hand-written Nix that NiCo never touches. On top of the text-mode features, the panel adds the Validator's suggestions for settings it can take over.
 
@@ -63,7 +63,7 @@ NiCo edits real files, so it is built to never lose what is in them.
 
 - **All or nothing** – every file is written to a temporary file and renamed into place, so a power cut leaves the complete old or new file; when one of several files fails, the others are put back
 - **Nothing deleted unasked** – discarding local changes keeps files Git does not know; uploading forcibly stops if another machine uploaded meanwhile
-- **Reads only your config directory** – anything else on this machine (users, disks, generations, free memory) only after you allow it, under *Settings → NiCo → Read this machine* or with the *Allow* button where it is needed; all off by default
+- **Reads only your config directory** – anything else on this machine (users, disks, generations, free memory, the nixpkgs in the Nix store for option info) only after you allow it, under *Settings → NiCo → Read this machine* or with *Allow once* / *Always allow* where it is needed; all off by default
 
 **True for every NixOS rebuild, with or without NiCo:** a config that builds but locks you out is not undone by going back to an older generation. User accounts and passwords live in `/etc/passwd` and `/etc/shadow`, not in a generation, so a deleted user or a lost password stays lost. NiCo's Validator warns about the usual causes before the build – a user without a password or SSH key, uid collisions. Keep at least one older boot entry, and use `test` mode for risky changes.
 
@@ -90,8 +90,8 @@ NiCo edits real files, so it is built to never lose what is in them.
 
 **Editing**
 
-- **Text mode** – edit any file as plain Nix with syntax colours, search, matching brackets and unmatched ones marked; after saving, a line Nix cannot read is marked at the exact character. Ctrl+S saves in panel and text mode
-- **Panel** – edit the options NiCo knows on the left, see the resulting `.nix` file live in the middle
+- **Text mode** – edit any file as plain Nix with syntax colours, search, matching brackets and unmatched ones marked; after saving, a line Nix cannot read is marked at the exact character. Option info and suggestions come from the options your config really has – NixOS, Home Manager and your own modules – evaluated offline: mouse or F1 for the info window, typing or Ctrl+Space for the list, Tab to take an entry. Ctrl+S saves in panel and text mode; *Keyboard shortcuts* in the help menu lists every key
+- **Panel** – edit the options NiCo knows on the left, see the resulting `.nix` file live in the middle; the ⓘ beside a field shows the NixOS option behind it
 - **Nix-Brix** – free Nix sections NiCo never modifies: create, rename, move, split them across hosts and modules
 - **Import existing configs** – from `/etc/nixos`, a directory or a ZIP; you choose first: *Text mode / panel optional* (NiCo works like an editor and rewrites nothing, any file can go to the panel later), *Text mode / no panel*, or *Panel mode*, where recognized options become form fields and everything else is preserved as Nix-Brix, with automatic backups
 - **Detach anytime** – one click removes all NiCo markers and leaves a plain Nix config (with a ZIP backup)
@@ -99,8 +99,8 @@ NiCo edits real files, so it is built to never lose what is in them.
 **Program**
 
 - **Version control** – remote upload and download, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them
-- **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
-- **Help** – built-in help (German/English), ⓘ tips, and wiki links
+- **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
+- **Help** – built-in help in all seven languages, ⓘ tips, and wiki links
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
 - **Local only** – binds to `127.0.0.1`, no telemetry; the only network access is a read-only fetch of the public nixpkgs channel list, off until you allow it
 
@@ -281,7 +281,7 @@ including moves from the unstable to the stable channel and back.
   through the same paths the app uses, saved back, and checked by an
   independent Nix parser that the files still parse, no setting was lost or
   duplicated and every comment is kept.
-- **Every release** additionally runs about 50 browser tests and is tried in a
+- **Every release** additionally runs more than 50 browser tests and is tried in a
   virtual machine: change a host, build, boot, restore an earlier checkpoint,
   build again.
 - **Code reviews** by five different AI models, each finding recorded and
