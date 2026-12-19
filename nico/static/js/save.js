@@ -604,13 +604,55 @@ async function _writeFilesRun() {
 }
 
 // ── Export ZIP ─────────────────────────────────────────────────────────────
+/** The export's list of files beside the config: a box per file, none
+ *  ticked, "All" and "None" to switch quickly. Resolves with the ticked
+ *  paths, or null on cancel. */
+async function _chooseExportExtras(files) {
+  const flow = openFlowDialog(t('export.extrasTitle'));
+  const node = document.createElement('div');
+  node.innerHTML = `
+    <div style="display:flex;gap:8px;margin:4px 0 8px">
+      <button type="button" class="btn-secondary" data-pick="all">${escHtml(t('export.extrasAll'))}</button>
+      <button type="button" class="btn-secondary" data-pick="none">${escHtml(t('export.extrasNone'))}</button>
+    </div>
+    <div class="gsi"><div class="gsi-block"><div class="gsi-block-body" style="max-height:40vh;overflow:auto">
+      ${files.map((f, i) => `
+        <div style="display:flex;gap:10px;align-items:center;margin:3px 0">
+          <input type="checkbox" id="exx-${i}" data-path="${escHtml(f)}" style="margin:0">
+          <label for="exx-${i}" style="flex:1;margin:0;cursor:pointer;overflow-wrap:anywhere">${escHtml(f)}</label>
+        </div>`).join('')}
+    </div></div></div>`;
+  const boxes = () => [...node.querySelectorAll('input[type=checkbox]')];
+  node.querySelector('[data-pick="all"]').onclick  = () => boxes().forEach(b => { b.checked = true; });
+  node.querySelector('[data-pick="none"]').onclick = () => boxes().forEach(b => { b.checked = false; });
+  const choice = await flow.step({
+    text: t('export.extrasText'), node,
+    buttons: [{ label: t('export.extrasCancel'), value: 'cancel' },
+              { label: t('export.extrasGo'), value: 'ok', primary: true }],
+  });
+  const picked = boxes().filter(b => b.checked).map(b => b.dataset.path);
+  flow.close();
+  return choice === 'ok' ? picked : null;
+}
+
 async function exportZip() {
   // Fetched rather than navigated to: links out of the config directory are
   // left out of the archive (revision 2026-11-18, finding 6), and the
   // response header is the only place that says which. Before that, the
   // list of what will be missing (configfiles.py, Martin 2026-11-26).
   if (!(await confirmLeftOut(null, { all: true }))) return;
-  const res = await fetch('/api/export').catch(() => null);
+  // Files beside the config (logs, notes, ignored files): chosen one by
+  // one, nothing ticked at first - an export to pass on must not carry
+  // them by accident, a backup can take them all with one click (revision
+  // 2026-12-19, finding 10, decision Martin). ZIP files never go in.
+  const ex = await fetch('/api/export/extras').then(r => r.json()).catch(() => null);
+  let include = [];
+  if (ex?.extras?.length) {
+    include = await _chooseExportExtras(ex.extras);
+    if (include === null) return;
+  }
+  const qs  = include.map(p => 'include=' + encodeURIComponent(p)).join('&');
+  const res = await fetch('/api/export' + (qs ? '?' + qs : '')).catch(() => null);
   if (!res || !res.ok) { showToast(t('toast.error'), 'error'); return; }
   let skipped = [];
   try { skipped = JSON.parse(res.headers.get('X-NiCo-Skipped-Links') || '[]'); } catch { /* none */ }

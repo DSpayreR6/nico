@@ -11,6 +11,7 @@ from flask import jsonify, request
 
 from .. import atomic, config_manager, git_manager, hardware, importer
 from ..generator import check_version_hash as _check_version_hash
+from ..core import backup_checkpoint as _backup_checkpoint
 from ..core import (
     classify_filename as _classify_filename,
     effective_panel_mode as _effective_panel_mode,
@@ -228,10 +229,8 @@ def register(app, ctx):
             except OSError as exc:
                 return jsonify({"error": "ERR_BACKUP_FAILED", "detail": str(exc)}), 500
 
-        try:
-            git_manager.auto_commit(nixos_dir, label="NiCo: backup before ZIP import")
-        except Exception:
-            pass
+        if (err := _backup_checkpoint(nixos_dir, "NiCo: backup before ZIP import")):
+            return jsonify({"error": err}), 500
         _stash_hardware(nixos_dir)
 
         if "config.json" in incoming:
@@ -312,7 +311,7 @@ def register(app, ctx):
 
             # Pfad-basierte Klassifizierung: hm_dir/*.nix → 'hm' (höchste Priorität)
             rel_parts = rel.parts
-            is_path_hm = (len(rel_parts) >= 2 and rel_parts[0] == _hm_dir)
+            is_path_hm = config_manager.below(rel, _hm_dir) is not None
             if is_path_hm:
                 ftype = 'hm'
             else:
@@ -391,7 +390,8 @@ def register(app, ctx):
             except OSError as exc:
                 return jsonify({"error": "ERR_BACKUP_FAILED", "detail": str(exc)}), 500
 
-        git_manager.auto_commit(nixos_dir, label="NiCo: backup before import")
+        if (err := _backup_checkpoint(nixos_dir, "NiCo: backup before import")):
+            return jsonify({"error": err}), 500
         _stash_hardware(nixos_dir)
 
         if files_data:
@@ -592,10 +592,8 @@ def register(app, ctx):
             except OSError as exc:
                 return jsonify({"error": "ERR_BACKUP_FAILED", "detail": str(exc)}), 500
 
-        try:
-            git_manager.auto_commit(nixos_dir, label="NiCo: backup before import")
-        except Exception:
-            pass
+        if (err := _backup_checkpoint(nixos_dir, "NiCo: backup before import")):
+            return jsonify({"error": err}), 500
         _stash_hardware(nixos_dir)
 
         src = importer.ETC_NIXOS / "configuration.nix"

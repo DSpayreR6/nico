@@ -1836,6 +1836,7 @@ function _dryRunGateHosts(hostInfo, body) {
  * finding 12 - it used to let the run through without a word).
  */
 async function _validationGate(hosts, mode) {
+  if (!await indexGate()) return false;
   // A rebuild builds for this machine, whatever host is picked: the server
   // then also checks the picked host's hardware config against it. Not for
   // the dry run - it activates nothing, and "all hosts" must stay quiet

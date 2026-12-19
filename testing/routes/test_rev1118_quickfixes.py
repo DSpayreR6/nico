@@ -185,7 +185,10 @@ fn = next(n for n in ("rollback_to_commit", "restore_commit", "rollback") if has
 with mock.patch.object(git_manager, "_run", failing_rm):
     ok, msg = getattr(git_manager, fn)(str(d), first)
 check("meldet keinen Erfolg", ok is False, (ok, msg))
-check("… als Teil-Rücksicherung", "ERR_PARTIALLY_RESTORED" in str(msg), msg)
+# Since revision 2026-12-19 (finding 05) a failure halfway is taken back:
+# ERR_ROLLBACK_UNDONE, and the tree is the state before, not a mix.
+check("… und zurückgenommen", "ERR_ROLLBACK_UNDONE" in str(msg), msg)
+check("b.nix wieder da (Stand vorher)", (d / "b.nix").read_text(encoding="utf-8") == "{ b = 1; }\n")
 
 print()
 if fails:

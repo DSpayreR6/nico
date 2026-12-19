@@ -738,11 +738,24 @@ def register(app, ctx):
             if introduced:
                 return jsonify({"error": "ERR_BRICK_NESTED", "nested": introduced}), 409
 
+        # All or none (revision 2026-12-19, finding 13): a failing second
+        # file left the first one already replaced. Remembered before the
+        # first write; a failure puts every file back as it was, and says
+        # so when even that fails.
+        try:
+            rollback = atomic.Rollback([t for _r, t, _c, _b in prepared])
+        except OSError:
+            return jsonify({"error": "ERR_FILE_READ"}), 500
         for rel, target, content, _before in prepared:
             try:
                 atomic.write_text(target, content)
-            except OSError:
-                return jsonify({"error": "ERR_FILE_WRITE"}), 500
+            except OSError as exc:
+                from ..configfiles import LinkOutError
+                if isinstance(exc, LinkOutError) and not written:
+                    raise       # nothing written: the plain refusal (server.py)
+                if rollback.restore():
+                    return jsonify({"error": "ERR_WRITE_RESTORED", "file": rel}), 500
+                return jsonify({"error": "ERR_WRITE_PARTIAL", "file": rel}), 500
             written.append(rel)
             # The file as this save left it (hash, Home Manager
             # normalisation) is the editor's new base.
@@ -879,7 +892,7 @@ def register(app, ctx):
                 # the file stayed in the default mode (2026-11-22).
                 hm_dir = (config_manager.load_config_settings(nixos_dir).get("hm_dir", "home")
                           .strip() or "home")
-                is_hm = Path(rel).parts[:1] == (hm_dir,) and len(Path(rel).parts) >= 2
+                is_hm = config_manager.below(rel, hm_dir) is not None
                 stamp = "hm" if is_hm else (_classify_filename(target.name) or "nd")
                 updated = _set_panel_mode(_set_type_in_content(base, stamp), mode)
             else:

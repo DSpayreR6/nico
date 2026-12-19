@@ -65,6 +65,62 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
+class LinkOutError(OSError):
+    """A file in the config directory that leads out of it - by a symlink of
+    its own or of a directory above it. NiCo neither reads nor writes it
+    (vorgaben.txt, decision 2026-11-26). An OSError, so every caller that
+    handles a failed read or write handles this one too; the message is an
+    error code with the file behind the separator tErr() splits on."""
+
+    def __init__(self, rel: str):
+        super().__init__("ERR_LINK_OUT\x1f" + rel)
+        self.rel = rel
+
+
+def refuse_link_out(path: str | Path, root: str | Path | None = None) -> None:
+    """Raise LinkOutError when `path` lies in the config directory but
+    resolves outside it. Paths outside the config are not this rule's
+    business and pass.
+
+    The walk (scan) left such files out since 2026-11-26, but the direct
+    accesses to fixed names - config.json, configuration.nix, host files -
+    and atomic.write_bytes, which follows a link on purpose, went through
+    to the file at the other end (revision 2026-12-19, finding 06, decision
+    Martin: enforce the rule everywhere, name the file). The refusal is also
+    noted for the response header (server.py), so the page names the file
+    whichever route ran into it.
+    """
+    if root is None:
+        from . import config_manager
+        root = config_manager.get_nixos_config_dir()
+        if not root:
+            return
+    p = Path(os.path.abspath(path))
+    rel = None
+    for base in (Path(os.path.abspath(root)), Path(root).resolve()):
+        try:
+            rel = p.relative_to(base)
+            break
+        except ValueError:
+            continue
+    if rel is None:
+        return
+    try:
+        resolved = p.resolve()
+    except (OSError, RuntimeError):
+        resolved = None
+    if resolved is not None and _inside(resolved, Path(root).resolve()):
+        return
+    rel_s = rel.as_posix()
+    try:
+        from flask import g, has_request_context
+        if has_request_context():
+            g.nico_link_out = rel_s
+    except ImportError:
+        pass
+    raise LinkOutError(rel_s)
+
+
 def link_leaves(path: Path, root: Path) -> bool:
     """True for a symlink whose target lies outside `root` (or cannot be
     resolved - a loop, a dangling link: not something to follow either)."""

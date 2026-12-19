@@ -13,6 +13,15 @@
 - Changes saved during a rebuild are no longer uploaded automatically as "rebuild succeeded" – the notice says why; uploading by hand stays possible
 - The Validator no longer shows "all fine" when it could not check: a manual check saves the text mode first and reports a failed request as such; before a build, a failed check asks whether to build anyway
 - The update monitor no longer shows the rebuild switches and phase bar after a quick update
+- Settings for hosts and Home Manager in a folder several levels deep (e.g. `nix/hosts`) are recognised everywhere – files there were treated as plain modules in some places
+- The time machine no longer overwrites files it cannot back up first: it stops and names them. If restoring fails halfway, everything is put back as it was before
+- Files linked in from outside the config directory are neither read nor written any more, in every place – the message names the file; links inside the config keep working
+- Quitting NiCo waits for running saves and is refused during a rebuild or move, with the reason; it could cut a save in half
+- A save that writes several files at once (text mode, configuration.nix with flake.nix) is all or nothing: if one file fails, the others are put back
+- Importing, creating the flake and copying /etc/nixos stop when the checkpoint before them cannot be made – they used to go ahead without a way back
+- Two tabs or windows saving the same form at the same moment: the second one is asked as for a change from outside, it used to overwrite the first in silence. The flake form now asks too. Settings changed at the same time no longer lose one of the changes
+- ZIP export: an old ZIP backup no longer ends up inside the export. Files beside the config (logs, notes, files excluded from version control) are listed with a box each, none ticked at first, with *All* and *None*; the config files always go in. The automatic backup stays complete
+- Changes picked for the next checkpoint outside NiCo (e.g. `git add -p` in a terminal) are no longer replaced in silence: before a rebuild, a dry run or a checkpoint NiCo asks *Continue / Cancel*; the option list in the background leaves them alone. After updating it may ask once
 
 ## 0.29.0 (2026-12-19)
 

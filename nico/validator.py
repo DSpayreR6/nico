@@ -1015,6 +1015,24 @@ def _user_fact(entry: dict, rest: tuple, value_text: str) -> None:
         entry["has_login"] = True
 
 
+def _cm_below(rel, dir_name):
+    """config_manager.below - every part of a multi-part directory setting
+    is compared (revision 2026-12-19, finding 14)."""
+    from .config_manager import below
+    return below(rel, dir_name)
+
+
+def _hosts_dir_name(nixos_dir: str) -> str:
+    """The hosts_dir setting as written, all of its parts (finding 14: the
+    last part alone, `.name`, missed every host of `machines/x86`)."""
+    from . import config_manager as _cm
+    try:
+        name = (_cm.load_config_settings(nixos_dir).get("hosts_dir") or "hosts")
+    except Exception:
+        name = "hosts"
+    return name.strip().strip("/") or "hosts"
+
+
 def _hosts_dir_path(nixos_dir: str) -> Path:
     from . import config_manager as _cm
     try:
@@ -2673,12 +2691,12 @@ def state_version_overview(nixos_dir: str) -> dict:
     hosts = sorted(_flake_defined_hosts(content)) if content else []
     out["per_host"] = len(hosts) >= 2
 
-    hosts_dir = _hosts_dir_path(nixos_dir).name
+    hosts_dir = _hosts_dir_name(nixos_dir)
     own: dict = {}
     for value, rel, line, prio in _state_version_sites(nixos_dir, None):
-        parts = rel.replace("\\", "/").split("/")
-        if len(parts) >= 2 and parts[0] == hosts_dir:
-            own.setdefault(parts[1], (value, rel, prio))
+        below = _cm_below(rel, hosts_dir)
+        if below is not None:
+            own.setdefault(below[0], (value, rel, prio))
         elif not out["base"]:
             out["base"], out["base_prio"] = value, prio
 
@@ -2706,15 +2724,15 @@ def _rule_state_version_per_host(nixos_dir: str, config: dict, is_flake: bool,
         return []
 
     hosts_root = _hosts_dir_path(nixos_dir)
-    hosts_dir = hosts_root.name
+    hosts_dir = _hosts_dir_name(nixos_dir)
     # All host directories, not just the selected one: which hosts carry their
     # own value decides whether the shared one is a defect at all.
     base_sites: list = []
     own: dict = {}
     for value, rel, line, prio in _state_version_sites(nixos_dir, None):
-        parts = rel.replace("\\", "/").split("/")
-        if len(parts) >= 2 and parts[0] == hosts_dir:
-            own.setdefault(parts[1], (value, rel, line, prio))
+        below = _cm_below(rel, hosts_dir)
+        if below is not None:
+            own.setdefault(below[0], (value, rel, line, prio))
         else:
             base_sites.append((value, rel, line, prio))
 
@@ -3608,7 +3626,8 @@ def host_fingerprint(nixos_dir: str, host: str | None) -> str:
         rel = p.relative_to(base).parts
         if not p.is_file() or any(part.startswith(".") for part in rel):
             continue
-        if len(rel) >= 3 and rel[0] == hosts_dir and rel[1] != host:
+        below = _cm_below("/".join(rel), hosts_dir)
+        if below is not None and len(below) >= 2 and below[0] != host:
             continue
         files.append(p)
     digest = hashlib.sha256()
@@ -3672,8 +3691,9 @@ def _btrfs_declarations(nixos_dir: str, host: str | None) -> list[str]:
         rel = nix_file.relative_to(base)
         # A host directory belongs to its own host only; the base config
         # applies to all of them.
-        if len(rel.parts) >= 2 and rel.parts[0] == hosts_dir:
-            if host and rel.parts[1] != host:
+        below = _cm_below(rel, hosts_dir)
+        if below is not None:
+            if host and below[0] != host:
                 continue
         try:
             content = nix_file.read_text(encoding="utf-8")

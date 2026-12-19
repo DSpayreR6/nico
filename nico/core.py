@@ -552,7 +552,6 @@ def _form_kind(nixos_dir: str, rel_path: str, ftype: "str | None") -> "str | Non
     if not parts:
         return None
     settings = config_manager.load_config_settings(nixos_dir)
-    hosts_dir = (settings.get("hosts_dir") or "hosts").strip() or "hosts"
     hm_dir = (settings.get("hm_dir") or "home").strip() or "home"
 
     if rel_path == "flake.nix":
@@ -562,8 +561,8 @@ def _form_kind(nixos_dir: str, rel_path: str, ftype: "str | None") -> "str | Non
     is_module = (
         rel_path == "configuration.nix"
         or ftype in ("co", "hm")
-        or (len(parts) == 3 and parts[0] == hosts_dir and parts[2] == "default.nix")
-        or (len(parts) >= 2 and parts[0] == hm_dir)
+        or _host_of(nixos_dir, rel_path) is not None
+        or config_manager.below(rel_path, hm_dir) is not None
     )
     return "module" if is_module else None
 
@@ -965,8 +964,7 @@ def list_config_tree(nixos_dir: str) -> dict:
 
     def _classify_by_path(item: Path) -> str | None:
         rel = item.relative_to(root)
-        parts = rel.parts
-        if len(parts) >= 2 and parts[0] == hm_dir:
+        if config_manager.below(rel, hm_dir) is not None:
             return "hm"
         return classify_filename(item.name)
 
@@ -1061,8 +1059,7 @@ def read_config_file(nixos_dir: str, rel_path: str, *, persist_stamp: bool = Tru
     hint_type = _FILENAME_TYPE_HINTS.get(target.name)
     cfg_settings = config_manager.load_config_settings(nixos_dir)
     hm_dir = cfg_settings.get("hm_dir", "home").strip() or "home"
-    rel_parts = Path(rel).parts
-    path_type = "hm" if len(rel_parts) >= 2 and rel_parts[0] == hm_dir else None
+    path_type = "hm" if config_manager.below(rel, hm_dir) is not None else None
 
     # Before any stamp: set_type_in_content() below recomputes the hash and
     # would make a file changed outside look as if NiCo had written it.
@@ -1239,6 +1236,26 @@ def checkpoint_after_write(nixos_dir: str, label: str = "",
     return out
 
 
+def backup_checkpoint(nixos_dir: str, label: str) -> "str | None":
+    """The checkpoint before an action that replaces files (import, flake
+    switch, copy from /etc/nixos). None when it is made - or there is no
+    repository to make it in -, else the error code for the response.
+
+    Its failure was swallowed and the action went on, so the one state the
+    user could go back to was missing without a word (revision 2026-12-19,
+    with finding 13). Now the action stops before its first change."""
+    if not git_manager.is_git_repo(nixos_dir):
+        return None
+    try:
+        ok, msg, _skipped = git_manager.auto_commit(nixos_dir, label=label)
+    except Exception as exc:
+        ok, msg = False, str(exc)
+    if ok:
+        return None
+    reason = (msg or "").split("\x1f")[-1].strip() or msg or "git"
+    return "ERR_BACKUP_CHECKPOINT\x1f" + reason[:500]
+
+
 def push_after_save(nixos_dir: str) -> dict:
     """Upload after a save, if both switches ask for it. Extra response fields.
 
@@ -1375,17 +1392,16 @@ def _host_of(nixos_dir: str, rel: str) -> "str | None":
     """Host name if rel is <hosts_dir>/<host>/default.nix, else None."""
     cfg = config_manager.load_config_settings(nixos_dir)
     hosts = (cfg.get("hosts_dir") or "hosts").strip() or "hosts"
-    parts = Path(rel).parts
-    if len(parts) == 3 and parts[0] == hosts and parts[2] == "default.nix":
-        return parts[1]
+    below = config_manager.below(rel, hosts)          # finding 14
+    if below is not None and len(below) == 2 and below[1] == "default.nix":
+        return below[0]
     return None
 
 
 def _is_hm_file(nixos_dir: str, rel: str, content: str) -> bool:
     cfg = config_manager.load_config_settings(nixos_dir)
     hm_dir = (cfg.get("hm_dir") or "home").strip() or "home"
-    parts = Path(rel).parts
-    return (len(parts) >= 2 and parts[0] == hm_dir) or get_nico_type(content) == "hm"
+    return config_manager.below(rel, hm_dir) is not None or get_nico_type(content) == "hm"
 
 
 def _panel_file(nixos_dir: str, rel: str, content: str) -> bool:
@@ -1646,7 +1662,8 @@ def write_config_files(
     data["_flake_mode"] = flake_mode(nixos_dir)
 
     if conf_file.exists():
-        conf_text = conf_file.read_text(encoding="utf-8")
+        # Never through a link out of the config (finding 06).
+        conf_text = config_manager._read_own(conf_file)
         if importer.config_unmappable(conf_text):
             # Nothing is written, flake.nix included: the form model was never
             # filled from this file, so everything in it is a default.
@@ -1684,7 +1701,7 @@ def write_config_files(
     # left a config that could not be built (revision 2026-11-10, B34).
     if data["_flake_mode"]:
         flake_file = nixos_path / "flake.nix"
-        _flake_content = flake_file.read_text(encoding="utf-8")
+        _flake_content = config_manager._read_own(flake_file)
         if flake_is_managed(_flake_content) and get_panel_mode(_flake_content) != "r" \
                 and not pro_mode(nixos_dir):
             data.update(importer.parse_flake_nix(_flake_content))
@@ -1716,13 +1733,26 @@ def write_config_files(
                     "duplicates": duplicates,
                 }
 
+    # Both files or neither (revision 2026-12-19, finding 13): a failed
+    # flake.nix left the new configuration.nix in place.
     written = []
-    if generated is not None:
-        atomic.write_text(conf_file, generated)
-        written.append("configuration.nix")
-    if flake_text is not None:
-        atomic.write_text(flake_file, flake_text)
-        written.append("flake.nix")
+    targets = ([conf_file] if generated is not None else []) + \
+              ([flake_file] if flake_text is not None else [])
+    rollback = atomic.Rollback(targets)
+    try:
+        if generated is not None:
+            atomic.write_text(conf_file, generated)
+            written.append("configuration.nix")
+        if flake_text is not None:
+            atomic.write_text(flake_file, flake_text)
+            written.append("flake.nix")
+    except OSError as exc:
+        from .configfiles import LinkOutError
+        if isinstance(exc, LinkOutError) and not written:
+            raise           # nothing written: the plain refusal (server.py)
+        if rollback.restore():
+            return {"success": False, "error": "ERR_WRITE_RESTORED"}
+        return {"success": False, "error": "ERR_WRITE_PARTIAL"}
 
     # Root home.nix is legacy (pre HM-refactor) and never written anymore;
     # HM files are managed separately in hm_dir/<username>.nix.

@@ -91,7 +91,9 @@ window.fetch = (input, init = {}) => {
     init = { ...init, headers };
   }
   return _plainFetch(input, init).then(res => {
+    _noteIndexMarked(res);
     _noteCheckpointError(res);
+    _noteLinkOut(res);
     return res;
   });
 };
@@ -101,15 +103,69 @@ window.fetch = (input, init = {}) => {
 // for every write path: before, each caller dropped the result and the save
 // passed as backed up - nothing was uploaded either. One dialog at a time;
 // a save series that fails five times in a row is one message.
+// A file linked in from outside the config, refused for reading or writing
+// (server.py, header X-NiCo-Link-Out; revision 2026-12-19, finding 06).
+// Each file is named once per page load - a form save touches it again and
+// again, the user needs to hear it once.
+const _linkOutNamed = new Set();
+function _noteLinkOut(res) {
+  const raw = res.headers?.get?.('X-NiCo-Link-Out');
+  if (!raw) return;
+  let file;
+  try { file = decodeURIComponent(raw); } catch { file = raw; }
+  if (_linkOutNamed.has(file)) return;
+  _linkOutNamed.add(file);
+  nicoAlert(t('errors.ERR_LINK_OUT', file));
+}
+
 let _checkpointAlertOpen = false;
 function _noteCheckpointError(res) {
   const raw = res.headers?.get?.('X-NiCo-Checkpoint-Error');
   if (!raw || _checkpointAlertOpen) return;
   let reason;
   try { reason = decodeURIComponent(raw); } catch { reason = raw; }
+  // Held back by changes marked outside NiCo: _noteIndexMarked asks.
+  if (reason === 'ERR_INDEX_MARKED') return;
   _checkpointAlertOpen = true;
   Promise.resolve(nicoAlert(t('git.checkpointFailed', tErr(reason))))
     .finally(() => { _checkpointAlertOpen = false; });
+}
+
+// Any route that ran into changes marked outside NiCo (header X-NiCo-Index-
+// Marked, finding 11): one question, one window at a time. "Go on" stages
+// and notes the index as NiCo's own; a held-back checkpoint is made at once,
+// any other action is to be started again.
+let _indexAskOpen = false;
+function _noteIndexMarked(res) {
+  if (!res.headers?.get?.('X-NiCo-Index-Marked') || _indexAskOpen) return;
+  const checkpoint = res.headers.get('X-NiCo-Checkpoint-Error') === 'ERR_INDEX_MARKED';
+  _indexAskOpen = true;
+  (async () => {
+    if (!await _askIndexMarked()) return;
+    const r = await csrfFetch('/api/git/index-accept', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ checkpoint }),
+    }).catch(() => null);
+    if (!r?.ok) { showToast(t('toast.error'), 'error'); return; }
+    if (!checkpoint) showToast(t('git.indexMarkedAgain'), 'success');
+  })().catch(() => {}).finally(() => { _indexAskOpen = false; });
+}
+
+// Changes marked for the next commit outside NiCo (git add -p): NiCo's
+// staging would replace that selection. Asked before it happens, the rest is
+// the user's matter (revision 2026-12-19, finding 11, decision Martin).
+function _askIndexMarked() {
+  return nicoConfirm(t('git.indexMarked'), { okLabel: t('git.indexMarkedGo') });
+}
+
+/** Before a rebuild or dry run: true = go ahead. A failed check does not
+ *  stop anything - the server refuses the staging itself then. */
+async function indexGate() {
+  const st = await fetch('/api/git/index-check').then(r => r.json()).catch(() => null);
+  if (!st?.marked) return true;
+  if (!await _askIndexMarked()) return false;
+  const res = await csrfFetch('/api/git/index-accept', { method: 'POST' }).catch(() => null);
+  return !!res?.ok;
 }
 
 // ── i18n ──────────────────────────────────────────────────────────────────────

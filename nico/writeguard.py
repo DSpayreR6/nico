@@ -49,6 +49,7 @@ _exclusive: str | None = None     # kind of the exclusive action (waiting or run
 _BUSY = {
     "move":    "ERR_BUSY_MOVE",
     "restart": "ERR_BUSY_RESTART",
+    "shutdown": "ERR_BUSY_SHUTDOWN",
 }
 _BUSY_DEFAULT = "ERR_BUSY_CONFIG_ACTION"
 
@@ -74,6 +75,10 @@ EXCLUSIVE = {
     "/api/flake/host/add":       "flake",
     "/api/config/move":          "move",
     "/api/restart":              "restart",
+    # Quitting waits for running writes and holds the config until the exit
+    # (revision 2026-12-19, finding 07): an immediate exit could hit an
+    # import between removing the old files and writing the new ones.
+    "/api/shutdown":             "shutdown",
 }
 
 # GET routes that write when called with the CSRF token: they stamp a type
@@ -89,7 +94,6 @@ GET_WRITERS = {
 # Writing methods that do not touch the config: they pass even while it is
 # held. Everything else with POST/PUT/PATCH/DELETE counts as a normal write.
 NOT_CONFIG = {
-    "/api/shutdown",
     "/api/sudo/acquire",
     "/api/rebuild/ack",
     "/api/rebuild/verbose",

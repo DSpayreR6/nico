@@ -104,7 +104,7 @@ def register(app, ctx):
         # check the endpoint could rewrite configuration.nix/flake.nix & Co.
         cfg_settings = config_manager.load_config_settings(nixos_dir)
         hm_dir = (cfg_settings.get("hm_dir") or "home").strip() or "home"
-        if target.suffix != ".nix" or rel_resolved.parts[:1] != (hm_dir,):
+        if target.suffix != ".nix" or config_manager.below(rel_resolved, hm_dir) is None:
             return jsonify({"error": "ERR_NOT_HM_FILE"}), 400
 
         try:

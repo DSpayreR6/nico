@@ -22,7 +22,7 @@ Config management for NiCo.  Three layers:
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import atomic
 
@@ -346,11 +346,17 @@ def get_app_settings() -> dict:
 
 
 def save_app_settings(settings: dict) -> None:
+    """Merge `settings` into the stored ones. Read, merge and write under the
+    file's lock: two requests at once each read the old file, and the second
+    write dropped the first one's key - a permission withdrawn in one tab came
+    back with a language switch in the other (revision 2026-12-19, finding 04)."""
     import json
-    existing = get_app_settings()
-    existing.update(settings)
-    APP_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    atomic.write_text(APP_SETTINGS_FILE, json.dumps(existing, indent=2))
+    from . import outside
+    with outside.path_lock(APP_SETTINGS_FILE):
+        existing = get_app_settings()
+        existing.update(settings)
+        APP_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        atomic.write_text(APP_SETTINGS_FILE, json.dumps(existing, indent=2))
 
 
 def get_nixos_config_dir() -> str | None:
@@ -373,6 +379,24 @@ _DIR_NAME_RE = re.compile(r'[A-Za-z0-9_][\w.-]*(?:/[A-Za-z0-9_][\w.-]*)*')
 DIR_SETTING_KEYS = ("hosts_dir", "modules_dir", "hm_dir")
 
 
+def below(rel, dir_name: str) -> "tuple[str, ...] | None":
+    """The parts of `rel` below the configured directory `dir_name`, or None.
+
+    `dir_name` may have several parts (`users/home`, allowed by
+    valid_dir_name). Every place compared only the first part of the path
+    with the whole setting, so a file under `users/home` was never taken
+    for a Home Manager file and a host under `machines/x86` never for a
+    host (revision 2026-12-19, finding 14). All parts are compared, so a
+    neighbour like `users/home-alt` does not belong to it. The directory
+    itself is not below itself: None.
+    """
+    rp = PurePosixPath(str(rel).replace("\\", "/")).parts
+    dp = PurePosixPath(str(dir_name or "").strip().strip("/")).parts
+    if not dp or len(rp) <= len(dp) or rp[:len(dp)] != dp:
+        return None
+    return rp[len(dp):]
+
+
 def valid_dir_name(value) -> bool:
     """True for a relative directory name NiCo may write below the config."""
     return isinstance(value, str) and bool(_DIR_NAME_RE.fullmatch(value))
@@ -387,6 +411,9 @@ def load_config_settings(nixos_dir: str) -> dict:
     if not f.exists():
         return defaults
     try:
+        # Linked in from outside: not read, the defaults carry (finding 06).
+        from .configfiles import refuse_link_out
+        refuse_link_out(f, nixos_dir)
         with open(f, encoding="utf-8") as fh:
             stored = json.load(fh)
         if not isinstance(stored, dict):
@@ -408,12 +435,15 @@ def load_config_settings(nixos_dir: str) -> dict:
 def save_config_settings(nixos_dir: str, settings: dict) -> None:
     """Save config.json to the nixos config directory (atomic, like app settings)."""
     import json
-    existing = load_config_settings(nixos_dir)
-    existing.update(settings)
-    atomic.write_text(
-        _config_json(nixos_dir),
-        json.dumps(existing, indent=2, ensure_ascii=False),
-    )
+    from . import outside
+    # Read, merge and write as one step (finding 04, see save_app_settings).
+    with outside.path_lock(_config_json(nixos_dir)):
+        existing = load_config_settings(nixos_dir)
+        existing.update(settings)
+        atomic.write_text(
+            _config_json(nixos_dir),
+            json.dumps(existing, indent=2, ensure_ascii=False),
+        )
 
 
 # ── Legacy: nico.json migration ───────────────────────────────────────────────
@@ -497,7 +527,7 @@ def load_config(nixos_config_dir: str) -> dict:
             if value is True:
                 data[key] = False
         try:
-            content = nix_file.read_text(encoding="utf-8")
+            content = _read_own(nix_file)
             parsed  = _imp.parse_config(strip_brick_blocks(content))
             data.update(parsed)
             data["brick_blocks"] = extract_brick_blocks(content)
@@ -550,8 +580,7 @@ def _refuse_unmappable(nix_file: Path, rel_path: str) -> None:
     from . import importer as _imp
     # A read error propagates: going on as if the file were mappable (or
     # empty) replaced it, bricks and all (revision 2026-11-18, finding 31).
-    if nix_file.is_file() and _imp.config_unmappable(
-            nix_file.read_text(encoding="utf-8")):
+    if nix_file.is_file() and _imp.config_unmappable(_read_own(nix_file)):
         raise NotMappableError(rel_path)
 
 
@@ -561,6 +590,14 @@ def _read_disk(nix_file: Path) -> str:
     and everything outside them (revision 2026-11-18, finding 31)."""
     if not nix_file.exists():
         return ""
+    return _read_own(nix_file)
+
+
+def _read_own(nix_file: Path) -> str:
+    """Read a file of the config, never one linked in from outside
+    (configfiles.refuse_link_out, finding 06)."""
+    from .configfiles import refuse_link_out
+    refuse_link_out(nix_file)
     return nix_file.read_text(encoding="utf-8")
 
 
@@ -627,7 +664,7 @@ def load_host_config(nixos_dir: str, host_name: str) -> dict | None:
         return None
 
     try:
-        content = nix_file.read_text(encoding="utf-8")
+        content = _read_own(nix_file)
         data    = _imp.parse_config(strip_brick_blocks(content))
         data["brick_blocks"] = extract_brick_blocks(content)
         merge_inactive_packages(data)

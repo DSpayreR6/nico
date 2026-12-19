@@ -107,8 +107,10 @@ git_manager.MAX_STAGE_BYTES = 1000          # the 50 MiB limit, scaled down
 big = cfg / "big.bin"
 big.write_bytes(b"x" * 100)
 # Not a config file: the foreign-file guard leaves it untracked unless the
-# user versions it - which is how such a file gets into the history.
-subprocess.run(["git", "add", "big.bin"], cwd=cfg, check=True)
+# user versions it - which is how such a file gets into the history. Through
+# NiCo's own dialog: a plain `git add` from outside is a selection NiCo
+# leaves alone since revision 2026-12-19, finding 11.
+git_manager.include_foreign_files(str(cfg), ["big.bin"])
 git_manager.auto_commit(str(cfg), label="klein")
 target = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cfg,
                         capture_output=True, text=True).stdout.strip()

@@ -144,10 +144,28 @@ def create_app() -> Flask:
         err = getattr(g, "nico_checkpoint_error", None)
         if err:
             resp.headers["X-NiCo-Checkpoint-Error"] = quote(str(err)[:2000], safe="")
+        # A file linked in from outside that a route ran into (configfiles.
+        # refuse_link_out, finding 06): named once, whichever route it was.
+        link = getattr(g, "nico_link_out", None)
+        if link:
+            resp.headers["X-NiCo-Link-Out"] = quote(str(link)[:1000], safe="")
+        # Changes marked outside NiCo held a checkpoint or a staging back
+        # (git_manager.index_marked_outside, finding 11): the page asks.
+        if getattr(g, "nico_index_marked", False):
+            resp.headers["X-NiCo-Index-Marked"] = "1"
         return resp
 
     # One answer for every route that would regenerate a file NiCo cannot
     # represent: save_config/save_host_config raise, nothing was written.
+    # A file linked in from outside the config that a route did not catch
+    # itself (configfiles.refuse_link_out, revision 2026-12-19, finding 06):
+    # refused with its name, not a 500.
+    from .configfiles import LinkOutError
+
+    @app.errorhandler(LinkOutError)
+    def _link_out(exc):
+        return jsonify({"error": str(exc), "file": exc.rel}), 409
+
     @app.errorhandler(config_manager.NotMappableError)
     def _not_mappable(exc):
         return jsonify({"error": "ERR_NOT_MAPPABLE", "file": exc.rel_path}), 409
@@ -344,7 +362,7 @@ def create_app() -> Flask:
             kind = writeguard.EXCLUSIVE[rule]
             # Move and restart take the job reservation in their route;
             # the other actions are kept apart from config-reading jobs here.
-            if kind not in ("move", "restart"):
+            if kind not in ("move", "restart", "shutdown"):
                 busy = _rb.reserve_config_action(kind)
                 if busy:
                     return jsonify({"success": False, "error": busy}), 409
@@ -564,8 +582,12 @@ def create_app() -> Flask:
     @app.route("/api/shutdown", methods=["POST"])
     def shutdown():
         if err := _check_csrf(): return err
+        # The write guard has waited for running writes and refused this
+        # while an import or restore held the config (writeguard, finding
+        # 07). Held until the exit: nothing may start writing in between.
         # Delay exit slightly so the HTTP response can be sent back first
         threading.Thread(target=lambda: (threading.Event().wait(0.3), os._exit(0)), daemon=True).start()
+        g.write_keep = True
         return jsonify({"ok": True})
 
     @app.route("/api/config/move", methods=["POST"])

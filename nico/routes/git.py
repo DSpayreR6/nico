@@ -62,6 +62,35 @@ def register(app, ctx):
             })
         return jsonify(git_manager.check_start_guard(nixos_dir, fetch=_git_sync()))
 
+    @app.route("/api/git/index-check")
+    def git_index_check():
+        """Whether changes were marked for the next commit outside NiCo
+        (git add -p in a terminal): staging would replace that selection
+        (revision 2026-12-19, finding 11)."""
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        return jsonify({"marked": git_manager.index_marked_outside(nixos_dir)})
+
+    @app.route("/api/git/index-accept", methods=["POST"])
+    def git_index_accept():
+        """The user's "go on": NiCo may replace the selection. Staged here and
+        noted as NiCo's own; with `checkpoint` the refused checkpoint is
+        made now."""
+        if err := _check_csrf(): return err
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        git_manager.remember_index(nixos_dir)
+        ok, msg = git_manager.stage_all(nixos_dir)
+        if not ok and msg != git_manager.ERR_NO_GIT_REPO:
+            return jsonify({"success": False, "error": msg}), 500
+        out = {"success": True}
+        if (request.get_json(silent=True) or {}).get("checkpoint"):
+            from .. import core
+            out.update(core.checkpoint_after_write(nixos_dir, push=False))
+        return jsonify(out)
+
     @app.route("/api/git/init", methods=["POST"])
     def git_init():
         if err := _check_csrf(): return err

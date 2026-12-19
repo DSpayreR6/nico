@@ -400,7 +400,9 @@ def build(nixos_dir: str, host: str, kind: str) -> OptionList:
         is_flake = config_manager.flake_mode(nixos_dir)
         if is_flake:
             from . import git_manager
-            ok, msg = git_manager.stage_all(nixos_dir)
+            # A selection marked outside NiCo stays untouched; the list
+            # then misses only files git does not know yet (finding 11).
+            ok, msg = git_manager.stage_all(nixos_dir, on_marked="skip")
             if not ok and msg != git_manager.ERR_NO_GIT_REPO:
                 raise OptionListError(_err(ERR_STAGE, msg))
         fp = fingerprint(nixos_dir)

@@ -56,6 +56,12 @@ def write_bytes(path: str | Path, data: bytes, mode: int | None = None) -> None:
     """
     target = Path(path)
 
+    # Never through a link out of the config directory (finding 06): the
+    # link-following below is for links *into* it, like
+    # /etc/nixos/configuration.nix pointing to the repository.
+    from .configfiles import refuse_link_out
+    refuse_link_out(target)
+
     # A rename replaces the symlink itself, while write_text wrote *through* it.
     # Someone who linked /etc/nixos/configuration.nix to their repository would
     # otherwise find the link gone and a regular file in its place, with the

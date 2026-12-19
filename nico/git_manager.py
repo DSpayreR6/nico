@@ -105,6 +105,9 @@ ERR_NO_UPSTREAM          = "ERR_NO_UPSTREAM"
 ERR_NOTHING_RESTORED     = "ERR_NOTHING_RESTORED"
 ERR_PARTIALLY_RESTORED   = "ERR_PARTIALLY_RESTORED"
 ERR_ROLLBACK_SKIPPED     = "ERR_ROLLBACK_SKIPPED"
+ERR_ROLLBACK_UNSAVED     = "ERR_ROLLBACK_UNSAVED"
+ERR_ROLLBACK_UNDONE      = "ERR_ROLLBACK_UNDONE"
+ERR_INDEX_MARKED         = "ERR_INDEX_MARKED"
 ERR_TOO_BIG_FOR_GIT      = "ERR_TOO_BIG_FOR_GIT"
 ERR_BLOB_TOO_BIG_TO_PUSH = "ERR_BLOB_TOO_BIG_TO_PUSH"
 
@@ -423,7 +426,9 @@ def _stage_for_commit(nixos_dir: str, strict: bool = False) -> list[str]:
 
     if not foreign_guard_enabled(nixos_dir):
         step(["add", "-A"])
-        return _unstage_oversized(nixos_dir)
+        skipped = _unstage_oversized(nixos_dir)
+        remember_index(nixos_dir)
+        return skipped
     step(["add", "-u"])
     # -z entries are "XY <path>" without a line break; a rename adds a second
     # chunk holding the old path, which cannot start with "??" and is skipped.
@@ -438,18 +443,96 @@ def _stage_for_commit(nixos_dir: str, strict: bool = False) -> list[str]:
         path = entry[2:].lstrip()
         if path and is_config_file(path):
             step(["add", "--", path])
-    return _unstage_oversized(nixos_dir)
+    skipped = _unstage_oversized(nixos_dir)
+    remember_index(nixos_dir)
+    return skipped
 
 
-def stage_all(nixos_dir: str) -> tuple[bool, str]:
+# ── Changes marked for the next commit by someone else ──────────────────────
+# NiCo stages everything before a flake build (Nix only sees what git knows)
+# and before each checkpoint. A selection made in a terminal - `git add -p`,
+# part of a file marked for the next commit - was replaced without a word
+# (revision 2026-12-19, finding 11). Telling such a selection from NiCo's
+# own staging needs a memory: after every staging of its own NiCo keeps the
+# index's tree id (`git write-tree`) in ~/.cache/nico/. An index that is
+# neither that nor the last commit was marked by someone else. The id says
+# nothing about the content (decision Martin, 2026-12-19).
+
+def _index_mark_file(nixos_dir: str) -> Path:
+    import hashlib
+    from . import config_manager
+    key = hashlib.sha256(str(Path(nixos_dir).resolve()).encode()).hexdigest()[:16]
+    return config_manager._xdg_cache_home() / "nico" / f"index-{key}"
+
+
+def _tree_of_index(nixos_dir: str) -> "str | None":
+    rc, out = _run(["write-tree"], cwd=nixos_dir)
+    return out.strip() if rc == 0 and out.strip() else None
+
+
+def remember_index(nixos_dir: str) -> None:
+    """Note the index as NiCo's own (after NiCo staged, or the user said
+    "go on"). Best effort: without the note the next check asks once more."""
+    tree = _tree_of_index(nixos_dir)
+    if not tree:
+        return
+    f = _index_mark_file(nixos_dir)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        atomic.write_text(f, tree + "\n")
+    except OSError:
+        pass
+
+
+def _note_index_marked() -> None:
+    """Tell the page (server.py, header X-NiCo-Index-Marked): one question
+    for every action that ran into the selection, whichever route it was."""
+    try:
+        from flask import g, has_request_context
+        if has_request_context():
+            g.nico_index_marked = True
+    except ImportError:
+        pass
+
+
+def index_marked_outside(nixos_dir: str) -> bool:
+    """True when the index holds a selection NiCo did not make."""
+    if not is_git_repo(nixos_dir):
+        return False
+    tree = _tree_of_index(nixos_dir)
+    if not tree:
+        return False          # an unfinished merge: not this question
+    rc, head = _run(["rev-parse", "-q", "--verify", "HEAD^{tree}"], cwd=nixos_dir)
+    head = head.strip() if rc == 0 else ""
+    # No commit yet: an empty index is nobody's selection.
+    if tree == (head or "4b825dc642cb6eb9a060e54bf8d69288fbee4904"):
+        return False
+    try:
+        mark = _index_mark_file(nixos_dir).read_text(encoding="utf-8").strip()
+    except OSError:
+        mark = ""
+    return tree != mark
+
+
+def stage_all(nixos_dir: str, on_marked: str = "refuse") -> tuple[bool, str]:
     """Stage current files in nixos_dir for rebuild flows – the one routine
     for the monitor, the terminal script, the dry run and the precheck.
     Respects the foreign-file guard and the size limit (_stage_for_commit).
 
     (True, "") staged · (False, ERR_NO_GIT_REPO) nothing to stage · (False,
-    error) a git step failed: the caller must stop before calling nix."""
+    error) a git step failed: the caller must stop before calling nix.
+
+    A selection made outside NiCo (index_marked_outside, finding 11) is not
+    replaced: on_marked="refuse" answers ERR_INDEX_MARKED - the page asked
+    before (/api/git/index-check) and noted a "go on" -, "skip" leaves the
+    index alone and reports success (the option list in the background)."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO
+    if index_marked_outside(nixos_dir):
+        if on_marked == "skip":
+            return True, ""
+        _note_index_marked()
+        return False, ERR_INDEX_MARKED
     try:
         _stage_for_commit(nixos_dir, strict=True)
     except StageError as exc:
@@ -467,6 +550,13 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
     """
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, []
+
+    # A selection marked outside NiCo is not swallowed into a checkpoint
+    # (finding 11): the checkpoint is refused, the reason reaches the user
+    # (core.checkpoint_after_write), the selection stays as it is.
+    if index_marked_outside(nixos_dir):
+        _note_index_marked()
+        return False, ERR_INDEX_MARKED, []
 
     # Strict: a failed git step is a failed checkpoint. It used to be
     # swallowed, and a failed `git status` read as "nothing to commit" -
@@ -509,6 +599,16 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
 
 class BackupError(Exception):
     """The state before a write could not be secured; nothing may be written."""
+
+
+def _blob_bytes(nixos_dir: str, ref: str, rel: str) -> "bytes | None":
+    """The file as commit `ref` holds it, byte for byte; None if absent."""
+    try:
+        r = subprocess.run(["git"] + _PATHS_VERBATIM + ["show", f"{ref}:./{rel}"],
+                           cwd=nixos_dir, capture_output=True, timeout=10, env=_BASE_ENV)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
 
 
 def _head_bytes(nixos_dir: str, rel: str) -> "bytes | None":
@@ -625,6 +725,7 @@ def include_foreign_files(nixos_dir: str, files: list[str]) -> tuple[bool, str]:
     for f in files:
         if f in allowed:
             _run(["add", "--", f], cwd=nixos_dir)
+    remember_index(nixos_dir)   # NiCo's own staging (finding 11)
     return True, ""
 
 
@@ -1579,6 +1680,53 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
 
     target_files = set(target_list)
 
+    # A file the old checkpoint holds may be on disk today without being in
+    # any checkpoint: ignored since, or a foreign file the guard left out of
+    # the backup above. `git checkout` would replace it under the same name,
+    # and its content would be gone (revision 2026-12-19, finding 05).
+    # Decision Martin: stop before the first file is touched and name them -
+    # no silent backup into git, no copy beside it. A file whose content is
+    # already what the checkpoint holds loses nothing and does not count.
+    rc_trk, tracked = _run_paths(["ls-files"], cwd=nixos_dir)
+    if rc_trk != 0:
+        return False, _err(ERR_GIT_FAILED_OUT, "git ls-files", "")
+    tracked_now = set(tracked)
+    unsaved = []
+    same_untracked: dict[str, bytes] = {}   # untracked, already as in the target
+    root = Path(nixos_dir)
+    for fname in sorted(target_files - tracked_now):
+        p = root / fname
+        if not (p.exists() or p.is_symlink()):
+            continue
+        try:
+            current = p.read_bytes() if p.is_file() and not p.is_symlink() else None
+        except OSError:
+            current = None
+        if current is None or current != _blob_bytes(nixos_dir, commit_hash, fname):
+            unsaved.append(fname)
+        else:
+            same_untracked[fname] = current
+    if unsaved:
+        return False, _err(ERR_ROLLBACK_UNSAVED, ", ".join(unsaved[:10]))
+
+    def _undo(failed_files: list[str]) -> tuple[bool, str]:
+        """A step failed halfway: back to the state before, not a mix of both
+        (revision 2026-12-19, finding 05). The backup above made HEAD exactly
+        that state for every tracked file, so a hard reset brings it back and
+        drops what the restore added. Untracked files that were already as in
+        the target were taken into the index by the checkout; the reset
+        deletes them, so they are written back as they were."""
+        rc_back, _ = _run(["reset", "-q", "--hard", "HEAD"], cwd=nixos_dir)
+        for name, data in same_untracked.items():
+            try:
+                atomic.write_bytes(root / name, data)
+            except OSError:
+                rc_back = 1
+        files = ", ".join(sorted(failed_files)[:10])
+        if rc_back == 0:
+            return False, _err(ERR_ROLLBACK_UNDONE, files)
+        return False, _err(ERR_PARTIALLY_RESTORED, files)
+
     restored = []
     failed   = []
     for fname in sorted(target_files):
@@ -1593,9 +1741,10 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
 
     # A file that could not be checked out stays on its newer content while
     # everything around it went back - the mixed state this function exists to
-    # avoid. It must not pass as a successful restore.
+    # avoid. It must not pass as a successful restore, and since 2026-12-19
+    # it does not stay either (_undo).
     if failed:
-        return False, _err(ERR_PARTIALLY_RESTORED, ", ".join(sorted(failed)[:10]))
+        return _undo(failed)
 
     # Tracked files that were added after the target commit must be removed,
     # otherwise the working tree is a mix of both states.
@@ -1605,7 +1754,7 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
     removed = []
     rc_cur, current = _run_paths(["ls-files"], cwd=nixos_dir)
     if rc_cur != 0:
-        return False, _err(ERR_GIT_FAILED_OUT, "git ls-files", "")
+        return _undo(["git ls-files"])
     for fname in current:
         if fname and fname not in target_files:
             rc_rm, _ = _run(["rm", "-f", "--", fname], cwd=nixos_dir)
@@ -1614,7 +1763,7 @@ def rollback(nixos_dir: str, commit_hash: str) -> tuple[bool, str]:
             else:
                 failed.append(fname)
     if failed:
-        return False, _err(ERR_PARTIALLY_RESTORED, ", ".join(sorted(failed)[:10]))
+        return _undo(failed)
 
     short = commit_hash[:7]
     parts = [f"{len(restored)} file(s)"]

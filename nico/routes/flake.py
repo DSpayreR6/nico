@@ -15,6 +15,7 @@ from ..brix import extract_brick_blocks
 from ..core import flake_is_managed as _flake_is_managed
 from ..core import get_flake_hosts as _get_flake_hosts
 from ..core import checkpoint_after_write as _checkpoint_after_write
+from ..core import backup_checkpoint as _backup_checkpoint
 
 
 def _rolled_back(rollback):
@@ -126,7 +127,8 @@ def register(app, ctx):
 
         # Checkpoint first. Without a repository there is none to make; the
         # dialog says so.
-        git_manager.auto_commit(nixos_dir, label="NiCo: backup before flake.nix")
+        if (err := _backup_checkpoint(nixos_dir, "NiCo: backup before flake.nix")):
+            return jsonify({"error": err}), 500
 
         hw_src = root / "hardware-configuration.nix"
         hw_dst = host_dir / "hardware-configuration.nix"

@@ -854,7 +854,16 @@ function bindUI() {
       } catch (_) { /* network down – proceed with shutdown */ }
     }
 
-    await csrfFetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+    // Refused while another action changes the config (import, restore …)
+    // or a save does not finish: quitting then cut it off between removing
+    // and writing files (revision 2026-12-19, finding 07). NiCo stays open
+    // and says why; a dead connection still counts as gone.
+    const sd = await csrfFetch('/api/shutdown', { method: 'POST' }).catch(() => null);
+    if (sd && !sd.ok) {
+      const d = await sd.json().catch(() => null);
+      await nicoAlert(tErr(d?.error) || t('toast.error'));
+      return;
+    }
     window.close();
     document.body.innerHTML = `<p style="font-family:monospace;padding:2rem;color:#cdd6f4">${escHtml(t('quit.done'))}</p>`;
   });

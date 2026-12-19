@@ -11,6 +11,11 @@ const Sidebar = (() => {
   let activeFile  = null;   // {path, name} oder null
   let _formDirty      = false;  // config-form hat ungespeicherte Änderungen
   let _flakeFormDirty = false;  // flake-form hat ungespeicherte Änderungen
+  // The state of flake.nix the form was filled from (outside.loaded), sent
+  // with every save like the CO form's _coBase: without it a change made
+  // in another tab or in Kate was overwritten in silence (revision
+  // 2026-12-19, finding 04).
+  let _flakeBase = null;
   let _openUnmappable = false;  // the active file is shown raw-only for a reason (warning left)
 
   // DOM refs (populated after DOMContentLoaded)
@@ -984,6 +989,7 @@ const Sidebar = (() => {
       switchTab('flake');
       _brixTargetFtype  = 'fl';
       _brixContextFtype = 'fl';
+      _flakeBase = data._base || null;
       await _populateFlakeFormFromFile(data.content);
     } else if (ftype === 'flk') {
       _showFlkView(data.content);
@@ -1798,12 +1804,34 @@ const Sidebar = (() => {
   async function _flakeSave() {
     if (!_flakeFormDirty) return true;
     try {
-      const res  = await csrfFetch('/api/config/flake', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify(_getFlakeFormData()),
-      });
-      const data = await res.json().catch(() => null);
+      const send = async extra => {
+        const res = await csrfFetch('/api/config/flake', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ ..._getFlakeFormData(), _base: _flakeBase, ...extra }),
+        });
+        const d = await res.json().catch(() => null);
+        if (d?.success && d._base) _flakeBase = d._base;
+        return d;
+      };
+      let data = await send({});
+      // Changed in another tab or outside NiCo since the form was filled:
+      // the same question as for the other forms (finding 04).
+      if (data?.error === 'ERR_CHANGED_OUTSIDE') {
+        const choice = await askChangedOutside('flake.nix', { base: _flakeBase });
+        if (choice === 'overwrite') {
+          data = await send({ _overwrite: true });
+        } else {
+          const fresh = await csrfFetch('/api/file?path=flake.nix').then(r => r.json()).catch(() => null);
+          if (fresh && !fresh.error) {
+            _flakeBase = fresh._base || null;
+            await _populateFlakeFormFromFile(fresh.content);
+            refreshUnsaved();
+            showToast(t('outside.reloaded'), 'success');
+          }
+          return false;
+        }
+      }
       if (data?.success) { _flakeFormDirty = false; refreshUnsaved(); return true; }
       showToast(tErr(data?.error) || t('toast.error'), 'error');
       return false;

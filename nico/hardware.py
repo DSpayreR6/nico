@@ -212,6 +212,11 @@ def classify(path: Path, local_ids: set[str] | None = None) -> tuple[str, list[s
 
 # ── All hardware configs of a config directory ───────────────────────────────
 
+def _cm_below(rel, dir_name):
+    from .config_manager import below
+    return below(rel, dir_name)
+
+
 def _hosts_dir(nixos_dir: str) -> str:
     from . import config_manager
     return (config_manager.load_config_settings(nixos_dir).get("hosts_dir") or "hosts").strip() or "hosts"
@@ -242,8 +247,9 @@ def find_hw_files(nixos_dir: str) -> list[HwFile]:
             continue
         rel = path.relative_to(base)
         host = None
-        if len(rel.parts) == 3 and rel.parts[0] == hosts_dir:
-            host = rel.parts[1]
+        below = _cm_below(rel, hosts_dir)     # finding 14
+        if below is not None and len(below) == 2:
+            host = below[0]
         if released:
             verdict, missing, unresolved = classify(path, local_ids)
         else:

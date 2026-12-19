@@ -10,6 +10,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 from .. import git_manager, importer
+from ..core import backup_checkpoint as _backup_checkpoint
 
 # Module level so the retarget test can point it elsewhere.
 ETC_NIXOS = Path("/etc/nixos")
@@ -95,10 +96,8 @@ def register(app, ctx):
                     importer.backup_to_zip(nixos_dir)
                 except OSError as exc:
                     return jsonify({"error": "ERR_BACKUP_FAILED", "detail": str(exc)}), 500
-            try:
-                git_manager.auto_commit(nixos_dir, label="NiCo: backup before copying to /etc/nixos")
-            except Exception:
-                pass
+            if (err := _backup_checkpoint(nixos_dir, "NiCo: backup before copying to /etc/nixos")):
+                return jsonify({"error": err}), 500
             try:
                 importer.copy_nix_tree(str(etc_nixos), nixos_dir)
             except Exception as e:

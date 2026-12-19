@@ -95,25 +95,29 @@ def register(app, ctx):
         incoming = request.get_json(silent=True) or {}
         if not incoming.get("_co_ready") or incoming.get("_co_path") != "configuration.nix":
             return jsonify({"error": "ERR_STALE_FORM"}), 409
-        if conflict := _outside_conflict(nixos_dir, "configuration.nix", incoming):
-            return conflict
-        existing = config_manager.load_config(nixos_dir) or {}
+        # Held from the comparison to the new base (revision 2026-12-19,
+        # finding 04): two saves with the same base both passed the
+        # comparison and both wrote; the text mode did this since 2026-11-26.
+        with outside.path_lock(Path(nixos_dir) / "configuration.nix"):
+            if conflict := _outside_conflict(nixos_dir, "configuration.nix", incoming):
+                return conflict
+            existing = config_manager.load_config(nixos_dir) or {}
 
-        # These fields are managed by dedicated endpoints – never overwrite from the form
-        # hardware_config is set by the setup/import endpoints, not the form
-        incoming["hardware_config"] = existing.get("hardware_config", False)
-        # flake_* fields are managed by /api/config/flake
-        for key in existing:
-            if key.startswith("flake_"):
-                incoming[key] = existing[key]
+            # These fields are managed by dedicated endpoints – never overwrite from the form
+            # hardware_config is set by the setup/import endpoints, not the form
+            incoming["hardware_config"] = existing.get("hardware_config", False)
+            # flake_* fields are managed by /api/config/flake
+            for key in existing:
+                if key.startswith("flake_"):
+                    incoming[key] = existing[key]
 
-        incoming.pop("_co_path", None)
-        incoming.pop("_co_ready", None)
-        try:
-            config_manager.save_config(nixos_dir, incoming)
-        except config_manager.DuplicateAttrError as exc:
-            return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": exc.names}), 409
-        return _saved(nixos_dir, "configuration.nix")
+            incoming.pop("_co_path", None)
+            incoming.pop("_co_ready", None)
+            try:
+                config_manager.save_config(nixos_dir, incoming)
+            except config_manager.DuplicateAttrError as exc:
+                return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": exc.names}), 409
+            return _saved(nixos_dir, "configuration.nix")
 
     @app.route("/api/state-version/hosts", methods=["GET"])
     def get_state_version_hosts():
@@ -266,14 +270,24 @@ def register(app, ctx):
         incoming    = request.get_json(silent=True) or {}
         nixos_path  = Path(nixos_dir)
         flake_file  = nixos_path / "flake.nix"
+        # Compared and written under the file's lock, with the form's base
+        # like the other forms (revision 2026-12-19, finding 04): this form
+        # had no base at all and overwrote a newer flake.nix in silence.
+        with outside.path_lock(flake_file):
+            return _save_flake_locked(nixos_dir, nixos_path, flake_file, incoming)
+
+    def _save_flake_locked(nixos_dir, nixos_path, flake_file, incoming):
 
         # Only touch nico-managed flake.nix files
-        _flake_content = flake_file.read_text(encoding="utf-8") if flake_file.exists() else None
+        _flake_content = config_manager._read_own(flake_file) if flake_file.exists() else None
         if _flake_content is not None and not _flake_is_managed(_flake_content):
             # external flake.nix, or one NiCo cannot represent – never overwrite
             return jsonify({"success": True})
         if _file_in_raw_mode(flake_file):
             return jsonify({"success": True})
+        if _flake_content is not None and \
+                (conflict := _outside_conflict(nixos_dir, "flake.nix", incoming)):
+            return conflict
 
         # Build data: base from configuration.nix, then overlay flake.nix, then incoming
         data = config_manager.load_config(nixos_dir) or {}
@@ -296,7 +310,7 @@ def register(app, ctx):
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
 
-        return jsonify({"success": True})
+        return _saved(nixos_dir, "flake.nix")
 
     @app.route("/api/preview/flake", methods=["POST"])
     def preview_flake():
@@ -497,15 +511,19 @@ def register(app, ctx):
         expected = f"{_hosts_dir_name(nixos_dir)}/{host_name}/default.nix"
         if not data.get("_co_ready") or data.get("_co_path") != expected:
             return jsonify({"error": "ERR_STALE_FORM"}), 409
-        if conflict := _outside_conflict(nixos_dir, expected, data):
-            return conflict
-        data.pop("_co_path", None)
-        data.pop("_co_ready", None)
-        try:
-            config_manager.save_host_config(nixos_dir, host_name, data)
-        except config_manager.DuplicateAttrError as exc:
-            return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": exc.names}), 409
-        return _saved(nixos_dir, expected)
+        # Held from the comparison to the new base (revision 2026-12-19,
+        # finding 04): two saves with the same base both passed the
+        # comparison and both wrote; the text mode did this since 2026-11-26.
+        with outside.path_lock(Path(nixos_dir) / expected):
+            if conflict := _outside_conflict(nixos_dir, expected, data):
+                return conflict
+            data.pop("_co_path", None)
+            data.pop("_co_ready", None)
+            try:
+                config_manager.save_host_config(nixos_dir, host_name, data)
+            except config_manager.DuplicateAttrError as exc:
+                return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": exc.names}), 409
+            return _saved(nixos_dir, expected)
 
 
     @app.route("/api/host/<host_name>/write", methods=["POST"])
@@ -617,6 +635,33 @@ def register(app, ctx):
 
     # ------------------------------------------------------------------ export
 
+    def _export_split(nixos_dir):
+        """(config files, other files, links left out) for the ZIP export.
+
+        Config files always go in. ZIP files never: an old NiCo backup ended
+        up inside the export (revision 2026-12-19, finding 10). Everything
+        else - logs, notes, files .gitignore keeps out of git - only when the
+        user ticks it (decision Martin: a list, nothing ticked at first).
+        """
+        from .. import configfiles
+        found = configfiles.scan(nixos_dir, nix_only=False)
+        config, other = [], []
+        for rel, f in found.files:
+            if f.suffix.lower() == ".zip":
+                continue
+            (config if git_manager.is_config_file(rel) else other).append((rel, f))
+        links = [x.file for x in found.left if x.kind == "link_out"]
+        return config, other, links
+
+    @app.route("/api/export/extras")
+    def export_extras():
+        """The files beside the config the export dialog offers to include."""
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        _config, other, _links = _export_split(nixos_dir)
+        return jsonify({"extras": [rel for rel, _f in other]})
+
     @app.route("/api/export")
     def export_zip():
         """Download a ZIP containing all visible files from the nixos directory."""
@@ -636,10 +681,13 @@ def register(app, ctx):
         # A link out of the config directory is not part of the config;
         # following it packed foreign content (finding 6). The one walk of
         # the config since 2026-11-26 (configfiles.py).
-        found = configfiles.scan(nixos_dir, nix_only=False)
-        skipped = [x.file for x in found.left if x.kind == "link_out"]
+        config, other, skipped = _export_split(nixos_dir)
+        # The ticked files beside the config (?include=… per file); a name
+        # the scan does not offer is ignored, so nothing outside the list
+        # can be asked for.
+        wanted = set(request.args.getlist("include"))
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for rel, f in found.files:
+            for rel, f in config + [(r, f) for r, f in other if r in wanted]:
                 zf.write(f, rel)
         buf.seek(0)
 
