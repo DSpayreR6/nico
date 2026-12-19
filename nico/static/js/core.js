@@ -803,6 +803,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     pop?.remove();
     pop = null; owner = null; pinned = false;
   };
+  // Below the ⓘ, kept inside the window.
+  const place = btn => {
+    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = Math.min(r.left, window.innerWidth - w - 8);
+    let top  = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    pop.style.left = `${Math.max(8, left)}px`;
+    pop.style.top  = `${top}px`;
+  };
   const show = btn => {
     if (owner === btn && pop) return;
     pop?.remove();
@@ -810,15 +819,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     pop = document.createElement('div');
     pop.className = 'info-tip-popup';
     pop.setAttribute('role', 'tooltip');
-    pop.textContent = t(btn.dataset.tip);
+    if (btn.dataset.field && typeof OptionInfo !== 'undefined') {
+      // A panel field: NiCo's own text (if any), then the NixOS option -
+      // the window of the text mode (optioninfo.js, Martin 2026-12-19).
+      pop.classList.add('opt-info');
+      if (btn.dataset.tip) {
+        const own = document.createElement('p');
+        own.className = 'info-tip-own';
+        own.textContent = t(btn.dataset.tip);
+        pop.appendChild(own);
+      }
+      const box = document.createElement('div');
+      pop.appendChild(box);
+      const mine = pop;
+      // Placed again once filled, and when the list arrives later.
+      new MutationObserver(() => { if (pop === mine) place(btn); }).observe(box, { childList: true });
+      OptionInfo.fillField(box, btn.dataset.field);
+    } else {
+      pop.textContent = t(btn.dataset.tip);
+    }
     document.body.appendChild(pop);
-    // Below the ⓘ, kept inside the window.
-    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-    let left = Math.min(r.left, window.innerWidth - w - 8);
-    let top  = r.bottom + 6;
-    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
-    pop.style.left = `${Math.max(8, left)}px`;
-    pop.style.top  = `${top}px`;
+    place(btn);
   };
   const tipOf = e => e.target instanceof Element ? e.target.closest('.info-tip') : null;
 
@@ -846,7 +867,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && pop) { e.stopPropagation(); hide(); }
   }, true);
-  window.addEventListener('scroll', () => { if (pop) hide(); }, true);
+  // Not for scrolling inside the window (a long NixOS description).
+  window.addEventListener('scroll', e => {
+    if (pop && !(e.target instanceof Node && pop.contains(e.target))) hide();
+  }, true);
 })();
 
 // ── Window order: the one opened last lies on top ───────────────────────────

@@ -60,6 +60,17 @@ langen Brick setzt den Cursor in die angeklickte Zeile, ohne dass die
 Ansicht springt; Farben im Brick-Editor schon beim Tippen, Abbrechen und
 Speichern ohne Sprung. Profil `standard`, legt den langen Brick selbst an.
 
+## test_panel_info_ui.py
+
+ⓘ an den Panel-Feldern mit dem NixOS-Infofenster (2026-12-19), 21
+Prüfungen: jedes Feld aus `static/data/field_options.json` hat genau ein ⓘ
+(an Schalterzeilen direkt am Namen, die drei mit eigener Erklärung kein
+zweites), Sprachwechsel lässt es stehen, ohne Freigabe Optionsname und
+Hinweis, mit Freigabe Typ/Beispiel/Beschreibung (füllt sich selbst, wenn
+die Liste später kommt), Kernel mit eigener Erklärung darüber, Auswahl nach
+gewähltem Wert, unbekannte Option, Klick schaltet keinen Schalter.
+Nachgebildetes `nix eval`, Wegwerf-Config von make_test_config.py.
+
 ## test_restart_ui.py
 
 Beenden-Dialog mit Neustart (2026-11-25), 22 Prüfungen: Abbrechen / Neu

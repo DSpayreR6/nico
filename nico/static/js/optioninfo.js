@@ -368,20 +368,23 @@ const OptionInfo = (() => {
     }).join('');
   }
 
-  function show(opt, x, y, lh) {
-    hide();
+  function optHtml(opt) {
     const row = (label, value, code) => value == null || value === '' ? '' :
       `<div class="opt-info-row"><span class="opt-info-label">${escHtml(t(label))}</span>` +
       (code ? `<pre class="opt-info-code">${escHtml(value)}</pre>` : `<span>${escHtml(value)}</span>`) + '</div>';
-    _pop = document.createElement('div');
-    _pop.className = 'info-tip-popup opt-info';
-    _pop.setAttribute('role', 'tooltip');
-    _pop.innerHTML =
-      `<div class="opt-info-name">${escHtml(opt.name)}${opt.readOnly ? ` <span class="opt-info-ro">${escHtml(t('optInfo.readOnly'))}</span>` : ''}</div>` +
+    return `<div class="opt-info-name">${escHtml(opt.name)}${opt.readOnly ? ` <span class="opt-info-ro">${escHtml(t('optInfo.readOnly'))}</span>` : ''}</div>` +
       row('optInfo.type', opt.type) +
       row('optInfo.default', opt.default, true) +
       row('optInfo.example', opt.example, true) +
       (opt.description ? `<div class="opt-info-desc">${renderDescription(opt.description)}</div>` : '');
+  }
+
+  function show(opt, x, y, lh) {
+    hide();
+    _pop = document.createElement('div');
+    _pop.className = 'info-tip-popup opt-info';
+    _pop.setAttribute('role', 'tooltip');
+    _pop.innerHTML = optHtml(opt);
     document.body.appendChild(_pop);
     // Below the line, kept inside the window; above it when there is no room.
     const w = _pop.offsetWidth, h = _pop.offsetHeight;
@@ -704,6 +707,91 @@ const OptionInfo = (() => {
     });
   }
 
+  // ── Panel fields (Martin, 2026-12-19) ─────────────────────────────────
+  // Every panel field with a NixOS option gets an ⓘ beside its name; it
+  // shows the same window as the text mode (NiCo's own explanation first,
+  // where the field has one). Which option: static/data/field_options.json
+  // - a select maps each value, a list names alternatives (first known
+  // wins). No question on hover: without the release the ⓘ names the
+  // option and where to switch the release on.
+  let _fieldMap = null;
+  function fieldMap() {
+    _fieldMap ??= fetch('/static/data/field_options.json').then(r => r.json()).catch(() => ({}));
+    return _fieldMap;
+  }
+
+  function pathsFor(entry, input) {
+    if (typeof entry === 'string') return [entry];
+    if (Array.isArray(entry)) return entry;
+    const v = entry && input ? entry[input.value] : null;
+    return v ? (Array.isArray(v) ? v : [v]) : [];
+  }
+
+  async function attachPanel() {
+    const map = await fieldMap();
+    for (const [id, entry] of Object.entries(map)) {
+      if (id.startsWith('_')) continue;
+      const input = document.getElementById(id);
+      if (!input) continue;
+      const label = document.querySelector(`label[for="${CSS.escape(id)}"]`) || input.closest('label');
+      if (!label || label.querySelector(`.info-tip[data-field="${CSS.escape(id)}"]`)) continue;
+      // An ⓘ with NiCo's own text is there already: it shows both.
+      let btn = label.querySelector('.info-tip');
+      if (!btn) {
+        // The label's own data-i18n would wipe the ⓘ on every language
+        // switch (textContent): the text moves into a span of its own.
+        if (label.dataset.i18n) {
+          const span = document.createElement('span');
+          span.dataset.i18n = label.dataset.i18n;
+          span.textContent = label.textContent;
+          label.removeAttribute('data-i18n');
+          label.textContent = '';
+          label.appendChild(span);
+        }
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'info-tip';
+        btn.dataset.i18nAriaLabel = 'info.label';
+        btn.setAttribute('aria-label', t('info.label'));
+        btn.innerHTML = '<span class="ni-icon ni-icon-info" aria-hidden="true"></span>';
+        const name = [...label.querySelectorAll('[data-i18n]')].find(el => !el.classList.contains('hint'));
+        if (name && name.parentElement === label && label.classList.contains('toggle-row')) {
+          // A switch row spreads its children apart: name and ⓘ go into
+          // one span, or the ⓘ would float in the middle of the row.
+          const wrap = document.createElement('span');
+          name.before(wrap);
+          wrap.append(name, btn);
+        } else if (name) name.after(btn);
+        else label.appendChild(btn);
+      }
+      btn.dataset.field = id;
+    }
+  }
+
+  /** The option part of an ⓘ on a panel field, into `box`. */
+  async function fillField(box, id, again = true) {
+    const map = await fieldMap();
+    const paths = pathsFor(map[id], document.getElementById(id));
+    const note = key => `<p class="opt-info-note">${escHtml(t(key))}</p>`;
+    if (!paths.length) { box.innerHTML = note('optInfo.fieldNone'); return; }
+    const name = `<div class="opt-info-name">${escHtml(paths[0])}</div>`;
+    const st = await state();
+    if (!st.allowed) { box.innerHTML = name + note('optInfo.fieldOff'); return; }
+    box.innerHTML = name;
+    let stale = false;
+    for (const p of paths) {
+      const d = await query('/api/options/info', { path: p }, 'nixos', '');
+      if (d === null) { stale = true; break; }
+      if (d.option) { box.innerHTML = optHtml(d.option); return; }
+    }
+    box.innerHTML = name + note(stale ? 'optInfo.building' : 'optInfo.fieldUnknown');
+    // Still open when the list is ready: fill it in (once).
+    if (stale && again && await prepare('nixos', '') && box.isConnected) await fillField(box, id, false);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attachPanel);
+  else attachPanel();
+
   // The page scrolls: both windows would float away from their text. Not
   // for scrolling inside them (a long description, the list).
   window.addEventListener('scroll', e => {
@@ -712,6 +800,6 @@ const OptionInfo = (() => {
     hide(); closeList();
   }, true);
 
-  return { attach, pathAt, completionAt, hide, closeList,
+  return { attach, pathAt, completionAt, hide, closeList, attachPanel, fillField,
            _reset() { _state = null; _ready.clear(); _failed.clear(); _builds.clear(); _errorShown = false; } };
 })();

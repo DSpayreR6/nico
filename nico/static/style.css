@@ -2900,6 +2900,9 @@ button:disabled {
 .opt-info-desc { margin-top: 6px; border-top: 1px solid var(--surface1); padding-top: 6px; }
 .opt-info-desc p { margin: 0 0 6px; }
 .opt-info code { font-family: var(--mono, monospace); font-size: 11px; color: var(--text); }
+/* ⓘ on a panel field: NiCo's own text above the NixOS option. */
+.info-tip-own   { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--surface1); white-space: pre-line; }
+.opt-info-note  { margin: 4px 0 0; }
 
 /* Suggestions while typing (optioninfo.js, stage 2): about ten rows, more
    by scrolling. */
