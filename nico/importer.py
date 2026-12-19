@@ -226,6 +226,11 @@ def config_unmappable(content: str) -> bool:
     time a file is opened in the interface, so a lock tied to its absence
     holds exactly until then.
     """
+    # Two Nix-Brix of one name: any write-back keeps only one of them
+    # (brix.duplicate_brick_names, revision 2026-12-19, finding 03).
+    from .brix import duplicate_brick_names
+    if duplicate_brick_names(content):
+        return True
     from . import nix_parser as _np
     shape = _np.body_shape(content)
     if shape is None:
@@ -2617,12 +2622,15 @@ def flake_unmappable(content: str) -> 'str | None':
       outputs      no single `outputs = { names… }: { … };`
       hosts        nixosConfigurations is not a set of
                    `name = nixpkgs.lib.nixosSystem { … };` entries
+      bricks       two Nix-Brix share a name (brix.duplicate_brick_names)
 
     Judged by content, never by the nico stamp – see config_unmappable.
     """
-    from .brix import extract_brick_blocks
+    from .brix import extract_brick_blocks, duplicate_brick_names
     from . import generator as _gen
 
+    if duplicate_brick_names(content):
+        return 'bricks'
     plain = _blank_comments(content)
     body = plain.strip()
     if not (body.startswith('{') and body.endswith('}')):

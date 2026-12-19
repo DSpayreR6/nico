@@ -65,6 +65,51 @@ check("Einlesen: panel_mode r", d.get("panel_mode") == "r", d.get("panel_mode"))
 check("Einlesen: Text wie auf der Platte", d.get("content") == hm.read_text())
 check("Platte nach dem Einlesen weiter #r", flag(hm.read_text()) == "r")
 
+# Revision 2026-12-19, Befund 09: Speichern im Textmodus normalisierte die
+# Datei (core.normalize_hm_content) – neuer Kopf mit #p, Kommentar in einen
+# Notiz-Brick verschoben, Reihenfolge neu. Gespeichert wird jetzt wie getippt,
+# nur die Prüfsumme im Kopf wird neu berechnet.
+VERSION_LINE = re.compile(r"^# nico-version:.*\n", re.M)
+
+def save_text(rel, text):
+    d = client.get(f"/api/file?path={rel}", headers=hdr).get_json()
+    return client.post("/api/file", headers=hdr, data=json.dumps(
+        {"files": [{"path": rel, "content": text, "base": d.get("_base")}]})).get_json()
+
+print("\n1b. Bearbeiten und Speichern im Textmodus")
+before = hm.read_text()
+typed = before[:before.rfind("}")] + "  programs.git.enable = true;   # mein Kommentar\n}\n"
+r = save_text("home/martin.nix", typed)
+check("Speichern ok", r.get("success") is True, r)
+disk = hm.read_text()
+check("Platte: weiter #r", flag(disk) == "r", disk[:120])
+check("Platte: Text wie getippt (außer Kopfzeile)",
+      VERSION_LINE.sub("", disk) == VERSION_LINE.sub("", typed))
+check("Kommentar an seiner Stelle, kein Notiz-Brick",
+      "programs.git.enable = true;   # mein Kommentar" in disk and "imported-notes" not in disk)
+d = client.get("/api/file?path=home/martin.nix", headers=hdr).get_json()
+check("Erneutes Öffnen: panel_mode r", d.get("panel_mode") == "r", d.get("panel_mode"))
+check("Erneutes Öffnen: Text wie auf der Platte", d.get("content") == disk)
+
+print("\n1c. Datei ohne NiCo-Kopf, Config-Standard Textmodus")
+cfg_json = json.loads((cfg / "config.json").read_text())
+(cfg / "config.json").write_text(json.dumps({**cfg_json, "panel_default": "r"}), encoding="utf-8")
+gast = cfg / "home" / "gast.nix"
+plain = "{ config, pkgs, ... }:\n{\n  home.username = \"gast\";\n  # Notiz\n  home.stateVersion = \"24.05\";\n}\n"
+gast.write_text(plain, encoding="utf-8")
+edited = plain.replace("# Notiz", "# Notiz, geändert")
+r = save_text("home/gast.nix", edited)
+check("Speichern ok", r.get("success") is True, r)
+check("Platte bytegleich mit dem Getippten", gast.read_text() == edited, gast.read_text()[:200])
+
+print("\n1d. „Textmodus / kein Panel“ (panel_default x)")
+(cfg / "config.json").write_text(json.dumps({**cfg_json, "panel_default": "x"}), encoding="utf-8")
+edited2 = edited.replace("geändert", "nochmal geändert")
+r = save_text("home/gast.nix", edited2)
+check("Speichern ok", r.get("success") is True, r)
+check("Platte bytegleich mit dem Getippten", gast.read_text() == edited2, gast.read_text()[:200])
+(cfg / "config.json").write_text(json.dumps(cfg_json), encoding="utf-8")
+
 print("\n2. Text → Panel")
 r = client.post("/api/file/panel-mode", headers=hdr,
                 data=json.dumps({"path": "home/martin.nix", "mode": "p"})).get_json()

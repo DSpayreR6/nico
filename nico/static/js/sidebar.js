@@ -1038,6 +1038,12 @@ const Sidebar = (() => {
       txt.textContent = line ? t('sidebar.unmappableParseLine', line) : t('sidebar.unmappableParse');
       det.textContent = reason.message || '';
       det.classList.toggle('hidden', !reason.message);
+    } else if (reason?.kind === 'bricks') {
+      // Two Nix-Brix of one name (revision 2026-12-19, finding 03): which
+      // ones, so the user knows what to rename on the right.
+      txt.textContent = t('sidebar.unmappableBricks', (reason.names || []).join(', '));
+      det.textContent = '';
+      det.classList.add('hidden');
     } else if (reason?.kind === 'structure' && reason.file === 'flake') {
       // A foreign flake.nix NiCo cannot rebuild (2026-12-06): which part
       // does not fit, in words, and the help on making it panel-ready.
@@ -1074,6 +1080,8 @@ const Sidebar = (() => {
       const line = reason.line ? (reason.line > hdr ? reason.line - hdr : reason.line) : null;
       text   = line ? t('sidebar.proParseLine', line) : t('sidebar.proParse');
       detail = reason.message || '';
+    } else if (reason?.kind === 'bricks') {
+      text = t('sidebar.proBricks', (reason.names || []).join(', '));
     } else {
       text = t('sidebar.proStructure');
     }

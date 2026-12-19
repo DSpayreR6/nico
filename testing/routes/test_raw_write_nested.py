@@ -14,7 +14,9 @@ Geprüft wird:
   2. mit force: geschrieben und gemeldet
   3. Verschachtelung lag schon auf der Platte: geschrieben und gemeldet
   4. mehrere Dateien: eine abgelehnte sperrt alle, keine halb gespeichert
-  5. push_after_save wird gerufen und seine Felder kommen an
+  5. push_after_save wird gerufen und seine Felder kommen an – seit der
+     Revision 2026-12-19 (Befund 02) erst nach einem Sicherungspunkt, also
+     in einem Git-Repository (core.checkpoint_after_write)
   6. POST /api/file/<pfad> gibt es nicht mehr
   7. ein normales Speichern ohne Verschachtelung bleibt, wie es war
 
@@ -39,9 +41,11 @@ cfg = Path(tempfile.mkdtemp(prefix="nico-cfg-"))
     encoding="utf-8")
 (cfg / "config.json").write_text(json.dumps({"hosts_dir": "hosts"}), encoding="utf-8")
 (cfg / "configuration.nix").write_text("{ ... }: { }\n", encoding="utf-8")
+import subprocess  # noqa: E402
+for _a in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "start"]):
+    subprocess.run(["git", *_a], cwd=cfg, capture_output=True)
 
-from nico import server  # noqa: E402
-from nico.routes import files as files_routes  # noqa: E402
+from nico import core, server  # noqa: E402
 
 fails = []
 
@@ -67,7 +71,7 @@ def fake_push(nixos_dir):
     return {"pushed": False, "push_error": "", "push_error_code": ""}
 
 
-files_routes._push_after_save = fake_push
+core.push_after_save = fake_push    # called by core.checkpoint_after_write
 
 app = server.create_app()
 c = app.test_client()

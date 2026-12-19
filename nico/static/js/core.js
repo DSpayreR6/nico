@@ -90,8 +90,27 @@ window.fetch = (input, init = {}) => {
     if (_readOnce.size) headers.set('X-NiCo-Read-Once', [..._readOnce].join(','));
     init = { ...init, headers };
   }
-  return _plainFetch(input, init);
+  return _plainFetch(input, init).then(res => {
+    _noteCheckpointError(res);
+    return res;
+  });
 };
+
+// A write went to disk, but its checkpoint failed (server.py, header
+// X-NiCo-Checkpoint-Error; revision 2026-12-19, finding 02). Said once here
+// for every write path: before, each caller dropped the result and the save
+// passed as backed up - nothing was uploaded either. One dialog at a time;
+// a save series that fails five times in a row is one message.
+let _checkpointAlertOpen = false;
+function _noteCheckpointError(res) {
+  const raw = res.headers?.get?.('X-NiCo-Checkpoint-Error');
+  if (!raw || _checkpointAlertOpen) return;
+  let reason;
+  try { reason = decodeURIComponent(raw); } catch { reason = raw; }
+  _checkpointAlertOpen = true;
+  Promise.resolve(nicoAlert(t('git.checkpointFailed', tErr(reason))))
+    .finally(() => { _checkpointAlertOpen = false; });
+}
 
 // ── i18n ──────────────────────────────────────────────────────────────────────
 let _lang        = {};

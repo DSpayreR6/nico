@@ -1255,6 +1255,10 @@ function attachRebuildMonitor(fromIndex = 0) {
       const isGeneration = msg.kind === 'generation';
       // An update of NiCo itself: no build of the config either.
       const isSelfupdate = msg.kind === 'selfupdate';
+      // Set here as well, not only from /api/rebuild/status: a quick update
+      // finished before that answer arrived, and the rebuild's switches and
+      // phase bar were still showing (browser test test_restart_ui, 2026-12-19).
+      if (isSelfupdate) _setMonitorKind(true);
       // Old -> new version, or "already up to date" (Martin, 2026-12-19).
       const upToDate = msg.success && isSelfupdate && msg.same === true;
       const label = upToDate
@@ -1340,11 +1344,25 @@ function attachRebuildMonitor(fromIndex = 0) {
           // repository, pushing needs a remote on top of that. Offering
           // "Commit & Push" without either is a button that can only fail.
           const git = await _gitCapabilities();
-          if (_gitSync && cfg.push_after_rebuild && git.canPush) {
+          // Saved while it built: the files on disk are not what was built.
+          // Uploading them as "rebuild succeeded" put an untested state on
+          // the remote, marked as built (revision 2026-12-19, finding 08,
+          // decision Martin: no automatic upload, say why). By hand it stays
+          // possible, under a label that does not claim a build.
+          const changedDuring = !!msg.changed_during;
+          const commitLabel = changedDuring
+            ? 'NiCo: rebuilt, with changes saved during the build'
+            : 'NiCo: rebuild succeeded';
+          const autoPush = _gitSync && cfg.push_after_rebuild && git.canPush;
+          if (autoPush && changedDuring) {
+            const note = document.getElementById('rebuild-changed-during');
+            if (note) note.textContent += ' ' + t('rebuild.changedDuringNoPush');
+          }
+          if (autoPush && !changedDuring) {
             csrfFetch('/api/git/commit-push', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ label: 'NiCo: rebuild succeeded' }),
+              body: JSON.stringify({ label: commitLabel }),
             }).then(r => r.json()).then(async d => {
               if (d.success) {
                 pushInfoEl.textContent = t('rebuild.pushDone');
@@ -1374,7 +1392,7 @@ function attachRebuildMonitor(fromIndex = 0) {
               const res  = await csrfFetch(git.canPush ? '/api/git/commit-push' : '/api/git/commit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ label: 'NiCo: rebuild succeeded' }),
+                body: JSON.stringify({ label: commitLabel }),
               });
               const data = await res.json();
               if (data.success) {
@@ -1813,8 +1831,9 @@ function _dryRunGateHosts(hostInfo, body) {
  * calls, not before them. Warnings and hints never interrupt – only an error
  * brings the output up, with the force button at its end.
  *
- * A gate that cannot do its job must not be what stops a build: every failure
- * in here lets the run through.
+ * A gate that cannot do its job must not be what stops a build on its own:
+ * a failure asks the user whether to build anyway (revision 2026-12-19,
+ * finding 12 - it used to let the run through without a word).
  */
 async function _validationGate(hosts, mode) {
   // A rebuild builds for this machine, whatever host is picked: the server
@@ -1828,15 +1847,26 @@ async function _validationGate(hosts, mode) {
 
   for (const host of targets) {
     let list;
+    let failed = '';
     try {
       const res = await csrfFetch('/api/validate', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ host, build_here: buildHere }),
       });
-      list = (await res.json()).findings || [];
-    } catch {
-      return true;
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.findings)) list = data.findings;
+      else failed = tErr(data?.error) || `HTTP ${res.status}`;
+    } catch (e) {
+      failed = String(e);
+    }
+    // The gate still never stops a build by itself, but it no longer lets
+    // it through in silence: the user decides (revision 2026-12-19,
+    // finding 12, decision Martin: warn, then go on or cancel).
+    if (failed) {
+      return await nicoConfirm(t('validator.gateFailed', failed), {
+        okLabel: t('validator.gateFailedGo'),
+      });
     }
     for (const f of list) {
       // The shared base config produces the same finding for every host.

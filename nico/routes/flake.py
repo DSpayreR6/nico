@@ -14,6 +14,7 @@ from .. import atomic, config_manager, generator, git_manager, importer, validat
 from ..brix import extract_brick_blocks
 from ..core import flake_is_managed as _flake_is_managed
 from ..core import get_flake_hosts as _get_flake_hosts
+from ..core import checkpoint_after_write as _checkpoint_after_write
 
 
 def _rolled_back(rollback):
@@ -154,8 +155,10 @@ def register(app, ctx):
                 config_manager.NotMappableError):
             return _rolled_back(rollback)
 
-        git_manager.auto_commit(nixos_dir, label="NiCo: flake.nix created")
+        checkpoint = _checkpoint_after_write(nixos_dir, label="NiCo: flake.nix created",
+                                             push=False)
         return jsonify({
+            **checkpoint,
             "success":  True,
             "hostname": hostname,
             "host_dir": str(host_dir.relative_to(root)),
@@ -229,8 +232,8 @@ def register(app, ctx):
                 config_manager.NotMappableError):
             return _rolled_back(rollback)
 
-        git_manager.auto_commit(nixos_dir)
-        return jsonify({"success": True, "hosts": current_hosts})
+        return jsonify({"success": True, "hosts": current_hosts,
+                        **_checkpoint_after_write(nixos_dir, push=False)})
 
     @app.route("/api/flake/host/delete", methods=["POST"])
     def flake_host_delete():
@@ -283,6 +286,6 @@ def register(app, ctx):
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
 
-        git_manager.auto_commit(nixos_dir)
-        return jsonify({"success": True, "hosts": current_hosts})
+        return jsonify({"success": True, "hosts": current_hosts,
+                        **_checkpoint_after_write(nixos_dir, push=False)})
 

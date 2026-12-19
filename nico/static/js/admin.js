@@ -1059,9 +1059,14 @@ async function saveSectionsSettings() {
 
 /** POST /api/validate and show the results overlay. */
 async function runValidation() {
-  await Sidebar.flakeSave();
-  await _autoSave();
-  await _writeNix();
+  // Everything open on disk first, the text mode included, and a refused
+  // save stops here - the same chain as before a rebuild. Without it the
+  // check ran on the state before the last edit and could show it green
+  // (revision 2026-12-19, finding 12).
+  if (!await Sidebar.saveActive({ toast: false })) return;
+  if (!await Sidebar.flakeSave()) return;
+  if (!await _autoSave()) return;
+  if (!await _writeNix()) return;
 
   // For flake configs with multiple hosts, ask which host to validate.
   // Flake or not comes from the server (2026-11-25): the old flag was set
@@ -1079,6 +1084,8 @@ async function runValidation() {
     }
   }
 
+  // A failed request is a failed check, never "no findings": an HTTP error
+  // or an answer without a list showed the green "all fine" (finding 12).
   let findings;
   try {
     const res  = await csrfFetch('/api/validate', {
@@ -1086,10 +1093,14 @@ async function runValidation() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ host }),
     });
-    const data = await res.json();
-    findings   = data.findings || [];
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !Array.isArray(data?.findings)) {
+      await nicoAlert(t('validator.checkFailed', tErr(data?.error) || `HTTP ${res.status}`));
+      return;
+    }
+    findings = data.findings;
   } catch (e) {
-    showToast(String(e), 'error');
+    await nicoAlert(t('validator.checkFailed', String(e)));
     return;
   }
 

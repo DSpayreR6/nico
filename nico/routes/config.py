@@ -17,7 +17,7 @@ from ..core import (
     keep_unmodelled as _keep_unmodelled,
     read_config_file as _read_config_file,
     load_and_normalize_config as _load_and_normalize_config,
-    push_after_save as _push_after_save,
+    checkpoint_after_write as _checkpoint_after_write,
     run_enabled_validation as _run_enabled_validation,
     write_config_files as _write_config_files,
 )
@@ -507,9 +507,6 @@ def register(app, ctx):
             return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": exc.names}), 409
         return _saved(nixos_dir, expected)
 
-    # One implementation for every save path – see core.push_after_save for why
-    # the three copies that existed before were a defect and not duplication.
-    _maybe_auto_push = _push_after_save
 
     @app.route("/api/host/<host_name>/write", methods=["POST"])
     def write_host_file(host_name):
@@ -538,6 +535,12 @@ def register(app, ctx):
         # Merge brix from existing file into host_data before the single write below
         if host_nix.exists():
             host_disk    = host_nix.read_text(encoding="utf-8")
+            # Not only behind the form save that runs first in the page: this
+            # route regenerates the file itself, and two bricks of one name
+            # would come out as one (revision 2026-12-19, finding 03).
+            if importer.config_unmappable(host_disk):
+                raise config_manager.NotMappableError(
+                    f"{hosts_dir_name}/{host_name}/default.nix")
             on_disk_brix = extract_brick_blocks(host_disk)
             stored_brix  = host_data.get("brick_blocks", {})
             stored_brix.update(on_disk_brix)
@@ -555,18 +558,13 @@ def register(app, ctx):
             return jsonify({"error": "ERR_DUPLICATE_ATTR", "duplicates": duplicates}), 409
         atomic.write_text(host_nix, host_text)
 
-        unchanged = None
-        if do_commit:
-            try:
-                head_before = git_manager.get_log(nixos_dir, 1)
-                git_manager.auto_commit(nixos_dir, label=body.get("label", ""))
-                unchanged = git_manager.checkpoint_unchanged(nixos_dir, head_before)
-            except Exception:
-                pass
-
+        # Checkpoint, "unchanged", upload (core.checkpoint_after_write); no
+        # checkpoint asked for, no upload (revision 2026-12-19, finding 02).
+        extra = (_checkpoint_after_write(nixos_dir, label=body.get("label", ""),
+                                         report_unchanged=True)
+                 if do_commit else {})
         return jsonify({"success": True, "written": [f"{hosts_dir_name}/{host_name}/default.nix"],
-                        **({"unchanged": unchanged} if unchanged else {}),
-                        **_maybe_auto_push(nixos_dir)})
+                        **extra})
 
     # ── Datei-Viewer / Roh-Editor ─────────────────────────────────────────────
     # Suffix-Regeln leben in core (_READABLE_SUFFIXES/_WRITABLE_SUFFIXES)

@@ -20,6 +20,7 @@ from ..core import (
     hm_update_hash as _hm_update_hash,
     get_panel_mode as _get_panel_mode,
     effective_panel_mode as _effective_panel_mode,
+    checkpoint_after_write as _checkpoint_after_write,
 )
 
 
@@ -73,9 +74,9 @@ def register(app, ctx):
             return jsonify({"error": "ERR_FILE_EXISTS"}), 409
         content = hm_generator.create_hm_file(username, home_dir, state_version)
         atomic.write_text(target, content)
-        git_manager.auto_commit(nixos_dir)
         rel = str(target.relative_to(Path(nixos_dir)))
-        return jsonify({"success": True, "path": rel, "content": content})
+        return jsonify({"success": True, "path": rel, "content": content,
+                        **_checkpoint_after_write(nixos_dir, push=False)})
 
     @app.route("/api/hm/patch", methods=["POST"])
     def hm_patch():
@@ -135,6 +136,6 @@ def register(app, ctx):
         except OSError:
             return jsonify({"error": "ERR_FILE_WRITE"}), 500
 
-        git_manager.auto_commit(nixos_dir)
-        return jsonify({"success": True, "content": content})
+        return jsonify({"success": True, "content": content,
+                        **_checkpoint_after_write(nixos_dir, push=False)})
 

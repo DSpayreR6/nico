@@ -297,10 +297,16 @@ def init_repo(nixos_dir: str) -> tuple[bool, str]:
 
     create_gitignore(nixos_dir)  # ensure .gitignore exists before first commit
 
-    _run(["add", "-A"], cwd=nixos_dir)
-    # Same limit as every later commit: a 60 MB file taken in here blocks
-    # every push afterwards (incident 2026-09-12; revision 2026-11-10, B46).
-    _unstage_oversized(nixos_dir)
+    # The same staging as every later checkpoint: with the foreign-file guard
+    # on, only config files go in. A plain `git add -A` here took private
+    # files into the very first checkpoint, before the foreign-file dialog
+    # could ever ask, and from there to the remote on the first push
+    # (revision 2026-12-19, finding 01). It also keeps the size limit
+    # (incident 2026-09-12; revision 2026-11-10, B46).
+    try:
+        _stage_for_commit(nixos_dir, strict=True)
+    except StageError as exc:
+        return False, str(exc)
     rc, out = _run(["commit", "-m", "NiCo: repository initialised"], cwd=nixos_dir)
     if rc != 0 and "nothing to commit" not in out:
         return False, _err(ERR_GIT_FAILED_OUT, "git commit", out)
@@ -462,11 +468,20 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, []
 
-    skipped = _stage_for_commit(nixos_dir)
+    # Strict: a failed git step is a failed checkpoint. It used to be
+    # swallowed, and a failed `git status` read as "nothing to commit" -
+    # the form then reported the old checkpoint as "unchanged" and the
+    # upload went ahead (revision 2026-12-19, finding 02).
+    try:
+        skipped = _stage_for_commit(nixos_dir, strict=True)
+    except StageError as exc:
+        return False, str(exc), []
 
     # Check if there's actually something to commit. -uno: undecided foreign
     # files are untracked by design and must not trigger (or fail) a commit.
     rc, status = _run(["status", "--porcelain", "-uno"], cwd=nixos_dir)
+    if rc != 0:
+        return False, _err(ERR_GIT_FAILED_OUT, "git status", status), skipped
     if not status:
         return True, "", skipped  # Nothing changed – silent success
 

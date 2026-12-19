@@ -313,6 +313,14 @@ def modify_brick_in_file(
     # here, not whether Nix can read it: a brick action is a text edit, and
     # an already broken file must stay repairable through its bricks
     # (testing/routes/test_brick_input_guard.py, section 5).
+    # Two bricks of one name: the take-apart below keeps one and the
+    # write-back drops the other, even when the modifier changes nothing
+    # (revision 2026-12-19, finding 03). Checked for every file, with a form
+    # behind it or not; the text mode is the way to rename one of them.
+    from .brix import duplicate_brick_names
+    dups = duplicate_brick_names(content)
+    if dups:
+        return False, "ERR_BRICK_DUPLICATE\x1f" + ", ".join(dups), []
     if _structure_unmappable(nixos_dir, fname, content, ftype):
         return False, "ERR_NOT_MAPPABLE", []
 
@@ -462,6 +470,27 @@ def hm_update_hash(content: str) -> str:
     return content[:m.start(1)] + new_hash + content[m.end(1):]
 
 
+def hm_text_for_save(nixos_dir: str, rel: str, content: str) -> str:
+    """The text a save from the text editor writes for this file.
+
+    A Home Manager file in text mode is taken as typed: the user sees and
+    edits the file itself, and normalising it on the way to disk rewrote it
+    completely - comments moved into a notes brick, the order changed, and
+    the regenerated header turned #r into #p, so the file reopened in the
+    panel (revision 2026-12-19, finding 09). The same rule as opening it
+    (load_file_for_editor, VM test 2026-12-18). Only a Home Manager file in
+    panel mode is still normalised, so the panel can read it afterwards.
+    The hash is updated by the caller (set_type_in_content), as for every
+    NiCo file.
+    """
+    if not (_is_hm_file(nixos_dir, rel, content)
+            or classify_filename(Path(rel).name) == "hm"):
+        return content
+    if effective_panel_mode(nixos_dir, content) == "r":
+        return content
+    return normalize_hm_content(content)[0]
+
+
 def normalize_hm_content(content: str) -> tuple[str, dict]:
     """Return normalized HM content plus extracted/derived brick blocks.
 
@@ -587,6 +616,12 @@ def unmappable_reason(nixos_dir: str, rel_path: str, content: str,
         first = re.sub(r"^error:\s*", "", first)
         return {"kind": "parse", "line": int(m.group(1)) if m else None,
                 "col": int(m.group(2)) if m else None, "message": first}
+    # Two Nix-Brix of one name (revision 2026-12-19, finding 03): named, so
+    # the text mode says which one to rename.
+    from .brix import duplicate_brick_names
+    dups = duplicate_brick_names(content)
+    if dups:
+        return {"kind": "bricks", "names": dups}
     if _form_kind(nixos_dir, rel_path, ftype) == "flake":
         # Which part does not fit (importer.flake_unmappable: top,
         # description, inputs, input:NAME, outputs, hosts): the panel names
@@ -1122,12 +1157,7 @@ def write_raw_config_file(
     if target.suffix not in _WRITABLE_SUFFIXES:
         raise ValueError("ERR_FILE_TYPE")
 
-    cfg_settings = config_manager.load_config_settings(nixos_dir)
-    hm_dir = cfg_settings.get("hm_dir", "home").strip() or "home"
-    rel_parts = Path(rel).parts
-    is_hm_path = len(rel_parts) >= 2 and rel_parts[0] == hm_dir
-    if is_hm_path or classify_filename(target.name) == "hm":
-        content, _ = normalize_hm_content(content)
+    content = hm_text_for_save(nixos_dir, rel, content)
 
     previous = ""
     if target.exists():
@@ -1142,25 +1172,71 @@ def write_raw_config_file(
 
     atomic.write_text(target, content)
 
-    skipped_large: list[str] = []
-    if commit:
-        try:
-            _, _, skipped_large = git_manager.auto_commit(nixos_dir, label=label)
-        except Exception:
-            pass
-
     result: dict = {"success": True, "written": [rel]}
     nested = [{**f, "file": rel} for f in find_nested_bricks(content)]
     if nested:
         # Already on disk before this write – not refused, but the inner brick
         # is invisible to NiCo, so it must not stay unmentioned either.
         result["nested"] = nested
-    if skipped_large:
-        # Left out of the commit for being oversized – never let that pass
-        # unmentioned, the user would believe everything was saved to git.
-        result["skipped_large"] = skipped_large
-    result.update(push_after_save(nixos_dir))
+    # Checkpoint, oversized files, upload (checkpoint_after_write). Without a
+    # checkpoint nothing is uploaded: `commit: false` comes from the rebuild
+    # flow, which checkpoints and uploads after the build itself - an upload
+    # here sent a state that was in no checkpoint (revision 2026-12-19, 02).
+    if commit:
+        result.update(checkpoint_after_write(nixos_dir, label=label))
     return result
+
+
+def checkpoint_after_write(nixos_dir: str, label: str = "",
+                           report_unchanged: bool = False,
+                           push: bool = True) -> dict:
+    """Checkpoint after a write, then the upload if both switches ask for it.
+
+    Returns the extra response fields. The one routine for every write path:
+    each used to call auto_commit and drop its result, so a failed checkpoint
+    passed as a saved one, a form save then announced the old checkpoint as
+    "unchanged", and the upload went ahead with whatever git held (revision
+    2026-12-19, finding 02). Now:
+
+      * failed: `checkpoint_error` holds the reason, nothing is uploaded and
+        nothing is called unchanged - the file itself is written
+      * left out for size: `skipped_large`; the upload still runs, the file
+        is never meant for the remote (incident 2026-09-12)
+      * report_unchanged: `unchanged` names the existing checkpoint when no
+        new one was needed (the form's "Write" button)
+      * push=False: no upload at all - for writes that never uploaded
+        (type stamp, panel mode, restructuring)
+
+    Without a repository there is nothing to checkpoint and nothing to upload.
+    The failure also goes into flask.g, so server.py can send it as a header
+    every page script sees (core.js), without each caller reading the body.
+    """
+    out: dict = {}
+    if not git_manager.is_git_repo(nixos_dir):
+        return out
+    try:
+        head_before = git_manager.get_log(nixos_dir, 1) if report_unchanged else None
+        ok, msg, skipped = git_manager.auto_commit(nixos_dir, label=label)
+    except Exception as exc:          # a git that cannot even be started
+        ok, msg, skipped = False, str(exc), []
+    if skipped:
+        out["skipped_large"] = skipped
+    if not ok:
+        out["checkpoint_error"] = msg or git_manager._err(git_manager.ERR_GIT_FAILED, "git commit")
+        try:
+            from flask import g, has_request_context
+            if has_request_context():
+                g.nico_checkpoint_error = out["checkpoint_error"]
+        except ImportError:
+            pass
+        return out
+    if report_unchanged:
+        unchanged = git_manager.checkpoint_unchanged(nixos_dir, head_before)
+        if unchanged:
+            out["unchanged"] = unchanged
+    if push:
+        out.update(push_after_save(nixos_dir))
+    return out
 
 
 def push_after_save(nixos_dir: str) -> dict:
@@ -1651,20 +1727,12 @@ def write_config_files(
     # Root home.nix is legacy (pre HM-refactor) and never written anymore;
     # HM files are managed separately in hm_dir/<username>.nix.
 
-    skipped_large: list[str] = []
-    unchanged = None
-    if commit:
-        try:
-            head_before = git_manager.get_log(nixos_dir, 1)
-            _, _, skipped_large = git_manager.auto_commit(nixos_dir, label=label)
-            unchanged = git_manager.checkpoint_unchanged(nixos_dir, head_before)
-        except Exception:
-            pass
-
     result: dict = {"success": True, "written": written}
-    if unchanged:
-        # Nothing new to save: say which checkpoint already holds this state.
-        result["unchanged"] = unchanged
+    # Checkpoint, "unchanged" (the existing checkpoint holds this state),
+    # oversized files and upload - see checkpoint_after_write.
+    if commit:
+        result.update(checkpoint_after_write(nixos_dir, label=label,
+                                             report_unchanged=True))
     # Never blocking here: the form write carries existing bricks along and the
     # user has no way to fix a nesting from a form – it would just refuse to save.
     nested: list[dict] = []
@@ -1677,11 +1745,6 @@ def write_config_files(
             nested.append({**f, "file": fname})
     if nested:
         result["nested"] = nested
-    if skipped_large:
-        # See write_raw_config_file: an oversized file that silently stays out
-        # of the commit is exactly how the 2.1 GB log incident stayed unnoticed.
-        result["skipped_large"] = skipped_large
-    result.update(push_after_save(nixos_dir))
     return result
 
 

@@ -491,7 +491,8 @@ def new_nested_bricks(before: str, after: str) -> list[dict]:
     return [f for f in find_nested_bricks(after) if f["inner"] not in known]
 
 
-def extract_brick_blocks(nix_content: str) -> dict[str, dict]:
+def extract_brick_blocks(nix_content: str,
+                         duplicates: "list[str] | None" = None) -> dict[str, dict]:
     """
     Parse nix_content and return all Brick blocks as:
       {name: {"section": str, "order": int, "text": full_text_with_markers,
@@ -507,6 +508,10 @@ def extract_brick_blocks(nix_content: str) -> dict[str, dict]:
     to stay "inside" such a block until the end of the file, so one typo in
     an end marker hid every brick behind it, and the stripping counterpart
     dropped everything behind it (revision 2026-11-10, B32).
+
+    duplicates: when given, collects every name that closes a second time.
+    The dict keeps one block per name, so the other one is lost on the next
+    write-back - duplicate_brick_names() exists to stop that.
     """
     blocks: dict[str, dict] = {}
     lines = nix_content.splitlines(keepends=True)
@@ -563,6 +568,9 @@ def extract_brick_blocks(nix_content: str) -> dict[str, dict]:
                 else:
                     text = "".join(current_lines)
 
+                if duplicates is not None and current_name in blocks \
+                        and current_name not in duplicates:
+                    duplicates.append(current_name)
                 blocks[current_name] = {
                     "section":  current_section,
                     "order":    current_order,
@@ -584,6 +592,22 @@ def extract_brick_blocks(nix_content: str) -> dict[str, dict]:
             i = start_idx + 1
 
     return expand_nested_legacy(blocks)
+
+
+def duplicate_brick_names(nix_content: str) -> list[str]:
+    """Names used by more than one Nix-Brick in this text, in file order.
+
+    Bricks are keyed by name; with two of the same name the second replaced
+    the first in the dict, the stripping removed both from the text, and the
+    write-back put only one in again - a valid option was gone even when the
+    action changed nothing (revision 2026-12-19, finding 03). A file with
+    such a pair is one NiCo cannot represent (importer.config_unmappable,
+    flake_unmappable): no brick action, no form write, the text mode is the
+    way to rename one of them.
+    """
+    found: list[str] = []
+    extract_brick_blocks(nix_content, duplicates=found)
+    return found
 
 
 def strip_brick_blocks(nix_content: str) -> str:

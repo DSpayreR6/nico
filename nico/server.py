@@ -132,6 +132,20 @@ def create_app() -> Flask:
         if hostname not in _ALLOWED_HOST_NAMES:
             return jsonify({"error": "ERR_HOST_HEADER"}), 403
 
+    @app.after_request
+    def _checkpoint_header(resp):
+        # A write whose checkpoint failed (core.checkpoint_after_write): the
+        # reason travels as a header, so core.js tells the user once for every
+        # write path - no caller in the page has to read a body field for it
+        # (revision 2026-12-19, finding 02). URL-encoded: git's output holds
+        # line breaks, which a header cannot carry.
+        from flask import g
+        from urllib.parse import quote
+        err = getattr(g, "nico_checkpoint_error", None)
+        if err:
+            resp.headers["X-NiCo-Checkpoint-Error"] = quote(str(err)[:2000], safe="")
+        return resp
+
     # One answer for every route that would regenerate a file NiCo cannot
     # represent: save_config/save_host_config raise, nothing was written.
     @app.errorhandler(config_manager.NotMappableError)

@@ -21,7 +21,7 @@ from ..core import (
     get_nico_type as _get_nico_type,
     list_config_tree as _list_config_tree,
     read_config_file as _read_config_file,
-    normalize_hm_content as _normalize_hm_content,
+    hm_text_for_save as _hm_text_for_save,
     set_type_in_content as _set_type_in_content,
     check_brix_integrity as _check_brix_integrity,
     get_panel_mode as _get_panel_mode,
@@ -34,7 +34,7 @@ from ..core import (
     restructured_text as _restructured_text,
     restructure_file as _restructure_file,
     restructure_unfaithful as _restructure_unfaithful,
-    push_after_save as _push_after_save,
+    checkpoint_after_write as _checkpoint_after_write,
 )
 from ..brix import find_nested_bricks as _find_nested_bricks, new_nested_bricks as _new_nested_bricks
 from ..fidelity import NotFaithful
@@ -514,9 +514,8 @@ def register(app, ctx):
             return jsonify({"error": "ERR_NOT_MAPPABLE", "file": rel}), 400
         except Exception:
             return jsonify({"error": "ERR_RESTRUCTURE"}), 500
-        if git_manager.is_git_repo(nixos_dir):
-            git_manager.auto_commit(nixos_dir)
-        return jsonify({"success": True, "backup": backup, "zip": zip_name})
+        return jsonify({"success": True, "backup": backup, "zip": zip_name,
+                        **_checkpoint_after_write(nixos_dir, push=False)})
 
     @app.route("/api/parse/co")
     def parse_co_file():
@@ -715,12 +714,9 @@ def register(app, ctx):
                         not _file_unmappable(nixos_dir, rel, existing):
                     return jsonify({"error": "ERR_MANAGED_FILE"}), 400
 
-            _cfg_s   = config_manager.load_config_settings(nixos_dir)
-            _hm_dir  = _cfg_s.get("hm_dir", "home").strip() or "home"
-            _rel_parts = Path(rel).parts
-            is_hm_path = len(_rel_parts) >= 2 and _rel_parts[0] == _hm_dir
-            if is_hm_path or _classify_filename(target.name) == 'hm':
-                content, _ = _normalize_hm_content(content)
+            # Home Manager in text mode as typed (core.hm_text_for_save,
+            # revision 2026-12-19, finding 09).
+            content = _hm_text_for_save(nixos_dir, rel, content)
             # Recompute nico-version hash for NiCo-managed files saved in raw mode
             ftype = _get_nico_type(content)
             if ftype:
@@ -754,14 +750,14 @@ def register(app, ctx):
 
         result: dict = {"success": True, "written": written, "bases": bases}
         if written:
-            git_manager.auto_commit(nixos_dir)
             nested = [{**n, "file": rel} for rel, _t, content, _b in prepared
                       for n in _find_nested_bricks(content)]
             if nested:
                 result["nested"] = nested
-            # Upload like the form does, when both switches ask for it
-            # (core.push_after_save); the text mode never did.
-            result.update(_push_after_save(nixos_dir))
+            # Checkpoint, then the upload like the form does when both
+            # switches ask for it - not without a checkpoint (revision
+            # 2026-12-19, finding 02; core.checkpoint_after_write).
+            result.update(_checkpoint_after_write(nixos_dir))
         return jsonify(result)
 
     @app.route("/api/file/set-type", methods=["POST"])
@@ -812,8 +808,8 @@ def register(app, ctx):
                     return jsonify({"ok": True, "file_type": hint})
                 return jsonify({"error": "ERR_FILE_WRITE"}), 500
 
-            git_manager.auto_commit(nixos_dir)
-            return jsonify({"ok": True, "file_type": ftype})
+            return jsonify({"ok": True, "file_type": ftype,
+                            **_checkpoint_after_write(nixos_dir, push=False)})
         except Exception as exc:
             return jsonify({"error": f"ERR_INTERNAL: {exc}"}), 500
 
@@ -910,8 +906,8 @@ def register(app, ctx):
             except OSError:
                 return jsonify({"error": "ERR_FILE_WRITE"}), 500
 
-            git_manager.auto_commit(nixos_dir)
-            return jsonify({"ok": True, "mode": mode})
+            return jsonify({"ok": True, "mode": mode,
+                            **_checkpoint_after_write(nixos_dir, push=False)})
         except Exception as exc:
             return jsonify({"error": f"ERR_INTERNAL: {exc}"}), 500
 

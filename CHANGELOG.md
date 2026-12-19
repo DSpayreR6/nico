@@ -6,6 +6,14 @@
 
 ### Bug Fixes
 
+- Setting up Git no longer takes private files into the first checkpoint: with the foreign-file guard on, only config files go in, the rest waits for the foreign-file question
+- A checkpoint that fails is now reported with its reason, for every way of saving. The file is still saved, but nothing is uploaded and the old checkpoint is no longer called "unchanged"
+- Two Nix-Brix with the same name no longer lose one of them: brick actions and form saves are refused, the file opens in text mode only and names the duplicate, and stays unchanged until one is renamed
+- A Home Manager file in text mode is saved exactly as typed; it was rebuilt on every save (comments moved into a notes brick, panel mode switched back on)
+- Changes saved during a rebuild are no longer uploaded automatically as "rebuild succeeded" – the notice says why; uploading by hand stays possible
+- The Validator no longer shows "all fine" when it could not check: a manual check saves the text mode first and reports a failed request as such; before a build, a failed check asks whether to build anyway
+- The update monitor no longer shows the rebuild switches and phase bar after a quick update
+
 ## 0.29.0 (2026-12-19)
 
 ### New Features
