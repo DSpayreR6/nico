@@ -1362,12 +1362,19 @@ function attachRebuildMonitor(fromIndex = 0) {
             csrfFetch('/api/git/commit-push', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ label: commitLabel }),
+              // auto: an incomplete checkpoint is not uploaded by itself
+              body: JSON.stringify({ label: commitLabel, auto: true }),
             }).then(r => r.json()).then(async d => {
               if (d.success) {
                 pushInfoEl.textContent = t('rebuild.pushDone');
                 pushInfoEl.classList.remove('hidden');
                 await _finishAfterPush(d.info);
+              } else if (d.error_code === 'ERR_CHECKPOINT_INCOMPLETE') {
+                // Files left out for their size: the window from the header
+                // names them; uploading stays possible by hand.
+                pushInfoEl.textContent = tErr(d.message);
+                pushInfoEl.classList.remove('hidden');
+                pushBtn.classList.remove('hidden');
               } else {
                 // Offer a retry: the commit exists, only the push is missing.
                 _showGitPushErrorModal(d.message || t('toast.error'), d.error_code);

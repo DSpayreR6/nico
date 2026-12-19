@@ -139,11 +139,14 @@ let _skippedOpen = false;
 function _noteCheckpointSkipped(res) {
   const raw = res.headers?.get?.('X-NiCo-Checkpoint-Skipped');
   if (!raw || _skippedOpen || typeof _showSkippedLargeModal !== 'function') return;
-  let files = [];
-  try { files = JSON.parse(decodeURIComponent(raw)); } catch { return; }
-  if (!files.length) return;
+  let info;
+  try { info = JSON.parse(decodeURIComponent(raw)); } catch { info = null; }
+  // Unreadable: still warned, without names - never silently dropped.
+  const files = Array.isArray(info?.files) ? [...info.files] : [];
+  if (info?.more) files.push(t('git.skippedLarge.more', info.more));
   _skippedOpen = true;
-  _showSkippedLargeModal(files, { incomplete: true, onClose: () => { _skippedOpen = false; } });
+  _showSkippedLargeModal(files, { incomplete: info?.pushed ? 'pushed' : true,
+                                  onClose: () => { _skippedOpen = false; } });
 }
 
 // Any route that ran into changes marked outside NiCo (header X-NiCo-Index-

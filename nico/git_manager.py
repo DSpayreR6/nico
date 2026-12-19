@@ -109,6 +109,7 @@ ERR_ROLLBACK_SKIPPED     = "ERR_ROLLBACK_SKIPPED"
 ERR_ROLLBACK_UNSAVED     = "ERR_ROLLBACK_UNSAVED"
 ERR_ROLLBACK_UNDONE      = "ERR_ROLLBACK_UNDONE"
 ERR_INDEX_MARKED         = "ERR_INDEX_MARKED"
+ERR_CHECKPOINT_INCOMPLETE = "ERR_CHECKPOINT_INCOMPLETE"
 ERR_TOO_BIG_FOR_GIT      = "ERR_TOO_BIG_FOR_GIT"
 ERR_BLOB_TOO_BIG_TO_PUSH = "ERR_BLOB_TOO_BIG_TO_PUSH"
 
@@ -485,6 +486,20 @@ def remember_index(nixos_dir: str) -> None:
         pass
 
 
+def _note_skipped(files: list[str], pushed: bool = False) -> None:
+    """Files left out of a checkpoint for their size, for the page (server.py,
+    header X-NiCo-Checkpoint-Skipped): named for every way of making a
+    checkpoint - form, text mode, rebuild monitor, manual button."""
+    try:
+        from flask import g, has_request_context
+        if has_request_context():
+            g.nico_checkpoint_skipped = list(files)
+            if pushed:
+                g.nico_checkpoint_skipped_pushed = True
+    except ImportError:
+        pass
+
+
 def _note_index_marked() -> None:
     """Tell the page (server.py, header X-NiCo-Index-Marked): one question
     for every action that ran into the selection, whichever route it was."""
@@ -567,6 +582,8 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
         skipped = _stage_for_commit(nixos_dir, strict=True)
     except StageError as exc:
         return False, str(exc), []
+    if skipped:
+        _note_skipped(skipped)
 
     # Check if there's actually something to commit. -uno: undecided foreign
     # files are untracked by design and must not trigger (or fail) a commit.
@@ -1268,20 +1285,32 @@ def git_discard_changes(nixos_dir: str) -> tuple[bool, str]:
     return True, out
 
 
-def git_commit_push(nixos_dir: str, label: str = "") -> tuple[bool, str, str, dict]:
+def git_commit_push(nixos_dir: str, label: str = "",
+                    auto: bool = False) -> tuple[bool, str, str, dict]:
     """Commit all local changes and push to remote.
     Returns (success, message, error_code, info) – the code classifies the push
     failure so the UI can show a readable reason instead of raw git output,
-    info lists what was transferred (collected before the push, see push_info)."""
+    info lists what was transferred (collected before the push, see push_info).
+
+    `auto`: the upload after a rebuild that nobody clicked. A checkpoint that
+    left files out for their size is then not uploaded (Codex re-check
+    2026-12-19, rest of finding 02, decision Martin: no automatic upload of
+    an incomplete checkpoint); by the button it is, and the page says what
+    is missing."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, ERR_NO_GIT_REPO, {}
-    ok_commit, msg_commit, _skipped = auto_commit(nixos_dir, label=label or "NiCo: local changes")
+    ok_commit, msg_commit, skipped = auto_commit(nixos_dir, label=label or "NiCo: local changes")
     if not ok_commit and "nothing to commit" not in msg_commit:
         return False, msg_commit, "", {}   # commit failed, not a push error
+    if skipped and auto:
+        return False, _err(ERR_CHECKPOINT_INCOMPLETE, ", ".join(skipped[:10])), \
+            ERR_CHECKPOINT_INCOMPLETE, {}
     info = push_info(nixos_dir)
     ok_push, msg_push, code = git_push(nixos_dir)
     if not ok_push:
         return False, msg_push, code, {}
+    if skipped:
+        _note_skipped(skipped, pushed=True)
     return True, "", "", info
 
 
@@ -1563,13 +1592,15 @@ def git_commit_push_force(nixos_dir: str) -> tuple[bool, str, str, dict]:
     Returns (success, message, error_code, info) – see git_commit_push."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, ERR_NO_GIT_REPO, {}
-    ok_commit, msg_commit, _skipped = auto_commit(nixos_dir, label="NiCo: local changes")
+    ok_commit, msg_commit, skipped = auto_commit(nixos_dir, label="NiCo: local changes")
     if not ok_commit and "nothing to commit" not in msg_commit:
         return False, msg_commit, "", {}   # commit failed, not a push error
     info = push_info(nixos_dir)
     ok_push, msg_push, code = git_push_force(nixos_dir)
     if not ok_push:
         return False, msg_push, code, {}
+    if skipped:
+        _note_skipped(skipped, pushed=True)
     return True, "", "", info
 
 

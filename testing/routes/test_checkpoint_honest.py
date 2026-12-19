@@ -90,6 +90,7 @@ for a in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "start"]):
     git(*a)
 
 pushes = []
+_real_git_push = git_manager.git_push
 git_manager.git_push = lambda d: (pushes.append(d), (True, "", ""))[1]
 
 app = server.create_app()
@@ -172,6 +173,50 @@ check("gross.nix nicht in der Historie", "gross.nix" not in git("ls-files").stdo
 check("Auslassung gemeldet", r.get("skipped_large") == ["gross.nix"]
       and "gross.nix" in (resp.headers.get("X-NiCo-Checkpoint-Skipped") or ""), r)
 check("nicht hochgeladen", not pushes and "pushed" not in r, pushes)
+
+print("\n02c. Hochladen nach dem Rebuild (Codex-Nachprüfung 2026-12-19, zweite Runde)")
+from urllib.parse import unquote  # noqa: E402
+git_manager.git_push = _real_git_push
+remote = Path(tempfile.mkdtemp(prefix="nico-remote-"))
+subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+git("remote", "add", "origin", str(remote))
+branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+git("push", "-q", "-u", "origin", branch)
+def remote_head():
+    return subprocess.run(["git", "rev-parse", branch], cwd=remote,
+                          capture_output=True, text=True).stdout.strip()
+before = remote_head()
+(cfg / "extra.nix").write_text("{ ... }:\n{\n  # vor dem Rebuild\n}\n", encoding="utf-8")
+resp, r = post("/api/git/commit-push", {"label": "NiCo: rebuild succeeded", "auto": True})
+check("automatisch: nicht hochgeladen", remote_head() == before, r)
+check("… gemeldet als ERR_CHECKPOINT_INCOMPLETE",
+      r.get("success") is False and r.get("error_code") == "ERR_CHECKPOINT_INCOMPLETE"
+      and "gross.nix" in (r.get("message") or ""), r)
+hdr_info = json.loads(unquote(resp.headers.get("X-NiCo-Checkpoint-Skipped") or "{}"))
+check("… Kopfzeile nennt die Datei, nicht hochgeladen",
+      hdr_info.get("files") == ["gross.nix"] and hdr_info.get("pushed") is False, hdr_info)
+resp, r = post("/api/git/commit-push", {"label": "von Hand"})
+check("von Hand: hochgeladen", r.get("success") is True and remote_head() != before, r)
+hdr_info = json.loads(unquote(resp.headers.get("X-NiCo-Checkpoint-Skipped") or "{}"))
+check("… Kopfzeile sagt: ohne diese Datei hochgeladen", hdr_info.get("pushed") is True, hdr_info)
+check("gross.nix nie auf dem Remote", "gross.nix" not in subprocess.run(
+    ["git", "ls-tree", "-r", "--name-only", branch], cwd=remote, capture_output=True, text=True).stdout)
+
+print("\n02d. Viele ausgelassene Dateien: Kopfzeile bleibt gültiges JSON")
+for i in range(21):
+    (cfg / f"{'sehr-langer-dateiname-' * 4}{i:02d}.nix").write_text("{ }\n" + "# x\n" * 400,
+                                                                     encoding="utf-8")
+resp, r = post("/api/write", {})
+raw = resp.headers.get("X-NiCo-Checkpoint-Skipped") or ""
+try:
+    info = json.loads(unquote(raw))
+except ValueError as exc:
+    info = {"error": str(exc)}
+check("gültiges JSON", "files" in info, raw[:120])
+check("ganze Namen + Anzahl der übrigen = alle 22",
+      len(info.get("files", [])) + info.get("more", 0) == 22
+      and all(f.endswith(".nix") for f in info.get("files", [])), info)
+check("Kopfzeile unter 4 KB", len(raw) < 4096, len(raw))
 
 print()
 if FAILS:

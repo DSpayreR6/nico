@@ -244,7 +244,8 @@ function _showSkippedLargeModal(files, { incomplete = false, onClose = null } = 
     <div class="modal">
       <div class="modal-logo">${escHtml(t('git.skippedLarge.title'))}</div>
       <p>${escHtml(t('git.skippedLarge.body'))}</p>
-      ${incomplete ? `<p>${escHtml(t('git.skippedLarge.incomplete'))}</p>` : ''}
+      ${incomplete ? `<p>${escHtml(t(incomplete === 'pushed' ? 'git.skippedLarge.incompletePushed'
+                                                         : 'git.skippedLarge.incomplete'))}</p>` : ''}
       <div class="gsi"><div class="gsi-block">
         <div class="gsi-block-body">${rows}</div>
       </div></div>

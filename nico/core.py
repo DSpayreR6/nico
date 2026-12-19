@@ -1223,13 +1223,7 @@ def checkpoint_after_write(nixos_dir: str, label: str = "",
         # new (Codex re-check 2026-12-19, rest of finding 02). Named through
         # the header for every way of saving, text mode included.
         out["skipped_large"] = skipped
-        out["checkpoint_incomplete"] = True
-        try:
-            from flask import g, has_request_context
-            if has_request_context():
-                g.nico_checkpoint_skipped = list(skipped)
-        except ImportError:
-            pass
+        out["checkpoint_incomplete"] = True     # header: auto_commit
     if not ok:
         out["checkpoint_error"] = msg or git_manager._err(git_manager.ERR_GIT_FAILED, "git commit")
         try:

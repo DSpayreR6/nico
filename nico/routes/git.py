@@ -241,8 +241,9 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
-        label = (request.get_json(silent=True) or {}).get("label", "")
-        ok, msg, code, info = git_manager.git_commit_push(nixos_dir, label=label)
+        body = request.get_json(silent=True) or {}
+        ok, msg, code, info = git_manager.git_commit_push(
+            nixos_dir, label=body.get("label", ""), auto=bool(body.get("auto")))
         return jsonify({"success": ok, "message": msg, "error_code": code, "info": info})
 
     @app.route("/api/git/push-force", methods=["POST"])

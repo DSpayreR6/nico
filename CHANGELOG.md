@@ -8,7 +8,7 @@
 
 - Setting up Git no longer takes private files into the first checkpoint: with the foreign-file guard on, only config files go in, the rest waits for the foreign-file question
 - A checkpoint that fails is now reported with its reason, for every way of saving. The file is still saved, but nothing is uploaded and the old checkpoint is no longer called "unchanged"
-- A checkpoint that leaves out a file too large for version control is called incomplete and names the file, in text mode too; it is not uploaded automatically and no longer reported as "unchanged"
+- A checkpoint that leaves out a file too large for version control is called incomplete and names the file, in text mode too; it is not uploaded automatically – after a rebuild neither – and no longer reported as "unchanged". Uploading by hand stays possible and says the file is missing
 - Two Nix-Brix with the same name no longer lose one of them: brick actions and form saves are refused, the file opens in text mode only and names the duplicate, and stays unchanged until one is renamed
 - A Home Manager file in text mode is saved exactly as typed; it was rebuilt on every save (comments moved into a notes brick, panel mode switched back on)
 - Changes saved during a rebuild are no longer uploaded automatically as "rebuild succeeded" – the notice says why; uploading by hand stays possible

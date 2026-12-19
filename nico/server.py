@@ -154,8 +154,20 @@ def create_app() -> Flask:
         # (git_manager.index_marked_outside, finding 11): the page asks.
         skipped = getattr(g, "nico_checkpoint_skipped", None)
         if skipped:
+            # Whole names only, as many as fit, plus how many more: cutting
+            # the JSON text made it invalid with many files, and the page
+            # dropped the warning (Codex re-check 2026-12-19).
             import json as _json
-            resp.headers["X-NiCo-Checkpoint-Skipped"] = quote(_json.dumps(skipped)[:2000], safe="")
+            files, more = list(skipped), 0
+            while len(files) > 1 and len(_json.dumps(files)) > 1800:
+                files.pop()
+                more += 1
+            if len(_json.dumps(files)) > 1800:
+                files = [files[0][:200] + "…"]
+            resp.headers["X-NiCo-Checkpoint-Skipped"] = quote(_json.dumps({
+                "files": files, "more": more,
+                "pushed": bool(getattr(g, "nico_checkpoint_skipped_pushed", False)),
+            }), safe="")
         if getattr(g, "nico_index_marked", False):
             resp.headers["X-NiCo-Index-Marked"] = "1"
         return resp
