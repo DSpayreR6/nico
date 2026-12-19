@@ -1,0 +1,419 @@
+  <div class="layout">
+    <nav class="toc">
+      <h2>目录</h2>
+      <ol>
+        <li>
+          <a href="#kapitel-1">1. NiCo 的核心：Nix-Brix</a>
+          <div class="toc-sub">
+            <a href="#k1-1">1.1 什么是 Nix-Brix？</a>
+            <a href="#k1-2">1.2 创建和管理 Nix-Brix</a>
+            <a href="#k1-3">1.3 文件类型</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-2">2. 入门</a>
+          <div class="toc-sub">
+            <a href="#k2-1">2.1 首次启动</a>
+            <a href="#k2-2">2.2 导入配置</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-3">3. 使用 NiCo</a>
+          <div class="toc-sub">
+            <a href="#k3-1">3.1 界面</a>
+            <a href="#k3-2">3.2 预览与磁盘文件</a>
+            <a href="#k3-3">3.3 保存、dry run 和 rebuild</a>
+            <a href="#k3-4">3.4 读取本机</a>
+            <a href="#k3-5">3.5 Generations</a>
+            <a href="#k3-6">3.6 选项信息和建议</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-4">4. flake、主机和 Home Manager</a>
+        </li>
+        <li>
+          <a href="#kapitel-5">5. 版本控制</a>
+          <div class="toc-sub">
+            <a href="#k5-1">5.1 检查点和时间机器</a>
+            <a href="#k5-2">5.2 启动检查和外部更改</a>
+            <a href="#k5-3">5.3 远程仓库和上传</a>
+            <a href="#k5-4">5.4 无关文件与版本控制维护</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-6">6. 导入、导出和解除关联</a>
+        </li>
+        <li>
+          <a href="#kapitel-7">7. 常见问题与局限</a>
+        </li>
+      </ol>
+    </nav>
+
+    <main class="content">
+      <h1>NiCo 帮助</h1>
+      <p class="intro">NiCo 是在本机浏览器中使用的 NixOS 配置工具。它直接操作实际的 <code>.nix</code> 文件，在 <code>127.0.0.1</code> 上运行，不采集遥测数据，也无需另存一套配置。数据留在本机。NiCo 并不取代 Nix，而是让配置工作更直观、更安全。</p>
+
+      <section class="chapter" id="kapitel-1">
+        <h2><span class="chapter-num">1</span><span>NiCo 的核心：Nix-Brix</span></h2>
+
+        <div class="subchapter" id="k1-1">
+          <h3><span class="sub-num">1.1</span><span>什么是 Nix-Brix？</span></h3>
+          <p>Nix-Brix 是可自由编辑的 Nix 代码片段，NiCo <strong>绝不会改写</strong>。如果服务、overlay 或某个选项没有对应的表单字段，就把代码写在 Nix-Brick 中。NiCo 用 <code># &lt;brick: TAIL / #1 syncthing></code> … <code># &lt;/brick: syncthing></code> 这样的注释标出边界，原样保留其间的内容。</p>
+          <p>你可以使用 Nix 的全部功能，包括界面无法生成的代码。Nix-Brix 与表单生成的设置可以共存于同一文件，NiCo 只管理表单对应的部分。</p>
+          <p>每次保存时，NiCo 都会<strong>重新生成</strong>表单对应的代码，并<strong>原样保留</strong> Nix-Brick 中的内容。</p>
+          <div class="note">
+            <p><strong>注意：</strong>导入现有配置时会自动创建 Nix-Brix。无法识别的部分会保存在名为 <code>1-imported-config</code> 的 Nix-Brick 中。</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k1-2">
+          <h3><span class="sub-num">1.2</span><span>创建和管理 Nix-Brix</span></h3>
+          <p>点击<strong>+ 插入 Nix-Brick</strong>，输入名称并确认。新建的 Nix-Brick 出现在文档末尾，可在右侧代码区编辑。</p>
+          <p>每个 Nix-Brick 的操作菜单（⋮）提供以下功能：</p>
+          <ul class="help-list">
+            <li><strong>重命名</strong>会保留数字 ID。</li>
+            <li><strong>移动</strong>可更换所在小节或位置。</li>
+            <li><strong>拆分</strong>可在指定行将其分为两个 Nix-Brix。</li>
+            <li><strong>删除</strong>会永久移除 Nix-Brick 及其内容。</li>
+          </ul>
+          <p>通过<strong>⇄ 移动 Nix-Brick</strong>还可以将 Nix-Brick 移至其他主机或模块。</p>
+        </div>
+
+        <div class="subchapter" id="k1-3">
+          <h3><span class="sub-num">1.3</span><span>文件类型</span></h3>
+          <p>配置目录中每个文件的类型决定了打开时显示的面板：</p>
+          <ul class="help-list">
+            <li><strong>NixOS 模块：</strong><code>configuration.nix</code> 和引入的模块，使用带 Nix-Brix 的表单。</li>
+            <li><strong>Home Manager：</strong>Home Manager 目录（默认为 <code>home/</code>）中的文件，字段按用户设置。</li>
+            <li><strong>Flake：</strong>在 <code>flake.nix</code> 中设置主机、channel 和架构。</li>
+            <li><strong>硬件配置：</strong><code>hardware-configuration.nix</code> 由 NixOS 生成，只读。</li>
+            <li><strong>Flake lock：</strong>NiCo 仅供查看 <code>flake.lock</code>。</li>
+            <li><strong>未识别的文件：</strong>在文本模式下直接编辑代码，更改会立即保存。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-2">
+        <h2><span class="chapter-num">2</span><span>入门</span></h2>
+
+        <div class="subchapter" id="k2-1">
+          <h3><span class="sub-num">2.1</span><span>首次启动</span></h3>
+          <p>首次启动时，NiCo 会询问配置目录。尚无目录时可新建；已有配置时请选择其所在目录。</p>
+          <div class="flow">1. 选择配置目录。NiCo 会设置版本控制，并在 /etc/nixos 中存在 hardware-configuration.nix 时复制该文件。
+2. 无论是否找到配置，都可选择导入（2.2）。
+3. 可选：创建 /etc/nixos → 配置目录的符号链接，使 nixos-rebuild 能自动找到配置。</div>
+          <p>NiCo 自身的设置保存在 <code>~/.config/nico/settings.json</code>（XDG）。主机、模块和 Home Manager 的目录名等随配置迁移的设置保存在 <code>{config-dir}/config.json</code>。</p>
+          <p>首次通过 <code>nix profile</code> 安装后，如果启动菜单中没有 NiCo，请注销并重新登录。菜单只能识别登录时已存在的应用条目目录。后续安装或更新会立即显示。</p>
+          <p><strong>更新 NiCo。</strong>如果在安装脚本中选择了 <code>nix profile</code>，可在帮助菜单选择“更新 NiCo”。NiCo 会从安装时使用的分支获取最新版，在 rebuild 监视器显示输出，并保留你的配置。完成后选择“重新启动 NiCo”会先保存打开的文件，再重启进入新版。也可以通过退出按钮重启。用 <code>nix profile rollback</code> 可退回上一版。通过 <code>nix run</code> 启动时没有可更新的安装项，因此不会显示此菜单项。</p>
+        </div>
+
+        <div class="subchapter" id="k2-2">
+          <h3><span class="sub-num">2.2</span><span>导入配置</span></h3>
+          <p>若所选目录中已有 NixOS 配置，NiCo 会提示导入。识别出的值会填入表单，其余代码原样保存在名为 <code>1-imported-config</code> 的 Nix-Brick 中。</p>
+          <p>每次导入前会询问编辑方式，默认选择“文本模式 / 面板可选”。在<strong>文本模式</strong>下仅复制文件，连文件头也不会添加。以后可以逐个将文件切换到面板，NiCo 会在转换前询问并创建检查点。选择<strong>面板模式</strong>时，会立即将 <code>configuration.nix</code> 和 <code>flake.nix</code> 转为表单格式。选择<strong>文本模式 / 无面板</strong>时，即使文件原由面板生成，也会作为文本打开。左栏和面板切换按钮消失，编辑器占满宽度。仅当 Nix 无法读取文件时，编辑器上方才会出现一行提示。主机需手动添加。要恢复面板，只能在“设置 → 编辑模式”中更改模式。可随时更改，选择会随配置一起迁移。</p>
+          <ul class="help-list">
+            <li>NiCo 查看 <code>/etc/nixos</code> 的前提是点击<strong>在 /etc/nixos 中查看</strong>。</li>
+            <li>导入前会自动创建检查点。</li>
+            <li>若存在 <code>hardware-configuration.nix</code>，就会复制。</li>
+            <li>以后也可从其他目录或 ZIP 文件导入。</li>
+            <li>目标目录非空时，导入前会先备份。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-3">
+        <h2><span class="chapter-num">3</span><span>使用 NiCo</span></h2>
+
+        <div class="subchapter" id="k3-1">
+          <h3><span class="sub-num">3.1</span><span>界面</span></h3>
+          <ul class="help-list">
+            <li><strong>左侧为文件树。</strong>其中列出配置目录中的所有 <code>.nix</code> 文件。点击文件即可打开相应面板。</li>
+            <li><strong>右侧为面板。</strong>上方是所选文件中已知选项的表单字段，下方是 Nix-Brix。</li>
+            <li><strong>管理区：</strong>设置、版本控制、rebuild 选项、语言和主题。</li>
+          </ul>
+        </div>
+
+        <div class="subchapter" id="k3-2">
+          <h3><span class="sub-num">3.2</span><span>预览与磁盘文件</span></h3>
+          <p>右侧区域即<strong>预览</strong>，显示下次保存时将生成的 <code>.nix</code> 文件，不会写入磁盘。dry run 和 rebuild 会先自动保存，再使用<strong>磁盘上已保存的文件</strong>构建。</p>
+          <div class="note">
+            <p><strong>操作顺序：</strong>修改表单 → 保存 → 执行 dry run 或 rebuild。未保存时，dry run 检查的是旧内容。</p>
+          </div>
+          <div class="note">
+            <p><strong>注意：</strong>保存时，NiCo 会重新生成整个由表单管理的文件。Nix-Brix <strong>外部</strong>的注释会汇入名为 <code>imported-notes</code> 的 Nix-Brick，并注明原位置（如 <code>before networking.hostName</code>、<code>inside services.pipewire</code>）。紧挨着某条表达式上方的注释会随该表达式一起移入对应的 Nix-Brick。外部的空行和手动排版会被移除，内部文本保持原样。</p>
+            <p>NiCo 通过版本行的哈希识别外部编辑器、Syncthing 或 <code>git pull</code> 修改过的文件，以及从未由 NiCo 保存的文件。在表单接管前可选择<strong>重新组织</strong>（先创建检查点；未启用版本控制时保存 ZIP）、<strong>查看差异</strong>（查看转换会造成的改动），或<strong>以文本模式打开</strong>（保留原文件）。</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-3">
+          <h3><span class="sub-num">3.3</span><span>保存、dry run 和 rebuild</span></h3>
+          <div class="flow">1. 保存 → 点击软盘按钮或按 Ctrl+S，将 .nix 文件写入磁盘。
+2. Dry run → 检查 Nix 能否构建配置（nixos-rebuild dry-build）。
+3. Rebuild → 构建系统，监视器实时显示输出。</div>
+          <p>每次 dry run 和 rebuild 前，<strong>Validator</strong> 都会检查已保存的内容。发现严重错误时会显示错误并停止构建。启用版本控制后，rebuild 前会创建<strong>检查点</strong>。通过<strong>时间机器</strong>可以恢复文件；系统仍会从当前 generation 启动。在 flake 模式下，NiCo 会询问要构建哪台主机。</p>
+          <p><strong>Rebuild 选项</strong>对话框提供以下设置：</p>
+          <ul class="help-list">
+            <li><strong>模式：</strong><code>switch</code> 表示立即切换并用于以后启动（常规选择）。<code>boot</code> 从下次启动起生效。<code>test</code> 仅当前生效，重启即恢复原状态，适合试用。</li>
+            <li><strong>更新 flake</strong>（<code>nix flake update</code>），仅适用于 flake。</li>
+            <li><strong>安全 rebuild（限制并行构建）</strong>限制同时构建的包数（<code>--max-jobs</code>）和每个包使用的核心数（<code>--cores</code>）。这样可节省内存，但耗时更长。留空时 NiCo 按本机可用内存估算，某些包可能需要更多内存。</li>
+            <li><strong>显示 Nix 的全部消息</strong>默认关闭。监视器显示阶段、进度、警告和错误，省略逐项列出的文件和存储路径，以免淹没警告。<strong>rebuild 监视器内</strong>的同一开关可立即用于正在运行的 rebuild。已省略的行不会补回，日志文件也不包含它们。选择按设备保存。</li>
+            <li>可选择<strong>在终端窗口中运行</strong>，并在 rebuild 完成后关机，也可先上传配置再关机。</li>
+          </ul>
+          <p>如果在管理区启用<strong>Rebuild 前分析</strong>，NiCo 会先检查需要下载和编译的内容，监视器从一开始就会显示下载大小。若有软件包需要在本机从源码构建，会先询问并提供安全 rebuild。开始前会多花几秒。</p>
+        </div>
+
+        <div class="subchapter" id="k3-4">
+          <h3><span class="sub-num">3.4</span><span>读取本机</span></h3>
+          <p>默认只读取配置目录。需要读取本机的功能可在<strong>设置 → NiCo → 读取此计算机</strong> 中逐项授权，也可在功能所在处直接授权：<strong>仅本次允许</strong> 在重新加载页面前有效，<strong>始终允许</strong> 会被保存。访问为只读，数据留在本机，随时可在设置中撤销授权。</p>
+          <ul class="help-list">
+            <li><strong>Validator</strong>检查用户和组（<code>/etc/passwd</code>、<code>/etc/group</code>）、当前 NixOS 版本、安装日期、交换空间、文件系统，以及配置使用的 nixpkgs（Nix 存储或 channel，用于检查已移除的选项）。未授权时仍会执行其余检查，并一次列出跳过的项目，包括账户锁定检查。</li>
+            <li><strong>硬件</strong>读取 <code>/etc/nixos/hardware-configuration.nix</code> 和驱动器信息。未授权时不检查硬件或搜索硬件文件，但仍可手动输入路径。</li>
+            <li><strong>Generations：</strong>此计算机的 generation 列表——用于时间机器的“系统”一侧。</li>
+            <li><strong>选项建议：</strong>为文本模式和 Nix-Brick 编辑器中的信息窗口和建议，离线读取 Nix 存储中的 nixpkgs 和配置的其他来源（3.6）。首次打开其中任一编辑器时仅询问一次。未授权时不显示选项信息和建议。</li>
+          </ul>
+          <p>仅在选择安全 rebuild 时才会读取可用内存以估算参数，对话框下方会说明这一点。</p>
+        </div>
+
+        <div class="subchapter" id="k3-5">
+          <h3><span class="sub-num">3.5</span><span>Generations</span></h3>
+          <p>每次 rebuild 都会创建一个 <strong>generation</strong>，即可以从启动菜单选用的完整系统状态。<strong>时间机器</strong>默认打开<strong>系统</strong>页，显示本机的 generation。<strong>Config</strong>页列出文件的检查点。系统页需要 <em>Generations</em> 权限（3.4）。</p>
+          <ul class="help-list">
+            <li>列表显示编号、日期、NixOS 版本和内核。行末的<strong>绿色</strong>表示正在运行的 generation，<strong>黄色</strong>表示下次启动使用的 generation，其他行显示<strong>使用此 generation</strong>按钮。</li>
+            <li><strong>使用此 generation</strong>提供<strong>立即切换</strong>（立即切换并用于以后启动）和<strong>从下次启动起</strong>（当前系统保持原状）。如果为下次启动选择了其他 generation，绿色标记会变成按钮。点击即可重新指定当前 generation 为下次启动项。</li>
+          </ul>
+          <p>切换时会询问密码，进度显示在 rebuild 监视器中。配置文件保持原样，下次 rebuild 仍从这些文件构建。如需长期回到旧状态，还应在“Config”页恢复相应的检查点。</p>
+        </div>
+
+        <div class="subchapter" id="k3-6">
+          <h3><span class="sub-num">3.6</span><span>选项信息和建议</span></h3>
+          <p>在<strong>文本模式</strong>和 <strong>Nix-Brick 编辑器</strong>中，NiCo 能识别配置中的全部选项，包括 NixOS、Home Manager 和引入模块的选项。需要 <em>选项建议</em> 权限（3.4）。</p>
+          <ul class="help-list">
+            <li><strong>信息窗口：</strong>将鼠标停在选项上半秒，或将光标置于选项上按 <kbd>F1</kbd>，即可查看类型、默认值、示例和 NixOS 提供的英文说明。按 <kbd>Esc</kbd> 或继续输入即可关闭。</li>
+            <li><strong>建议：</strong>输入名称时会列出可接续的条目及其类型，<code>…</code> 表示一组。先查找以输入内容开头的名称；输入至少三个字符且没有前缀匹配时，再显示包含该字符串的名称。按 <kbd>Ctrl</kbd>+<kbd>空格</kbd> 可直接打开列表，例如刚输入 <code>services.</code> 时。</li>
+            <li><kbd>Tab</kbd> 接受选中的条目，尚未选择时接受第一项。用 <kbd>↑</kbd> 和 <kbd>↓</kbd> 选择。<kbd>Enter</kbd> 仅接受已选中的条目，否则仍为换行。<kbd>Esc</kbd> 关闭列表。</li>
+            <li>选择<strong>组</strong>会插入 <code>name.</code> 并继续显示列表。选择<strong>选项</strong>会插入 <code>name = value;</code> 并选中值：是非选项使用 <code>true</code>，其余使用示例值或默认值，可直接输入覆盖。如果后面已有 <code>=</code> 或 <code>;</code>，则只插入名称。按 <kbd>Tab</kbd> 会保留所选值并跳到 <code>;</code> 之后。</li>
+            <li>列表关闭时，<kbd>Tab</kbd> 缩进两个空格。有选区时会缩进所有选中行，选中内容不会被删除。依次按 <kbd>Esc</kbd>、<kbd>Tab</kbd> 即可离开编辑器。</li>
+            <li><strong>在面板中</strong>，字段旁的 <strong>ⓘ</strong> 会为该字段写入的 NixOS 选项打开相同窗口。对于选择框，内容对应当前所选值。字段自身的说明会排在前面。未授权时仅显示选项名。</li>
+          </ul>
+          <p>首次打开编辑器时，NiCo 会在后台生成选项列表，期间可以继续输入。准备好后即可使用信息和建议。用时较长时，右下角会先显示 <em>正在生成选项列表 …</em>，然后显示 <em>选项列表已就绪——现在起提供建议和信息。</em>；如果失败，会在此显示一次原因。列表仅驻留内存，修改 <code>.nix</code> 文件或 <code>flake.lock</code> 后会在后台更新。</p>
+          <div class="note">
+            <p>完整快捷键列表见<strong>帮助 → 键盘快捷键</strong>。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-4">
+        <h2><span class="chapter-num">4</span><span>flake、主机和 Home Manager</span></h2>
+
+        <div class="subchapter">
+          <h3><span>flake 模式</span></h3>
+          <p>在 flake 模式下，NiCo 管理一个 <code>flake.nix</code>，其中的 <code>nixosConfigurations</code> 包含一台或多台主机。面板提供以下功能：</p>
+          <ul class="help-list">
+            <li><strong>nixpkgs channel：</strong>NiCo 内置了 nixpkgs 的 channel 列表。仅在授权后才从互联网读取最新列表（<code>nix-channels.s3.amazonaws.com</code>，只读）。可通过选择框下方的“加载最新列表…”或“设置 → NiCo → 从互联网加载”授权。无法联网时使用内置列表。</li>
+            <li><strong>系统架构：</strong>例如 <code>x86_64-linux</code>、<code>aarch64-linux</code>。</li>
+            <li>通过界面<strong>创建和删除主机</strong>。</li>
+          </ul>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>主机</span></h3>
+          <p>每台主机都有自己的目录（默认为 <code>hosts/</code>，可更改）。NiCo 读取 <code>nixosConfigurations</code>（位于 <code>flake.nix</code>）中的全部主机并在文件树中列出。每台主机有独立的 <code>configuration.nix</code>、表单字段和 Nix-Brix。</p>
+        </div>
+
+        <div class="subchapter" id="k4-flake-panel">
+          <h3><span>将外部 flake.nix 转为面板支持的格式</span></h3>
+          <p>NiCo 始终按固定结构写入 <code>flake.nix</code>。如果取得的 <code>flake.nix</code> 结构不同（网上的配置常有这种情况），NiCo 会保留原文件，维持文本模式，并在左侧指出不兼容的部分。内容不会丢失。</p>
+          <p>要在面板中编辑，请自行或借助 AI 将文件调整为以下结构。面板仅管理 channel、<code>nixpkgs</code>、<code>home-manager</code>、<code>nixos-hardware</code>、<code>plasma-manager</code> 这几个 input 和主机列表。其余内容原样保留在 Nix-Brix 中。</p>
+          <ul class="help-list">
+            <li>顶层仅包含 <code>description</code>、<code>inputs</code> 和 <code>outputs</code>。</li>
+            <li>所有 input 集中在 <code>inputs = { … };</code> 中。将 <code>nixpkgs</code> 写为 <code>nixpkgs.url = "github:NixOS/nixpkgs/&lt;channel&gt;";</code>。为 <code>home-manager</code> 使用与 channel 匹配的 <code>url = "github:nix-community/home-manager/release-&lt;version&gt;";</code>，并设置 <code>inputs.nixpkgs.follows = "nixpkgs";</code>。将 <code>nixos-hardware</code> 写为 <code>nixos-hardware.url = "github:NixOS/nixos-hardware";</code>，不指定分支。其余 input 可自行安排。</li>
+            <li><code>outputs</code> 以 <code>{ self, nixpkgs, …, ... }: {</code> 开头。逐一列出 input，不使用 <code>@inputs</code>、<code>let … in</code> 或默认值。</li>
+            <li><code>nixosConfigurations = { … };</code> 中每台主机对应一个 <code>name = nixpkgs.lib.nixosSystem { … };</code> 条目。条目内部的内容（<code>system</code>、<code>modules</code> 等）保留为你的 Nix-Brick。</li>
+            <li>可保留与 <code>nixosConfigurations</code> 并列的其他 output。</li>
+          </ul>
+          <p>示例：</p>
+          <pre class="help-code" id="help-flake-example"><code>{
+  description = &quot;Meine NixOS-Config&quot;;
+
+  inputs = {
+    nixpkgs.url = &quot;github:NixOS/nixpkgs/nixos-25.11&quot;;
+    home-manager = {
+      url = &quot;github:nix-community/home-manager/release-25.11&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+    sops-nix = {
+      url = &quot;github:Mic92/sops-nix&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+  };
+
+  outputs = { self, nixpkgs, home-manager, sops-nix, ... }: {
+    nixosConfigurations = {
+      laptop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/laptop
+          home-manager.nixosModules.home-manager
+          sops-nix.nixosModules.sops
+        ];
+      };
+      desktop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/desktop
+          home-manager.nixosModules.home-manager
+        ];
+      };
+    };
+  };
+}</code></pre>
+          <p>给 AI 的指令：复制以下文字并附上你的 <code>flake.nix</code>。</p>
+          <pre class="help-code">请在保持行为不变的前提下，将此 flake.nix 严格改写成以下结构。顶层仅有 description、inputs 和 outputs。将全部 input 写在同一 inputs = { … }; 中。nixpkgs 写为 nixpkgs.url = "github:NixOS/nixpkgs/&lt;channel&gt;";；如有 home-manager，使用匹配 channel 的 url = "github:nix-community/home-manager/release-&lt;version&gt;" 和 inputs.nixpkgs.follows = "nixpkgs";；如有 nixos-hardware，使用 nixos-hardware.url = "github:NixOS/nixos-hardware";，不指定分支。使用 outputs = { self, nixpkgs, &lt;逐一列出其他 input&gt;, ... }: { … };，不用 @inputs 或 let … in，将 let 中的值直接代入。在 nixosConfigurations 中每台主机对应一条 name = nixpkgs.lib.nixosSystem { system = …; modules = [ … ]; };，不使用 mkHost、genAttrs 等辅助函数。如 specialArgs 需要 input，请逐一传入。仅输出最终的 flake.nix。</pre>
+          <p>面板有意不支持 <code>flake-parts</code>、<code>flake-utils</code> 和由函数生成的主机。此类配置可使用文本模式，dry run、rebuild 和错误解释同样可用。改写前请创建检查点，完成后重新打开文件。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Home Manager</span></h3>
+          <p>NiCo 在专用目录中管理 Home Manager 配置（默认为 <code>home/</code>，可更改）。每个用户都有独立的 <code>.nix</code> 文件和表单字段，包括 <code>home-manager.enable</code> 及其他 Home Manager 选项。这些文件也支持 Nix-Brix。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>文件内的小节名称</span></h3>
+          <p>生成文件中的每个小节都有一个四字符代码，如 <code># ── FSYS · Maintenance & snapshots ──</code>。Nix-Brick 标记写作 <code># &lt;brick: FSYS / #2 name></code>。每台 flake 主机使用 <code>HOST:&lt;name></code>。NiCo 读取代码，其后的文字供人阅读，与 Nix 选项一样始终用英文。界面中的面板、代码视图和 Nix-Brick 对话框则使用所选语言显示小节名称。</p>
+          <p>NiCo 0.12.0 及更早版本的文件使用德语小节名。NiCo 仍能读取，并会在下次保存时换成代码；每个 Nix-Brick 仍属原小节。<code>nico-version</code> 行还带有格式编号（<code>#f2</code>）。打开较新版 NiCo 写入的配置时会先询问。未知内容保存在 Nix-Brix 中，但顺序可能改变，因此会先创建检查点。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>适用于所有文件系统的维护</span></h3>
+          <p>“文件系统与备份”小节首先列出与文件系统类型无关的选项，同样适用于 ext4、xfs 和 f2fs：</p>
+          <ul class="help-list">
+            <li><strong>磁盘监控：</strong><code>services.smartd.enable</code> 让 SMART 守护进程读取驱动器的自检信息，在磁盘故障前报告错误。</li>
+            <li><strong>/tmp 放在内存中：</strong>设置 <code>boot.tmp.useTmpfs</code> 后，<code>/tmp</code> 位于内存，每次启动时为空，可减少 SSD 写入。大小（<code>boot.tmp.tmpfsSize</code>，默认为 <code>50%</code>）可用百分比或字节指定。大型 Nix 构建需要在此预留空间。</li>
+            <li><strong>启动时清空 /tmp：</strong><code>boot.tmp.cleanOnBoot</code> 用于磁盘上的 <code>/tmp</code>。如果 <code>/tmp</code> 位于内存中，开关会变灰，因为 tmpfs 启动时本来就是空的。已保存的值会保留。</li>
+          </ul>
+          <p>ext4 没有其他维护任务：它不支持快照，NixOS 也未为其提供 scrub 服务。如果本机未使用 btrfs，NiCo 会在 btrfs 选项组上方提示。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Btrfs（auto-scrub 和 auto-balance）</span></h3>
+          <p>NiCo 可生成 systemd 定时器和服务，定期维护 Btrfs：</p>
+          <ul class="help-list">
+            <li><strong>Btrfs 自动清理</strong>定期检查 Btrfs 文件系统的完整性。</li>
+            <li><strong>Btrfs 自动平衡</strong>重新平衡数据分布，可设置频率及 <code>dusage</code> 和 <code>musage</code> 阈值。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-5">
+        <h2><span class="chapter-num">5</span><span>版本控制</span></h2>
+
+        <div class="subchapter" id="k5-1">
+          <h3><span class="sub-num">5.1</span><span>检查点和时间机器</span></h3>
+          <p>启用配置目录的版本控制后，NiCo 会在每次保存后以及 rebuild、导入、覆盖或重组文件前创建<strong>检查点</strong>，在 git 中称为提交。rebuild 成功后，监视器提供<strong>创建检查点</strong>和<strong>创建检查点并上传</strong>。未启用版本控制时，NiCo 会在上述操作前保存 ZIP。</p>
+          <p><strong>时间机器</strong>（管理区的“时间机器”选项卡，<strong>Config</strong>页）列出检查点。用<strong>恢复</strong>可取回任一检查点的 Nix 文件，并创建新检查点，完整保留历史记录。这就是时间机器的<strong>Config</strong>页。</p>
+          <p>恢复的是<strong>文件</strong>。系统继续从当前 generation 启动，直到下次 rebuild，或在时间机器的<strong>系统</strong>页选择较早的 generation（3.5）。</p>
+        </div>
+
+        <div class="subchapter" id="k5-2">
+          <h3><span class="sub-num">5.2</span><span>启动检查和外部更改</span></h3>
+          <p>启动时，NiCo 在加载文件前会比较本地和远程仓库的状态。一致时不会打扰你。若有差异，对话框会列出两端的最新状态及各自缺少的检查点，并附日期、作者和说明，便于判断上次修改发生在哪台设备上：</p>
+          <ul class="help-list">
+            <li><strong>远程仓库领先</strong>（例如已从笔记本电脑上传修改）时，<strong>从远程获取所有内容</strong>会替换本地状态。</li>
+            <li><strong>两端各有自己的检查点：</strong>可下载远程状态，或选择<strong>强制上传本地状态</strong>。一端会失去其修改，对话框会说明是哪一端。如果其间其他设备上传了修改，NiCo 会显示最新状态，不会覆盖它。</li>
+            <li><strong>未保存的本地修改：</strong>可放弃（本地检查点保留，从未纳入版本控制的文件留在原处），或上传这些修改。</li>
+            <li><strong>取消</strong>会在不加载配置的情况下打开 NiCo，保留原状。</li>
+          </ul>
+          <p>文件若在 <strong>NiCo 外部</strong>被编辑器、Syncthing 或 <code>git pull</code> 修改，打开时可选择<strong>重新组织</strong>（先将原状态保存为检查点或 ZIP）、<strong>查看差异</strong>或<strong>以文本模式打开</strong>（保持文件原样）。如果表单已打开，保存前可选择<strong>重新加载</strong>、<strong>查看差异</strong>或<strong>覆盖</strong>。</p>
+        </div>
+
+        <div class="subchapter" id="k5-3">
+          <h3><span class="sub-num">5.3</span><span>远程仓库和上传</span></h3>
+          <p>在配置设置的“版本控制”中填写远程仓库的 URL（如 GitHub 仓库）。可选择保存后或 rebuild 成功后自动上传。关闭自动上传时，rebuild 后监视器会提供<strong>创建检查点并上传</strong>。退出时若还有未上传的修改，NiCo 会提醒。</p>
+          <p>没有远程仓库时仅在本地工作。检查点和时间机器照常可用，只省略上传。</p>
+        </div>
+
+        <div class="subchapter" id="k5-4">
+          <h3><span class="sub-num">5.4</span><span>无关文件与版本控制维护</span></h3>
+          <p>目录中若有不属于 NixOS 配置的文件（脚本、README、备份等），创建检查点前会逐个询问：<strong>纳入</strong>到版本控制、<strong>排除</strong>（加入 <code>.gitignore</code>）或<strong>删除</strong>。删除是永久性的，因为这些文件从未纳入版本控制，任何检查点都无法恢复。删除前会统一确认一次。可在管理设置中关闭询问。</p>
+          <p>对于已纳入版本控制的无关文件，配置的版本控制设置提供<strong>清理受版本控制的外部文件</strong>。<strong>移除</strong>会将文件移出版本控制并加入 <code>.gitignore</code>，保留磁盘上的文件及历史记录。<strong>保留</strong>永久标记该文件为有意保留。<strong>删除</strong>会从磁盘和版本控制中移除文件，旧检查点中仍有副本。</p>
+          <p>NiCo 会将<strong>过大的文件</strong>排除在检查点之外并提示，否则迟早会阻碍上传。启动时，<strong>版本控制维护</strong>会报告已进入版本控制的问题（<code>.gitignore</code> 缺失条目、旧 rebuild 日志、无关或过大的文件），并提供<strong>立即修复</strong>。</p>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-6">
+        <h2><span class="chapter-num">6</span><span>导入、导出和解除关联</span></h2>
+
+        <p>这些功能位于管理区。</p>
+
+        <div class="subchapter">
+          <h3><span>导入</span></h3>
+          <p>可从目录或 ZIP 文件读取已有 NixOS 配置。识别出的字段填入表单，无法识别的部分保留为 Nix-Brick。如果目标目录非空，会先备份再导入。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>导出</span></h3>
+          <p>将完整配置下载为 ZIP 文件，其中包含配置目录内所有 <code>.nix</code> 文件。可用于备份或迁移到其他系统。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>脱离</span></h3>
+          <p>NiCo 会解除与配置目录的关联。先自动生成 ZIP 备份，再移除 <code>.nix</code> 文件中的标记注释，完整保留 Nix 代码，并删除 <code>config.json</code> 或旧版 <code>nico.json</code>。最终得到不含 NiCo 痕迹的普通 Nix 配置，可手动维护或使用其他工具。</p>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-7">
+        <h2><span class="chapter-num">7</span><span>常见问题与局限</span></h2>
+
+        <div class="subchapter">
+          <h3><span>dry run 或 rebuild 无法启动</span></h3>
+          <p>dry run 和 rebuild 会先保存所有已打开的内容。如果保存就已失败（例如输入无效），构建不会启动，并会有消息说明原因。如果 <strong>Validator</strong> 发现严重错误，会显示该错误而不是开始构建。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>dry run 或 rebuild 中的 Nix 错误</span></h3>
+          <p>即使关闭 <strong>显示 Nix 的全部消息</strong>，rebuild 监视器也始终显示错误和警告。如果 NiCo 能识别该错误，<strong>发生了什么？</strong> 栏会用通俗的语言解释，并附带指向文件和行的链接。完整输出可通过 <strong>显示 Nix 的全部消息</strong> 查看。常见原因是 Nix-Brix 中有语法错误，或引用了不存在的软件包。</p>
+          <p>若构建因单个软件包失败，可在列表中使用开关将其<strong>停用</strong>。它会退出构建，但仍以灰色显示，无需以后重新查找。在文件中，停用的软件包保存在 NiCo 管理的 Nix-Brick <code>nico-inactive-packages</code> 中。</p>
+          <p>AppImage 若出现 <code>cannot open shared object file</code> 并停止，说明缺少库。请在“软件包”小节的 AppImage 支持下，将包名填入“附加库（软件包名，逗号分隔）”。应填 <code>libgpg-error</code>，而非文件名 <code>libgpg-error.so.0</code>。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>NiCo 无法识别 .nix 语法</span></h3>
+          <p>NiCo <strong>绝不会删除</strong>无法解析的复杂或罕见 Nix 语法。这类片段会作为 Nix-Brick 保留，导入时会自动放入名为 <code>1-imported-config</code> 的 Nix-Brick 中。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>无法编辑 hardware-configuration.nix</span></h3>
+          <p>此文件由 NixOS 自动生成，因此在 NiCo 中为只读。虽然能手动修改，但下次运行 <code>nixos-generate-config</code> 时可能被覆盖。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Validator 报告 Snapper 错误</span></h3>
+          <p>Validator 会检查配置的 Snapper 挂载点是否存在且实际使用 btrfs。未挂载或使用其他文件系统时会报错，这表明系统配置不一致，并非 NiCo 故障。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Validator 提示：无 btrfs 却启用了 btrfs 维护</span></h3>
+          <p>本机未挂载 btrfs，却启用了 auto-scrub 或 auto-balance。配置可以构建和启动，但任务不会起作用。auto-balance 专门作用于 <code>/</code>；如果 btrfs 挂载在别处，Validator 会另行报告。检查针对正在运行的机器。即使 flake 包含多台主机，结果也只适用于运行 NiCo 的那台。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Validator 提示：host_orphaned</span></h3>
+          <p>存在主机目录，但 <code>nixosConfigurations</code>（位于 <code>flake.nix</code>）未引用它。这可能是有意为之，例如主机尚在准备中。NiCo 将其作为提示显示。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>NiCo 的局限</span></h3>
+          <ul class="help-list">
+            <li>NiCo 不是软件包浏览器或 Nix 选项搜索引擎。</li>
+            <li>NiCo 始终使用已有或手动创建的 <code>.nix</code> 文件，不会凭空生成配置。</li>
+            <li>NiCo 不能代替 NixOS 文档或 Wiki。</li>
+            <li>NiCo 是面向一台机器的本地工具，不会同时在多台机器上运行。</li>
+            <li>表单管理的文件每次保存都会整体重新生成。Nix-Brix 外部的手动排版不会保留，注释会汇入名为 <code>imported-notes</code> 的 Nix-Brick。只有 Nix-Brix 内部的内容原样保留。</li>
+          </ul>
+        </div>
+      </section>
+
+    </main>
+  </div>

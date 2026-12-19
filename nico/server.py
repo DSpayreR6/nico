@@ -521,7 +521,15 @@ def create_app() -> Flask:
 
     @app.route("/help")
     def help_page():
-        return render_template("help.html")
+        languages = ("de", "en", "es", "fr", "ja", "ru", "zh")
+        lang = request.args.get("lang")
+        if lang not in languages:
+            lang = config_manager.get_app_settings().get("language")
+        if lang not in languages:
+            lang = "de"
+        if not (Path(app.root_path) / "templates" / "help" / f"{lang}.html").is_file():
+            lang = "en"
+        return render_template("help.html", lang=lang, languages=languages)
 
     # ----------------------------------------------------- domain route modules
 

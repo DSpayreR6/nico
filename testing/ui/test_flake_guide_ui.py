@@ -25,7 +25,7 @@ os.environ["XDG_CACHE_HOME"] = str(xdg / "cache")
      "git_status_only": False}), encoding="utf-8")
 (cfg / "config.json").write_text(json.dumps({"hosts_dir": "hosts"}), encoding="utf-8")
 (cfg / "configuration.nix").write_text("{ ... }: { }\n", encoding="utf-8")
-help_html = (ROOT / "nico" / "templates" / "help.html").read_text(encoding="utf-8")
+help_html = (ROOT / "nico" / "templates" / "help" / "de.html").read_text(encoding="utf-8")
 example = html.unescape(re.search(r'id="help-flake-example"><code>(.*?)</code>', help_html, re.S).group(1))
 foreign = example.replace("outputs = { self, nixpkgs, home-manager, sops-nix, ... }:",
                           "outputs = { self, nixpkgs, home-manager, sops-nix, ... }@inputs:", 1)

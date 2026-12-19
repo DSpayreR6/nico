@@ -12,11 +12,14 @@ Umgebung bauen:
         chromium chromedriver
       ]; }'
 
-Starten (ENV = der ausgegebene Pfad, BASE = ein leeres Verzeichnis, Grammatik
-aus `nix-shell shell.nix --run 'echo $TREE_SITTER_NIX_GRAMMAR'`):
+Starten (ENV = der ausgegebene Pfad, BASE = ein leeres Verzeichnis, GRAMMAR =
+die Ausgabe von `nix-shell shell.nix --run 'echo $TREE_SITTER_NIX_GRAMMAR'` –
+sie endet schon auf `/parser`, nichts anhängen. Ein falscher Pfad bricht
+nichts ab: NiCo fällt still auf den Regex-Parser zurück, und Tests wie
+`test_raw_panel_keep` scheitern dann scheinbar grundlos):
 
     export CHROMEDRIVER=$ENV/bin/chromedriver CHROME_BIN=$ENV/bin/chromium
-    export TREE_SITTER_NIX_GRAMMAR=<grammar>/parser
+    export TREE_SITTER_NIX_GRAMMAR=$GRAMMAR
     $ENV/bin/python3 testing/ui/make_test_config.py --for test_collapse $BASE
     export XDG_CONFIG_HOME=$BASE/xdg XDG_CACHE_HOME=$BASE/cache
     env -u LD_LIBRARY_PATH $ENV/bin/python3 testing/ui/test_collapse.py

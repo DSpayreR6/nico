@@ -1,0 +1,419 @@
+  <div class="layout">
+    <nav class="toc">
+      <h2>目次</h2>
+      <ol>
+        <li>
+          <a href="#kapitel-1">1. NiCo の基本：Nix-Brix</a>
+          <div class="toc-sub">
+            <a href="#k1-1">1.1 Nix-Brix とは</a>
+            <a href="#k1-2">1.2 Nix-Brix の作成と管理</a>
+            <a href="#k1-3">1.3 ファイルの種類</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-2">2. はじめに</a>
+          <div class="toc-sub">
+            <a href="#k2-1">2.1 初回起動</a>
+            <a href="#k2-2">2.2 設定のインポート</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-3">3. NiCo の使い方</a>
+          <div class="toc-sub">
+            <a href="#k3-1">3.1 画面構成</a>
+            <a href="#k3-2">3.2 プレビューと実際のファイル</a>
+            <a href="#k3-3">3.3 保存、dry run、rebuild</a>
+            <a href="#k3-4">3.4 このコンピューターを読み取る</a>
+            <a href="#k3-5">3.5 Generations</a>
+            <a href="#k3-6">3.6 オプション情報と候補</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-4">4. flake、ホスト、Home Manager</a>
+        </li>
+        <li>
+          <a href="#kapitel-5">5. バージョン管理</a>
+          <div class="toc-sub">
+            <a href="#k5-1">5.1 チェックポイントとタイムマシン</a>
+            <a href="#k5-2">5.2 起動時の確認と外部からの変更</a>
+            <a href="#k5-3">5.3 リモートリポジトリとアップロード</a>
+            <a href="#k5-4">5.4 設定外のファイルとバージョン管理の保守</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-6">6. インポート、エクスポート、切り離し</a>
+        </li>
+        <li>
+          <a href="#kapitel-7">7. よくある問題と制限</a>
+        </li>
+      </ol>
+    </nav>
+
+    <main class="content">
+      <h1>NiCo ヘルプ</h1>
+      <p class="intro">NiCo はブラウザーで使うローカルな NixOS 設定ツールです。実際の <code>.nix</code> ファイルを <code>127.0.0.1</code> で直接扱います。テレメトリーも別形式の設定もなく、データは端末内にとどまります。Nix に代わるものではなく、Nix を使った作業を分かりやすく、安全にするためのツールです。</p>
+
+      <section class="chapter" id="kapitel-1">
+        <h2><span class="chapter-num">1</span><span>NiCo の基本：Nix-Brix</span></h2>
+
+        <div class="subchapter" id="k1-1">
+          <h3><span class="sub-num">1.1</span><span>Nix-Brix とは</span></h3>
+          <p>Nix-Brix は自由に編集でき、NiCo が<strong>一切書き換えない</strong> Nix コードです。サービスや overlay、特殊なオプションに対応する入力欄がなければ、Nix-Brick に記述します。NiCo は <code># &lt;brick: TAIL / #1 syncthing></code> … <code># &lt;/brick: syncthing></code> のようなコメントで囲み、その間の内容をそのまま残します。</p>
+          <p>画面から生成できないコードも含め、Nix の機能をすべて使えます。同じファイル内に Nix-Brix とフォームの設定が共存し、NiCo は自分が受け持つ部分だけを管理します。</p>
+          <p>保存するたびに、フォームに入力した部分は<strong>生成し直し</strong>、Nix-Brick の中身は<strong>そのまま保存</strong>します。</p>
+          <div class="note">
+            <p><strong>重要：</strong> 既存の設定を取り込むと Nix-Brix が自動で作成されます。認識できない部分は Nix-Brick <code>1-imported-config</code> に残ります。</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k1-2">
+          <h3><span class="sub-num">1.2</span><span>Nix-Brix の作成と管理</span></h3>
+          <p><strong>+ Nix-Brickを挿入</strong> を押し、名前を入力して挿入します。新しい Nix-Brick は文書の末尾に追加され、右側のコード欄で編集できます。</p>
+          <p>各 Nix-Brick の操作メニュー（⋮）には次の機能があります。</p>
+          <ul class="help-list">
+            <li><strong>名前を変更</strong>では数値 ID が維持されます。</li>
+            <li><strong>移動</strong>で別のセクションや位置へ移せます。</li>
+            <li><strong>分割</strong>で指定した行を境に二つの Nix-Brix に分けます。</li>
+            <li><strong>削除</strong>すると Nix-Brick とその内容が完全に失われます。</li>
+          </ul>
+          <p><strong>⇄ Nix-Brickを移動</strong> では別のホストやモジュールにも移せます。</p>
+        </div>
+
+        <div class="subchapter" id="k1-3">
+          <h3><span class="sub-num">1.3</span><span>ファイルの種類</span></h3>
+          <p>設定ディレクトリ内のファイルは種類によって表示されるパネルが変わります。</p>
+          <ul class="help-list">
+            <li><strong>NixOS モジュール：</strong> <code>configuration.nix</code> と読み込んだモジュール。フォームと Nix-Brix を使います。</li>
+            <li><strong>Home Manager：</strong> Home Manager ディレクトリ（既定は <code>home/</code>）内のファイル。ユーザーごとの入力欄があります。</li>
+            <li><strong>Flake：</strong> <code>flake.nix</code> でホスト、channel、アーキテクチャを設定します。</li>
+            <li><strong>ハードウェア設定：</strong> NixOS が生成する <code>hardware-configuration.nix</code> は読み取り専用です。</li>
+            <li><strong>Flake lock：</strong> <code>flake.lock</code> は NiCo では表示のみです。</li>
+            <li><strong>認識できないファイル：</strong> テキストモードでコードを直接編集でき、変更はすぐに保存されます。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-2">
+        <h2><span class="chapter-num">2</span><span>はじめに</span></h2>
+
+        <div class="subchapter" id="k2-1">
+          <h3><span class="sub-num">2.1</span><span>初回起動</span></h3>
+          <p>初回起動時に設定ディレクトリを指定します。まだなければ新しく作成されます。設定がある場合は既存のディレクトリを選んでください。</p>
+          <div class="flow">1. ディレクトリを選択。バージョン管理が設定され、/etc/nixos に hardware-configuration.nix があればコピーされます。
+2. 設定の有無にかかわらず、インポートを選べます（2.2）。
+3. 必要なら /etc/nixos → 設定ディレクトリのシンボリックリンクを作成します。nixos-rebuild が自動で設定を見つけられます。</div>
+          <p>NiCo 自体の設定は <code>~/.config/nico/settings.json</code>（XDG）に保存します。ホスト、モジュール、Home Manager のディレクトリ名など、この設定に属する情報は <code>{config-dir}/config.json</code> に保存します。</p>
+          <p><code>nix profile</code> で初めてインストールした後にメニューに NiCo がなければ、ログアウトして入り直してください。メニューがアプリ一覧のディレクトリを認識するのはログイン時です。以降のインストールや更新はすぐに反映されます。</p>
+          <p><strong>NiCo の更新。</strong> インストールスクリプトで <code>nix profile</code> を選んだ場合は、ヘルプの「NiCoを更新」でインストール元のブランチの最新版を取得できます。出力は rebuild モニターに表示され、設定は保持されます。完了後に「NiCo を再起動」を選ぶと、開いているファイルを保存して新版で再起動します。終了ボタンからも再起動できます。以前の版に戻すには <code>nix profile rollback</code> を使います。<code>nix run</code> で起動した場合は更新対象がないため、この項目は表示されません。</p>
+        </div>
+
+        <div class="subchapter" id="k2-2">
+          <h3><span class="sub-num">2.2</span><span>設定のインポート</span></h3>
+          <p>選んだディレクトリに NixOS の設定があればインポートできます。認識できる値はフォームに入り、それ以外の部分は Nix-Brick <code>1-imported-config</code> にすべて残ります。</p>
+          <p>インポートの前に編集方法を選びます。初期選択は「テキストモード / パネル任意」です。<strong>テキストモード</strong>ではファイルをコピーするだけで、ヘッダーも追加しません。後から個別にパネルに切り替えられます。変換前に確認し、チェックポイントを作成します。<strong>パネルモード</strong> では <code>configuration.nix</code> と <code>flake.nix</code> をすぐにフォーム用に書き換えます。<strong>テキストモード / パネルなし</strong> ではパネルで作ったファイルもテキストで開きます。左の列と切り替えボタンが消え、エディターを全幅で使えます。Nix がファイルを読めない場合だけエディターの上に細い通知が出ます。ホストは手動で追加します。パネルに戻すには 設定 →「編集モード」でモードを変更します。いつでも変更でき、選択は設定と一緒に移動します。</p>
+          <ul class="help-list">
+            <li>NiCo が <code>/etc/nixos</code> を調べるのは <strong>/etc/nixos を確認</strong>したときだけです。</li>
+            <li>インポート前にチェックポイントが自動作成されます。</li>
+            <li><code>hardware-configuration.nix</code> があればコピーします。</li>
+            <li>後から別のディレクトリや ZIP からインポートすることもできます。</li>
+            <li>インポート先が空でなければ、先にバックアップします。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-3">
+        <h2><span class="chapter-num">3</span><span>NiCo の使い方</span></h2>
+
+        <div class="subchapter" id="k3-1">
+          <h3><span class="sub-num">3.1</span><span>画面構成</span></h3>
+          <ul class="help-list">
+            <li><strong>左：ファイルツリー。</strong> 設定ディレクトリの全 <code>.nix</code> ファイルが並び、クリックすると対応するパネルが開きます。</li>
+            <li><strong>右：パネル。</strong> 選択したファイルの既知のオプションがフォームに表示され、その下に Nix-Brix が並びます。</li>
+            <li><strong>管理画面：</strong> 設定、バージョン管理、rebuild のオプション、言語、テーマ。</li>
+          </ul>
+        </div>
+
+        <div class="subchapter" id="k3-2">
+          <h3><span class="sub-num">3.2</span><span>プレビューと実際のファイル</span></h3>
+          <p>右側の領域である<strong>プレビュー</strong>では、次に保存すると生成される <code>.nix</code> ファイルをディスクに書き込まずに確認できます。dry run と rebuild は事前に自動で保存し、<strong>ディスクに保存済みのファイル</strong>からビルドします。</p>
+          <div class="note">
+            <p><strong>作業順序：</strong> フォームを編集 → 保存 → dry run または rebuild。保存しないと dry run は以前の内容を調べます。</p>
+          </div>
+          <div class="note">
+            <p><strong>注意：</strong> フォームで管理するファイルは保存時に全体を生成し直します。Nix-Brix の<strong>外側</strong>のコメントはNix-Brick <code>imported-notes</code> にまとめ、元の位置（<code>before networking.hostName</code>、<code>inside services.pipewire</code> など）も記録します。Nix-Brick に変換される式の直前のコメントは式と一緒に移します。外側の空行と手動の整形は失われます。内側の内容はそのまま残ります。</p>
+            <p>外部エディター、Syncthing、<code>git pull</code> で変更したファイルや NiCo で未保存のファイルは、バージョン行のハッシュで判別します。フォームで扱う前に <strong>再構成</strong>（先にチェックポイントを作成。バージョン管理なしなら ZIP）、<strong>差分を表示</strong>（変換予定の差分を確認）、<strong>テキストモードで開く</strong>（原文のまま開く）を選べます。</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-3">
+          <h3><span class="sub-num">3.3</span><span>保存、dry run、rebuild</span></h3>
+          <div class="flow">1. 保存 → ディスクボタンまたは Ctrl+S で .nix ファイルをディスクに書き込みます。
+2. Dry run → Nix が設定をビルドできるか確認します（nixos-rebuild dry-build）。
+3. Rebuild → システムをビルドし、モニターに出力を随時表示します。</div>
+          <p>dry run と rebuild の前に <strong>Validator</strong> が保存済みの内容を確認します。重大なエラーがあれば表示してビルドを中止します。バージョン管理が有効なら rebuild 前に<strong>チェックポイント</strong>を作成します。<strong>タイムマシン</strong>でファイルを復元しても、システムは引き続き元の generation で起動します。flake モードではビルドするホストを選びます。</p>
+          <p><strong>Rebuildオプション</strong> には次の項目があります。</p>
+          <ul class="help-list">
+            <li><strong>モード：</strong> <code>switch</code> は今すぐ切り替え、次回以降も使用（通常の設定）。<code>boot</code> は次回起動時から使用。<code>test</code> は今回だけ適用し、再起動で元に戻るので試用に向きます。</li>
+            <li><strong>flakeを更新</strong>（<code>nix flake update</code>）。flake の場合のみ。</li>
+            <li><strong>セーフリビルド（並列ビルドを制限）</strong> は同時にビルドするパッケージ数（<code>--max-jobs</code>）と各パッケージのコア数（<code>--cores</code>）を制限します。メモリーを節約する分、時間がかかります。空欄なら空きメモリーから推定しますが、さらにメモリーが必要なパッケージもあります。</li>
+            <li><strong>Nix のメッセージをすべて表示</strong> は既定でオフです。モニターは段階、進捗、警告、エラーを表示し、警告が埋もれないよう各ファイルやストアパスを省きます。<strong>rebuild モニター内</strong>の同じスイッチは実行中の rebuild にすぐ反映されます。省略した行は復元されず、ログにも残りません。設定は端末ごとに保存されます。</li>
+            <li><strong>ターミナルウィンドウで実行</strong>する設定と、rebuild 後にシャットダウンする設定があります。設定をアップロードしてから終了することもできます。</li>
+          </ul>
+          <p>管理画面で <strong>リビルド前の分析</strong> を有効にすると、ダウンロードとコンパイルの対象を事前に調べ、最初からダウンロード量を表示します。本機でソースからビルドするパッケージがあれば確認し、安全な rebuild を提案します。開始まで数秒長くかかります。</p>
+        </div>
+
+        <div class="subchapter" id="k3-4">
+          <h3><span class="sub-num">3.4</span><span>このコンピューターを読み取る</span></h3>
+          <p>通常 NiCo が読むのは設定ディレクトリだけです。端末を読む必要がある機能は <strong>設定 → NiCo → このコンピューターの読み取り</strong> または機能を使うその場で個別に許可します。<strong>今回だけ許可</strong> はページを再読み込みするまで有効で、<strong>常に許可</strong> は保存されます。読み取り専用で、データは端末内にとどまります。許可は設定で取り消せます。</p>
+          <ul class="help-list">
+            <li><strong>Validator</strong> ユーザーとグループ（<code>/etc/passwd</code>、<code>/etc/group</code>）、実行中の NixOS のバージョン、インストール日、スワップ、ファイルシステム、設定の nixpkgs（削除済みオプションの確認に使う Nix ストアまたは channel）を調べます。許可がなくても他の検査は実行し、アカウントのロック検査など省略した項目をまとめて一度表示します。</li>
+            <li><strong>ハードウェア</strong> <code>/etc/nixos/hardware-configuration.nix</code> とドライブを読みます。許可がなければ照合とファイル検索は行いませんが、パスは手入力できます。</li>
+            <li><strong>Generations：</strong> このコンピューターの generation の一覧。タイムマシンの「システム」側に使います。</li>
+            <li><strong>オプションの候補：</strong> テキストモードと Nix-Brick エディターで情報と候補を表示するため、設定の nixpkgs と他のソースを Nix ストアからオフラインで読みます（3.6）。初めてどちらかのエディターを開くときに一度だけ確認します。許可しない場合、情報や候補は表示されません。</li>
+          </ul>
+          <p>安全な rebuild の目安を計算するために空きメモリーを読むのは、そのモードを選んだときだけです。ダイアログにもその旨が表示されます。</p>
+        </div>
+
+        <div class="subchapter" id="k3-5">
+          <h3><span class="sub-num">3.5</span><span>Generations</span></h3>
+          <p>rebuild ごとに <strong>generation</strong> が作られます。これはシステム全体の状態で、ブートメニューから選んで戻れます。<strong>タイムマシン</strong>は最初に <strong>システム</strong> を開き、本機の generation を表示します。<strong>Config</strong> にはファイルのチェックポイントがあります。システム側には <em>Generations</em> の許可が必要です（3.4）。</p>
+          <ul class="help-list">
+            <li>一覧には番号、日付、NixOS のバージョン、カーネルが表示されます。行末の<strong>緑</strong>は実行中の generation、<strong>黄</strong>は次回起動時の generation です。それ以外には <strong>この generation を使う</strong> が表示されます。</li>
+            <li><strong>この generation を使う</strong> では、<strong>今すぐ切り替え</strong>（直ちに切り替え、以後も使用）か <strong>次回の起動から</strong>（実行中のシステムは維持）を選びます。次回用に別の generation を選ぶと緑の欄がボタンになり、押すと現在の generation を次回も使えます。</li>
+          </ul>
+          <p>切り替えにはパスワードが必要で、処理は rebuild モニターに表示されます。設定ファイルは維持され、次の rebuild もその内容を使います。継続して以前の状態を使うには、Config 側のチェックポイントも復元してください。</p>
+        </div>
+
+        <div class="subchapter" id="k3-6">
+          <h3><span class="sub-num">3.6</span><span>オプション情報と候補</span></h3>
+          <p><strong>テキストモード</strong>と <strong>Nix-Brick エディター</strong>では、NixOS、Home Manager、読み込んだモジュールを含めて設定内の全オプションを参照できます。<em>オプションの候補</em> の許可が必要です（3.4）。</p>
+          <ul class="help-list">
+            <li><strong>情報ウィンドウ：</strong> オプションにマウスポインターを約 0.5 秒置くか、カーソルを合わせて <kbd>F1</kbd> を押します。型、既定値、例、説明（NixOS が提供する英語の原文）が表示されます。<kbd>Esc</kbd> を押すか入力を続けると閉じます。</li>
+            <li><strong>候補：</strong> 名前を入力すると、続けて入力できる項目と型が表示されます。<code>…</code> はグループです。入力した文字列で始まる名前を表示し、3 文字以上で先頭が一致する名前がなければ、途中に含む名前を表示します。<kbd>Ctrl</kbd>+<kbd>スペース</kbd> なら、<code>services.</code> の直後などで入力せずに一覧を開けます。</li>
+            <li><kbd>Tab</kbd> は選択した候補、未選択なら先頭の候補を採用します。<kbd>↑</kbd> と <kbd>↓</kbd> で選択し、<kbd>Enter</kbd> は選択済みの候補だけを採用します（未選択なら改行）。<kbd>Esc</kbd> で閉じます。</li>
+            <li><strong>グループ</strong>を選ぶと <code>name.</code> が入り一覧が続きます。<strong>オプション</strong>を選ぶと <code>name = value;</code> が入り、値が選択されます。はい／いいえなら <code>true</code>、他は例か既定値で、そのまま上書きできます。すでに後ろに <code>=</code> や <code>;</code> があれば名前だけを挿入します。<kbd>Tab</kbd> は値を維持して <code>;</code> の後ろに移動します。</li>
+            <li>一覧が閉じているときは <kbd>Tab</kbd> で 半角スペース 2 個分インデントします。選択範囲があれば各行をインデントし、内容は削除しません。<kbd>Esc</kbd>、<kbd>Tab</kbd> の順に押すとエディターから抜けます。</li>
+            <li><strong>パネル</strong>では、欄の横にある <strong>ⓘ</strong> がその欄で書き込む NixOS オプションの情報を開きます。選択欄では選択中の値が対象です。欄固有の説明があれば先に表示します。許可がなければオプション名のみです。</li>
+          </ul>
+          <p>初めてエディターを開くとバックグラウンドで一覧を作成します。その間も入力でき、準備ができ次第、候補や情報が表示されます。時間がかかると右下に <em>オプション一覧を作成中 …</em>、続いて <em>オプション一覧の準備ができました。これから候補と情報を表示します。</em> と表示します。失敗時は理由を一度表示します。一覧はメモリー内のみで、<code>.nix</code> ファイルや <code>flake.lock</code> の変更後にバックグラウンドで更新します。</p>
+          <div class="note">
+            <p>ショートカットの一覧は <strong>ヘルプ → キーボードショートカット</strong> にあります。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-4">
+        <h2><span class="chapter-num">4</span><span>flake、ホスト、Home Manager</span></h2>
+
+        <div class="subchapter">
+          <h3><span>flake モード</span></h3>
+          <p>flake モードでは、NiCo は <code>flake.nix</code> を管理し、<code>nixosConfigurations</code> に一つ以上のホストを登録します。パネルでは次の操作ができます。</p>
+          <ul class="help-list">
+            <li><strong>nixpkgs channel：</strong> nixpkgs の channel 一覧を内蔵しています。最新の一覧を取得するのは許可した場合だけです（<code>nix-channels.s3.amazonaws.com</code>、読み取り専用）。選択欄の下の「最新の一覧を読み込む…」または 設定 → NiCo →「インターネットから読み込む」から許可できます。ネット接続なしでは内蔵一覧を使います。</li>
+            <li><strong>システムアーキテクチャ：</strong> 例：<code>x86_64-linux</code>、<code>aarch64-linux</code>。</li>
+            <li>画面から<strong>ホストの作成と削除</strong>ができます。</li>
+          </ul>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>ホスト</span></h3>
+          <p>ホストは個別のディレクトリに置きます（既定は <code>hosts/</code>、変更可能）。NiCo は <code>nixosConfigurations</code> にあるすべてのホストを <code>flake.nix</code> から読み取り、ツリーに表示します。各ホストの <code>configuration.nix</code> には個別のフォーム項目と Nix-Brix があります。</p>
+        </div>
+
+        <div class="subchapter" id="k4-flake-panel">
+          <h3><span>外部の flake.nix をパネルで扱う</span></h3>
+          <p>NiCo が書く <code>flake.nix</code> の構造は一定です。外部から入手した <code>flake.nix</code> の構造が異なる場合（ネット上の設定でよくあります）、テキストモードのまま保持し、左側に合わない箇所を示します。内容は失われません。</p>
+          <p>パネルで編集するには手動または AI で次の形式に整えます。パネルが管理するのは channel、<code>nixpkgs</code>、<code>home-manager</code>、<code>nixos-hardware</code>、<code>plasma-manager</code> の各 input とホスト一覧だけです。他は Nix-Brix として原文のまま残します。</p>
+          <ul class="help-list">
+            <li>最上位に置くのは <code>description</code>、<code>inputs</code>、<code>outputs</code> のみです。</li>
+            <li>すべての input を <code>inputs = { … };</code> にまとめます。<code>nixpkgs</code> は <code>nixpkgs.url = "github:NixOS/nixpkgs/&lt;channel&gt;";</code> と記述します。<code>home-manager</code> は channel に合わせた <code>url = "github:nix-community/home-manager/release-&lt;version&gt;";</code> と <code>inputs.nixpkgs.follows = "nixpkgs";</code> を使い、<code>nixos-hardware</code> はブランチを指定せず <code>nixos-hardware.url = "github:NixOS/nixos-hardware";</code> とします。他の input は自由です。</li>
+            <li><code>outputs</code> は <code>{ self, nixpkgs, …, ... }: {</code> で始め、input を個別に列挙します。<code>@inputs</code>、<code>let … in</code>、既定値は使いません。</li>
+            <li><code>nixosConfigurations = { … };</code> にホストごとに <code>name = nixpkgs.lib.nixosSystem { … };</code> の形で一項目ずつ置きます。中身（<code>system</code>、<code>modules</code> など）は自分の Nix-Brick として残ります。</li>
+            <li><code>nixosConfigurations</code> と並ぶ他の output はそのままでかまいません。</li>
+          </ul>
+          <p>例：</p>
+          <pre class="help-code" id="help-flake-example"><code>{
+  description = &quot;Meine NixOS-Config&quot;;
+
+  inputs = {
+    nixpkgs.url = &quot;github:NixOS/nixpkgs/nixos-25.11&quot;;
+    home-manager = {
+      url = &quot;github:nix-community/home-manager/release-25.11&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+    sops-nix = {
+      url = &quot;github:Mic92/sops-nix&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+  };
+
+  outputs = { self, nixpkgs, home-manager, sops-nix, ... }: {
+    nixosConfigurations = {
+      laptop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/laptop
+          home-manager.nixosModules.home-manager
+          sops-nix.nixosModules.sops
+        ];
+      };
+      desktop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/desktop
+          home-manager.nixosModules.home-manager
+        ];
+      };
+    };
+  };
+}</code></pre>
+          <p>AI に渡す指示文です。コピーして <code>flake.nix</code> を添付してください。</p>
+          <pre class="help-code">この flake.nix を、動作を変えずに次の構造に正確に書き換えてください。最上位には description、inputs、outputs のみ。すべての input は一つの inputs = { … }; にまとめてください。nixpkgs は nixpkgs.url = "github:NixOS/nixpkgs/&lt;channel&gt;";、home-manager があれば channel に合う url = "github:nix-community/home-manager/release-&lt;version&gt;" と inputs.nixpkgs.follows = "nixpkgs";、nixos-hardware があればブランチを指定せず nixos-hardware.url = "github:NixOS/nixos-hardware"; としてください。outputs = { self, nixpkgs, &lt;他の input を個別に列挙&gt;, ... }: { … }; とし、@inputs と let … in は使用せず let の値を直接埋め込んでください。nixosConfigurations にはホストごとに name = nixpkgs.lib.nixosSystem { system = …; modules = [ … ]; }; を一つ置き、mkHost や genAttrs などの補助関数は使用しないでください。specialArgs に必要な input は個別に渡してください。完成した flake.nix のみを返してください。</pre>
+          <p><code>flake-parts</code>、<code>flake-utils</code>、関数で生成するホストは意図的にパネルの対象外です。テキストモードでも dry run、rebuild、エラー解説を利用できます。書き換え前にチェックポイントを作成し、完了後にファイルを開き直してください。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Home Manager</span></h3>
+          <p>Home Manager の設定は専用ディレクトリ（既定は <code>home/</code>、変更可能）で管理します。各ユーザーの <code>.nix</code> ファイルには <code>home-manager.enable</code> などの Home Manager オプションに対応する入力欄があり、Nix-Brix も使えます。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>ファイル内のセクション名</span></h3>
+          <p>生成ファイルの各セクションには <code># ── FSYS · Maintenance & snapshots ──</code> のように 4 文字のコードが付き、Nix-Brick のマーカーには <code># &lt;brick: FSYS / #2 name></code> を使います。flake のホストごとに <code>HOST:&lt;name></code> があります。NiCo が読むのはコードで、後ろの説明は Nix のオプションと同じく英語です。画面ではパネル、コード表示、Nix-Brick のダイアログに選択した言語でセクション名が表示されます。</p>
+          <p>NiCo 0.12.0 以前のファイルではセクション名はドイツ語です。今も読み込め、次の保存時にコードへ変換します。各 Nix-Brick の所属は変わりません。<code>nico-version</code> 行には形式番号（<code>#f2</code>）もあります。新しい版で作成した設定を開くと確認が出ます。未知の内容は Nix-Brix に残りますが、並び順が変わる場合があるため、先にチェックポイントを作成します。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>全ファイルシステム共通のメンテナンス</span></h3>
+          <p>「ファイルシステム &amp; バックアップ」セクションの先頭には、ファイルシステムを問わず ext4、xfs、f2fs でも使えるオプションがあります。</p>
+          <ul class="help-list">
+            <li><strong>ディスク監視：</strong> <code>services.smartd.enable</code> で SMART デーモンがドライブの自己診断を読み、故障前にエラーを通知します。</li>
+            <li><strong>/tmp をメモリ上に配置：</strong> <code>boot.tmp.useTmpfs</code> で <code>/tmp</code> を RAM に置きます。起動時に毎回空になり、SSD への書き込みを減らせます。サイズ（<code>boot.tmp.tmpfsSize</code>、既定は <code>50%</code>）は割合かバイト数で指定します。大きな Nix ビルドには十分な空きが必要です。</li>
+            <li><strong>起動時に /tmp を消去：</strong> <code>boot.tmp.cleanOnBoot</code> はディスク上の <code>/tmp</code> に使います。<code>/tmp</code> が RAM 上なら tmpfs は最初から空なのでスイッチはグレー表示になります。保存済みの値は維持します。</li>
+          </ul>
+          <p>ext4 には他の保守ジョブはありません。スナップショット機能はなく、NixOS も ext4 用 scrub サービスを提供しません。この端末で btrfs を使っていない場合は btrfs の項目の上に表示されます。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Btrfs（auto-scrub と auto-balance）</span></h3>
+          <p>NiCo は Btrfs の定期メンテナンス用に systemd のタイマーとサービスを生成できます。</p>
+          <ul class="help-list">
+            <li><strong>Btrfs自動スクラブ</strong> Btrfs ファイルシステムの整合性を定期的に検査します。</li>
+            <li><strong>Btrfs自動バランス</strong> データ配置の偏りを調整します。頻度と <code>dusage</code>、<code>musage</code> のしきい値を指定できます。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-5">
+        <h2><span class="chapter-num">5</span><span>バージョン管理</span></h2>
+
+        <div class="subchapter" id="k5-1">
+          <h3><span class="sub-num">5.1</span><span>チェックポイントとタイムマシン</span></h3>
+          <p>設定ディレクトリでバージョン管理を使うと、保存のたびに、また rebuild、インポート、ファイルの上書きや再構成の前に<strong>チェックポイント</strong>を作ります。git ではコミットと呼びます。rebuild 成功後はモニターで <strong>チェックポイントを作成</strong> または <strong>チェックポイントを作成してアップロード</strong> を選べます。バージョン管理なしでは、こうした操作の前に ZIP を保存します。</p>
+          <p><strong>タイムマシン</strong>（管理画面の「タイムマシン」タブ、<strong>Config</strong> 側）にチェックポイントが並びます。<strong>復元</strong> で任意の時点の Nix ファイルを新しいチェックポイントとして復元し、履歴全体を維持します。これがタイムマシンの <strong>Config</strong> 側です。</p>
+          <p>復元の対象は<strong>ファイル</strong>です。rebuild するかタイムマシンの <strong>システム</strong> 側で以前の generation を選ぶまで、システムは現在の generation で起動します（3.5）。</p>
+        </div>
+
+        <div class="subchapter" id="k5-2">
+          <h3><span class="sub-num">5.2</span><span>起動時の確認と外部からの変更</span></h3>
+          <p>起動時、ファイルを開く前にローカルとリモートの状態を比較します。一致すれば何も表示しません。異なる場合は双方の最新状態と片側にないチェックポイントを日付、作成者、説明とともに表示するので、最後に変更した端末を特定できます。</p>
+          <ul class="help-list">
+            <li><strong>リモートが先行している場合</strong>（ノート PC で変更しアップロードした場合など）、<strong>リモートからすべて取得</strong> でローカルの状態を置き換えます。</li>
+            <li><strong>両側に固有のチェックポイントがある場合：</strong> リモートからダウンロードするか、<strong>ローカルの状態を強制アップロード</strong> を選びます。どちらの変更が失われるかは画面に表示されます。その間に他の端末からアップロードがあれば、上書きせず新しい状態を表示します。</li>
+            <li><strong>未保存のローカル変更：</strong> 破棄するかアップロードします。破棄してもローカルのチェックポイントとバージョン管理に入れたことのないファイルは残ります。</li>
+            <li><strong>キャンセル</strong> で設定を開かず NiCo を起動します。内容は変更しません。</li>
+          </ul>
+          <p><strong>NiCo の外部</strong>（エディター、Syncthing、<code>git pull</code>）で変更したファイルを開くと、<strong>再構成</strong>（先に元の状態をチェックポイントまたは ZIP に保存）、<strong>差分を表示</strong>、<strong>テキストモードで開く</strong>（元のまま開く）を選べます。フォームを開いたまま変更された場合は保存前に <strong>再読み込み</strong>、<strong>差分を表示</strong>、<strong>上書き</strong> を選びます。</p>
+        </div>
+
+        <div class="subchapter" id="k5-3">
+          <h3><span class="sub-num">5.3</span><span>リモートリポジトリとアップロード</span></h3>
+          <p>設定の「バージョン管理」でリモート URL（GitHub リポジトリなど）を指定します。保存後または rebuild 成功後に自動でアップロードするかを選べます。自動で行わない場合、rebuild 後のモニターに <strong>チェックポイントを作成してアップロード</strong> が表示されます。終了時に未アップロードの変更があれば通知します。</p>
+          <p>リモートを設定していない端末ではローカルで動作します。チェックポイントとタイムマシンは同様に使え、アップロードだけが省かれます。</p>
+        </div>
+
+        <div class="subchapter" id="k5-4">
+          <h3><span class="sub-num">5.4</span><span>設定外のファイルとバージョン管理の保守</span></h3>
+          <p>設定ディレクトリに NixOS 設定以外のファイル（スクリプト、README、バックアップなど）があると、チェックポイント作成前に各ファイルについて <strong>含める</strong>（バージョン管理に追加）、<strong>除外</strong>（<code>.gitignore</code> に追加）、<strong>削除</strong> を選びます。管理したことのないファイルはどのチェックポイントからも復元できないので、削除前にまとめて確認します。この質問は管理設定で無効にできます。</p>
+          <p>すでにバージョン管理されている設定外ファイルには、設定のバージョン管理に<strong>バージョン管理されている構成外ファイルを整理</strong>があります。<strong>解除</strong> は管理対象から外して <code>.gitignore</code> に追加し、ディスク上のファイルと履歴は維持します。<strong>保持</strong> は意図して含めたファイルとして記憶します。<strong>削除</strong> はディスクと管理対象から削除しますが、過去のチェックポイントには残ります。</p>
+          <p><strong>大きすぎるファイル</strong>は後でアップロードを妨げるため、チェックポイントから除外して通知します。起動時に <strong>バージョン管理のメンテナンス</strong> が管理対象に入っている問題（<code>.gitignore</code> の記載漏れ、古い rebuild ログ、設定外のファイル、巨大なファイル）を報告し、<strong>今すぐ修正</strong> を選べます。</p>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-6">
+        <h2><span class="chapter-num">6</span><span>インポート、エクスポート、切り離し</span></h2>
+
+        <p>これらの機能は管理画面から使えます。</p>
+
+        <div class="subchapter">
+          <h3><span>インポート</span></h3>
+          <p>ディレクトリまたは ZIP から既存の NixOS 設定を取り込みます。認識した値はフォームに入り、それ以外の部分は Nix-Brick として残ります。取り込み先が空でなければ、最初にバックアップします。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>エクスポート</span></h3>
+          <p>設定ディレクトリのすべての <code>.nix</code> ファイルを含む ZIP をダウンロードします。バックアップや他のシステムへの移行に使えます。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>切り離す</span></h3>
+          <p>設定ディレクトリとの関連付けを解除します。自動で ZIP バックアップを作成してから、<code>.nix</code> ファイルのマーカーコメントを取り除きます。Nix コードはすべて保持し、<code>config.json</code> または旧 <code>nico.json</code> を削除します。NiCo の痕跡がない Nix 設定として手動や他のツールで扱えます。</p>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-7">
+        <h2><span class="chapter-num">7</span><span>よくある問題と制限</span></h2>
+
+        <div class="subchapter">
+          <h3><span>dry run や rebuild が始まらない</span></h3>
+          <p>dry run と rebuild は、開いている内容を先にすべて保存します。無効な入力などで保存に失敗した場合はビルドは始まらず、メッセージに理由が表示されます。<strong>Validator</strong> が重大なエラーを見つけた場合も、ビルドを始める代わりにそのエラーを表示します。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>dry run や rebuild での Nix エラー</span></h3>
+          <p>rebuild モニターは、<strong>Nix のメッセージをすべて表示</strong> がオフでも、エラーと警告を常に表示します。NiCo がエラーを認識できた場合は、<strong>何が起きたか</strong> の欄でわかりやすく説明し、ファイルと行へのリンクも表示します。出力全体は <strong>Nix のメッセージをすべて表示</strong> で確認できます。よくある原因は Nix-Brix の構文エラーと、存在しないパッケージへの参照です。</p>
+          <p>一つのパッケージが原因なら、一覧のスイッチで<strong>無効にする</strong>ことができます。ビルドからは外れますが、一覧にグレー表示で残り、後で探し直す必要はありません。ファイルでは、無効なパッケージを NiCo が管理する Nix-Brick <code>nico-inactive-packages</code> に保存します。</p>
+          <p>AppImage が <code>cannot open shared object file</code> で停止する場合はライブラリが足りません。「パッケージ」セクションの AppImage サポートの下にある「追加ライブラリ（パッケージ名、カンマ区切り）」にパッケージ名を入力します。<code>libgpg-error</code> を使い、ファイル名の <code>libgpg-error.so.0</code> は使いません。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>NiCo が .nix の構文を認識できない</span></h3>
+          <p>解析できない複雑な Nix 構文や特殊な記述を NiCo が<strong>削除することはありません</strong>。Nix-Brick として保持し、インポート時には自動で Nix-Brick <code>1-imported-config</code> にまとめます。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>hardware-configuration.nix を編集できない</span></h3>
+          <p>NixOS が自動生成するため、NiCo では読み取り専用です。手動で編集はできますが、次の <code>nixos-generate-config</code> で上書きされることがあります。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Validator が Snapper のエラーを報告する</span></h3>
+          <p>Validator は設定した Snapper のマウントポイントが存在し、実際に btrfs であるかを確認します。未マウントや別の種類ならエラーになります。これは NiCo の不具合ではなく、システム設定の不整合を示します。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Validator の指摘：btrfs のない端末で btrfs メンテナンスが有効</span></h3>
+          <p>本機に btrfs がマウントされていないのに auto-scrub または auto-balance が有効です。設定はビルド・起動できますが、ジョブは機能しません。auto-balance は <code>/</code> を対象にするため、別の場所に btrfs がある場合は Validator が個別に報告します。実行中の端末を調べるので、flake に複数ホストがあっても結果は NiCo の実行ホストだけに該当します。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Validator の指摘：host_orphaned</span></h3>
+          <p>ホストディレクトリが存在しますが、<code>nixosConfigurations</code> の参照が <code>flake.nix</code> にありません。準備中のホストなど意図した場合もあるため、参考情報として表示します。</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>NiCo の制限</span></h3>
+          <ul class="help-list">
+            <li>NiCo はパッケージブラウザーや Nix オプションの検索エンジンではありません。</li>
+            <li>NiCo は既存または手動で作成した <code>.nix</code> ファイルを扱います。何もない状態から設定を生成するものではありません。</li>
+            <li>NiCo は NixOS のドキュメントや Wiki の代わりにはなりません。</li>
+            <li>NiCo は 1 台の端末で使うローカルツールです。複数台で同時に動作するものではありません。</li>
+            <li>フォーム管理のファイルは保存のたびに全体を生成し直します。Nix-Brix の外側の整形は維持されず、自分のコメントは Nix-Brick <code>imported-notes</code> に移ります。原文のまま残るのは Nix-Brix の中身だけです。</li>
+          </ul>
+        </div>
+      </section>
+
+    </main>
+  </div>

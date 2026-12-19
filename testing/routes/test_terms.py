@@ -20,7 +20,7 @@ verschiedene Dinge gleich.
 
 Läuft ohne Server und ohne Browser.
 """
-import json, pathlib, re, sys
+import html, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 LANG = ROOT / "nico" / "static" / "lang"
@@ -212,7 +212,8 @@ for p_lang in sorted(LANG.glob("*.json")):
                 if isinstance(v, str) and re.search(re.escape(bad), v, re.IGNORECASE)]
         check(f"{p_lang.stem}: kein '{bad}'", not hits, hits[:3])
 
-for rel in ("README.md", "nico/templates/help.html"):
+for rel in ["README.md", "nico/templates/help.html"] + sorted(
+        str(p.relative_to(ROOT)) for p in (ROOT / "nico" / "templates" / "help").glob("*.html")):
     f = ROOT / rel
     if not f.exists():
         continue
@@ -438,6 +439,44 @@ for lang, pattern in BARE.items():
     for key in EXPLAIN_KEYS:
         check(f"{lang}: ⓘ {key} nennt den Fachbegriff",
               re.search(pattern, data.get(key, "")), data.get(key))
+
+print("\n18. Die Hilfe in sieben Sprachen hält dieselben Begriffe (Entscheidung 2026-12-19)")
+# Since 2026-12-19 the help exists in all seven languages, one file each.
+# Checked are the rule sets that hold in running text as well: the help may
+# use the short form "Brick" in longer passages (vorgaben.txt), names
+# snapshots of the file system, explains "generation" in words and may
+# describe the rollback of the system side – those rules stay with the
+# language files. Code and quoted Nix are left out.
+HELP_DIR = ROOT / "nico" / "templates" / "help"
+
+
+def help_text(lang):
+    raw = (HELP_DIR / f"{lang}.html").read_text(encoding="utf-8")
+    raw = re.sub(r"<(pre|code)\b.*?</\1>", " ", raw, flags=re.S)
+    return html.unescape(re.sub(r"<[^>]+>", " ", raw))
+
+
+HELP_RULES = [
+    ("Verzeichnis", lambda l: "|".join(re.escape(b) for b, _ in GLOBAL_FORBIDDEN[l]), re.IGNORECASE),
+    ("Textmodus", lambda l: RAW[l], re.IGNORECASE),
+    ("Dry-Run", lambda l: OLD_DRY[l], 0),
+    ("Rebuild", lambda l: OLD_REBUILD.get(l), 0),
+    ("Channel", lambda l: OLD_CHANNEL.get(l), 0),
+]
+for lang in ("de", "en", "es", "fr", "ja", "ru", "zh"):
+    path = HELP_DIR / f"{lang}.html"
+    check(f"{lang}: Hilfedatei vorhanden", path.is_file())
+    if not path.is_file():
+        continue
+    text = help_text(lang)
+    for label, pattern, flags in HELP_RULES:
+        pat = pattern(lang)
+        if not pat:
+            continue
+        hits = [m.group(0) for m in re.finditer(pat, text, flags)]
+        check(f"{lang}: Hilfe – {label}", not hits, hits[:4])
+    check(f"{lang}: Hilfe nennt die {ZEITMASCHINE[lang]}", ZEITMASCHINE[lang].lower() in text.lower())
+    check(f"{lang}: Hilfe nennt den Validator", "Validator" in text)
 
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {fails}"))
 sys.exit(1 if fails else 0)

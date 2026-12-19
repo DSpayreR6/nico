@@ -13,8 +13,8 @@ Geprüft wird:
   2. unmappable_reason nennt für flake.nix den Teil (top, inputs, input:…,
      outputs, hosts), für passende Dateien nichts
   3. die Route /api/file liefert den Grund mit
-  4. Hilfe: Kapitel mit Anker, KI-Text in de und en; Panel-Texte in allen
-     sieben Sprachen; Link im Panel (Ziel prüft test_help_links.py)
+  4. Hilfe: Kapitel mit Anker und KI-Text in allen sieben Hilfedateien,
+     Beispiel überall gleich; Panel-Texte in allen sieben Sprachen; Link im Panel (Ziel prüft test_help_links.py)
 
 Lauf: nix-shell shell.nix --run "python testing/routes/test_flake_panel_guide.py"
 """
@@ -42,10 +42,15 @@ def check(label, cond, got=None):
     print(("  OK   " if cond else "  FAIL ") + label + ("" if cond or got is None else f"  (war: {got})"))
     if not cond: fails.append(label)
 
-HELP = (ROOT / "nico" / "templates" / "help.html").read_text(encoding="utf-8")
+# Since 2026-12-19 one help file per language; de is the reference.
+HELP_DIR = ROOT / "nico" / "templates" / "help"
+HELPS = {l: (HELP_DIR / f"{l}.html").read_text(encoding="utf-8")
+         for l in ("de", "en", "es", "fr", "ja", "ru", "zh")}
+HELP = HELPS["de"]
+EXAMPLE_RE = r'<pre class="help-code" id="help-flake-example"><code>(.*?)</code></pre>'
 
 print("1. Beispiel aus der Hilfe")
-m = re.search(r'<pre class="help-code" id="help-flake-example"><code>(.*?)</code></pre>', HELP, re.S)
+m = re.search(EXAMPLE_RE, HELP, re.S)
 check("Beispiel gefunden", m is not None)
 example = html.unescape(m.group(1)) if m else ""
 check("besteht flake_unmappable", flake_unmappable(example) is None, flake_unmappable(example))
@@ -83,10 +88,12 @@ check("unmappable mit Teil", d.get("unmappable") and (d.get("unmappable_reason")
       {k: d.get(k) for k in ("unmappable", "unmappable_reason")})
 
 print("4. Texte")
-check("Kapitel mit Anker k4-flake-panel", 'id="k4-flake-panel"' in HELP)
-pre_ai = re.search(r'<pre class="help-code" data-de="([^"]*)"\s+data-en="([^"]*)">', HELP)
-check("KI-Text in de und en", bool(pre_ai) and "nixosSystem" in html.unescape(pre_ai.group(1))
-      and "nixosSystem" in html.unescape(pre_ai.group(2)))
+for lang, text in HELPS.items():
+    check(f"{lang}: Kapitel mit Anker k4-flake-panel", 'id="k4-flake-panel"' in text)
+    pre_ai = re.search(r'<pre class="help-code">(.*?)</pre>', text, re.S)
+    check(f"{lang}: KI-Text", bool(pre_ai) and "nixosSystem" in html.unescape(pre_ai.group(1)))
+    m_l = re.search(EXAMPLE_RE, text, re.S)
+    check(f"{lang}: Beispiel gleich wie de", bool(m_l) and html.unescape(m_l.group(1)) == example)
 KEYS = ["sidebar.unmappableFlake", "sidebar.unmappableFlake.top", "sidebar.unmappableFlake.description",
         "sidebar.unmappableFlake.inputs", "sidebar.unmappableFlake.input", "sidebar.unmappableFlake.outputs",
         "sidebar.unmappableFlake.hosts", "sidebar.unmappableFlakeHelp"]

@@ -8,7 +8,9 @@ were gone, the browser just opened the help at the top. Nobody noticed,
 because nothing compared the two sides.
 
 Collects every `/help#<anchor>` in nico/static/js/ and nico/templates/
-(help.html itself aside) and checks that help.html has `id="<anchor>"`.
+(the help itself aside) and checks that every language file of the help
+(nico/templates/help/<lang>.html, since 2026-12-19) has `id="<anchor>"`:
+the route picks the file by language, so the anchor must exist in all seven.
 
 Lauf: nix-shell shell.nix --run "python testing/routes/test_help_links.py"
 """
@@ -18,8 +20,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HELP = ROOT / "nico" / "templates" / "help.html"
+LANGS = ("de", "en", "es", "fr", "ja", "ru", "zh")
+HELP_FILES = {l: ROOT / "nico" / "templates" / "help" / f"{l}.html" for l in LANGS}
 
-ids = set(re.findall(r'\bid="([^"]+)"', HELP.read_text(encoding="utf-8")))
+ids = {l: set(re.findall(r'\bid="([^"]+)"', p.read_text(encoding="utf-8")))
+       for l, p in HELP_FILES.items() if p.is_file()}
 links = []
 for path in sorted((ROOT / "nico" / "static" / "js").glob("*.js")) + \
         sorted((ROOT / "nico" / "templates").glob("*.html")):
@@ -30,10 +35,16 @@ for path in sorted((ROOT / "nico" / "static" / "js").glob("*.js")) + \
             links.append((path.relative_to(ROOT), n, anchor))
 
 fails = []
+missing = [l for l in LANGS if l not in ids]
+if missing:
+    print("  FAIL Hilfedateien fehlen:", missing)
+    fails.append(f"Hilfedateien fehlen: {missing}")
 print(f"{len(links)} Hilfe-Links gefunden")
 for rel, n, anchor in links:
-    ok = anchor in ids
-    print(("  OK   " if ok else "  FAIL ") + f"{rel}:{n} → #{anchor}")
+    lacking = [l for l in ids if anchor not in ids[l]]
+    ok = not lacking
+    print(("  OK   " if ok else "  FAIL ") + f"{rel}:{n} → #{anchor}"
+          + ("" if ok else f"  (fehlt in: {lacking})"))
     if not ok:
         fails.append(f"{rel}:{n} #{anchor}")
 if not links:

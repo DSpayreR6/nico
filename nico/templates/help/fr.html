@@ -1,0 +1,419 @@
+  <div class="layout">
+    <nav class="toc">
+      <h2>Sommaire</h2>
+      <ol>
+        <li>
+          <a href="#kapitel-1">1. Au cœur de NiCo : les Nix-Brix</a>
+          <div class="toc-sub">
+            <a href="#k1-1">1.1 Que sont les Nix-Brix ?</a>
+            <a href="#k1-2">1.2 Créer et gérer les Nix-Brix</a>
+            <a href="#k1-3">1.3 Types de fichiers</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-2">2. Premiers pas</a>
+          <div class="toc-sub">
+            <a href="#k2-1">2.1 Premier lancement</a>
+            <a href="#k2-2">2.2 Importer une configuration</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-3">3. Utiliser NiCo</a>
+          <div class="toc-sub">
+            <a href="#k3-1">3.1 Interface</a>
+            <a href="#k3-2">3.2 Aperçu et fichier sur disque</a>
+            <a href="#k3-3">3.3 Enregistrement, dry run et rebuild</a>
+            <a href="#k3-4">3.4 Lire cette machine</a>
+            <a href="#k3-5">3.5 Generations</a>
+            <a href="#k3-6">3.6 Informations et suggestions sur les options</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-4">4. Flakes, hôtes et Home Manager</a>
+        </li>
+        <li>
+          <a href="#kapitel-5">5. Gestion de versions</a>
+          <div class="toc-sub">
+            <a href="#k5-1">5.1 Points de contrôle et Machine à remonter le temps</a>
+            <a href="#k5-2">5.2 Contrôle au démarrage et modifications externes</a>
+            <a href="#k5-3">5.3 Dépôt distant et envoi</a>
+            <a href="#k5-4">5.4 Fichiers externes et entretien de la gestion de versions</a>
+          </div>
+        </li>
+        <li>
+          <a href="#kapitel-6">6. Importer, exporter et détacher</a>
+        </li>
+        <li>
+          <a href="#kapitel-7">7. Problèmes fréquents et limites</a>
+        </li>
+      </ol>
+    </nav>
+
+    <main class="content">
+      <h1>NiCo – Aide</h1>
+      <p class="intro">NiCo permet de configurer NixOS depuis un navigateur. Il travaille directement sur tes fichiers <code>.nix</code> à l’adresse <code>127.0.0.1</code>, sans télémétrie ni configuration parallèle. Tes données restent sur la machine. NiCo ne remplace pas Nix : il t’aide à l’utiliser plus clairement et en toute sécurité.</p>
+
+      <section class="chapter" id="kapitel-1">
+        <h2><span class="chapter-num">1</span><span>Au cœur de NiCo : les Nix-Brix</span></h2>
+
+        <div class="subchapter" id="k1-1">
+          <h3><span class="sub-num">1.1</span><span>Que sont les Nix-Brix ?</span></h3>
+          <p>Les Nix-Brix sont des fragments de Nix que tu édites librement et que NiCo <strong>ne modifie jamais</strong>. Si aucun champ ne correspond à un service, un overlay ou une option particulière, écris le code dans un Nix-Brick. NiCo l’encadre de commentaires tels que <code># &lt;brick: TAIL / #1 syncthing></code> … <code># &lt;/brick: syncthing></code> et conserve intégralement ce qui se trouve entre les deux.</p>
+          <p>Tu gardes toute la liberté de Nix, y compris pour le code que l’interface ne sait pas produire. Les Nix-Brix et les champs coexistent dans le même fichier. NiCo ne gère que sa partie.</p>
+          <p>À chaque enregistrement, NiCo <strong>régénère</strong> le contenu des champs et <strong>conserve à l’identique</strong> celui des Nix-Brix.</p>
+          <div class="note">
+            <p><strong>Important :</strong> à l’importation, NiCo crée automatiquement les Nix-Brix. Il conserve les fragments non reconnus dans le Nix-Brick <code>1-imported-config</code>.</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k1-2">
+          <h3><span class="sub-num">1.2</span><span>Créer et gérer les Nix-Brix</span></h3>
+          <p>Clique sur <strong>+ Insérer un Nix-Brick</strong>, saisis un nom et valide. Le Nix-Brick apparaît en fin de document. Modifie son contenu dans la zone de code à droite.</p>
+          <p>Le menu d’actions (⋮) de chaque Nix-Brick propose les fonctions suivantes :</p>
+          <ul class="help-list">
+            <li><strong>Renommer</strong> conserve l’identifiant numérique.</li>
+            <li><strong>Déplacer</strong> change la section ou la position.</li>
+            <li><strong>Diviser</strong> crée deux Nix-Brix à la ligne choisie.</li>
+            <li><strong>Supprimer</strong> efface définitivement le Nix-Brick et son contenu.</li>
+          </ul>
+          <p>Avec <strong>⇄ Déplacer un Nix-Brick</strong>, tu peux aussi transférer un Nix-Brick vers un autre hôte ou module.</p>
+        </div>
+
+        <div class="subchapter" id="k1-3">
+          <h3><span class="sub-num">1.3</span><span>Types de fichiers</span></h3>
+          <p>Le type de chaque fichier du répertoire de configuration détermine le panneau affiché :</p>
+          <ul class="help-list">
+            <li><strong>Module NixOS :</strong> <code>configuration.nix</code> et les modules inclus. Formulaire avec Nix-Brix.</li>
+            <li><strong>Home Manager :</strong> fichiers du répertoire Home Manager (<code>home/</code> par défaut), avec des champs par utilisateur.</li>
+            <li><strong>Flake :</strong> <code>flake.nix</code> avec les hôtes, le choix du channel et de l’architecture.</li>
+            <li><strong>Configuration matérielle :</strong> <code>hardware-configuration.nix</code>, généré par NixOS et accessible en lecture seule.</li>
+            <li><strong>Flake lock :</strong> NiCo affiche <code>flake.lock</code> en lecture seule.</li>
+            <li><strong>Fichier non reconnu :</strong> édition directe en mode texte dans la zone de code, avec enregistrement immédiat.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-2">
+        <h2><span class="chapter-num">2</span><span>Premiers pas</span></h2>
+
+        <div class="subchapter" id="k2-1">
+          <h3><span class="sub-num">2.1</span><span>Premier lancement</span></h3>
+          <p>Au premier lancement, NiCo demande le répertoire de configuration. Il en crée un si tu n’en as pas. Si tu as déjà une configuration, sélectionne son répertoire.</p>
+          <div class="flow">1. Choisis le répertoire. NiCo y configure la gestion de versions et copie hardware-configuration.nix depuis /etc/nixos si ce fichier existe.
+2. Avec ou sans configuration, NiCo propose un import (2.2).
+3. Facultatif : crée le lien symbolique /etc/nixos → répertoire de configuration pour que nixos-rebuild la trouve.</div>
+          <p>NiCo conserve ses propres réglages dans <code>~/.config/nico/settings.json</code> (XDG). Ceux de la configuration, comme les noms des répertoires des hôtes, des modules et de Home Manager, se trouvent dans <code>{config-dir}/config.json</code>.</p>
+          <p>Si NiCo manque dans le menu des applications après une première installation avec <code>nix profile</code>, déconnecte-toi puis reconnecte-toi. Le menu ne détecte le répertoire des applications que s’il existait à l’ouverture de session. Les installations et mises à jour suivantes apparaissent immédiatement.</p>
+          <p><strong>Mettre NiCo à jour.</strong> Après une installation avec <code>nix profile</code> depuis le menu du script, choisis « Mettre à jour NiCo » dans l’aide. NiCo récupère la dernière version de la branche d’installation et affiche la sortie dans le moniteur de rebuild. Ta configuration reste intacte. Une fois la mise à jour terminée, « Redémarrer NiCo » enregistre le fichier ouvert puis redémarre NiCo sur la nouvelle version. Le bouton de fermeture permet aussi de redémarrer. Pour revenir à la version précédente, utilise <code>nix profile rollback</code>. Avec <code>nix run</code>, il n’y a pas d’installation à mettre à jour et l’entrée est masquée.</p>
+        </div>
+
+        <div class="subchapter" id="k2-2">
+          <h3><span class="sub-num">2.2</span><span>Importer une configuration</span></h3>
+          <p>Si le répertoire choisi contient une configuration NixOS, NiCo propose de l’importer. Les valeurs reconnues alimentent le formulaire et les autres fragments sont intégralement conservés dans le Nix-Brick <code>1-imported-config</code>.</p>
+          <p>Avant l’import, NiCo te demande comment éditer la configuration. Le choix initial est « Mode texte / panneau facultatif ». En <strong>mode texte</strong>, l’import copie simplement les fichiers, sans même ajouter d’en-tête. Tu peux ensuite passer un fichier au panneau. NiCo demande confirmation avant de le restructurer et crée un point de contrôle. En <strong>Mode panneau</strong>, NiCo adapte immédiatement <code>configuration.nix</code> et <code>flake.nix</code> au formulaire. Avec <strong>Mode texte / sans panneau</strong>, même les fichiers créés pour le panneau s’ouvrent en texte. La colonne de gauche et le sélecteur disparaissent ; l’éditeur occupe toute la largeur. Seul un bandeau au-dessus de l’éditeur signale un fichier illisible par Nix. Ajoute les hôtes à la main. Pour retrouver le panneau, change le mode dans Paramètres → « Mode d’édition ». Tu peux le faire à tout moment. Ce choix accompagne la configuration.</p>
+          <ul class="help-list">
+            <li>NiCo consulte <code>/etc/nixos</code> uniquement si tu cliques sur <strong>Regarder dans /etc/nixos</strong>.</li>
+            <li>Un point de contrôle est créé automatiquement avant l’import.</li>
+            <li>Le fichier <code>hardware-configuration.nix</code> est copié s’il existe.</li>
+            <li>Tu peux aussi importer plus tard depuis un autre répertoire ou un ZIP.</li>
+            <li>Si le répertoire cible contient des fichiers, une sauvegarde précède l’import.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-3">
+        <h2><span class="chapter-num">3</span><span>Utiliser NiCo</span></h2>
+
+        <div class="subchapter" id="k3-1">
+          <h3><span class="sub-num">3.1</span><span>Interface</span></h3>
+          <ul class="help-list">
+            <li><strong>À gauche, l’arborescence</strong> présente tous les fichiers <code>.nix</code> du répertoire de configuration. Clique sur un fichier pour ouvrir son panneau.</li>
+            <li><strong>À droite, le panneau</strong> affiche les champs des options reconnues du fichier sélectionné, puis les Nix-Brix.</li>
+            <li><strong>Administration :</strong> réglages, gestion de versions, options de rebuild, langue et thème.</li>
+          </ul>
+        </div>
+
+        <div class="subchapter" id="k3-2">
+          <h3><span class="sub-num">3.2</span><span>Aperçu et fichier sur disque</span></h3>
+          <p>La zone de droite, l’<strong>aperçu</strong>, montre le fichier <code>.nix</code> qui serait produit à l’enregistrement sans toucher au disque. Le dry run et le rebuild enregistrent d’abord automatiquement, puis construisent à partir du <strong>fichier enregistré sur disque</strong>.</p>
+          <div class="note">
+            <p><strong>Dans l’ordre :</strong> modifie le formulaire → enregistre → lance le dry run ou le rebuild. Sans enregistrement, le dry run vérifie l’ancien état.</p>
+          </div>
+          <div class="note">
+            <p><strong>Attention :</strong> NiCo régénère tout le fichier géré par le formulaire. Les commentaires <strong>hors</strong> des Nix-Brix sont regroupés dans le Nix-Brick <code>imported-notes</code> avec leur emplacement (<code>before networking.hostName</code>, <code>inside services.pipewire</code>…). Un commentaire juste au-dessus d’une expression convertie en Nix-Brick la suit. Les lignes vides et la mise en forme manuelle disparaissent hors des Nix-Brix. À l’intérieur, le texte reste intact.</p>
+            <p>Si un éditeur, Syncthing ou <code>git pull</code> a modifié le fichier, ou si NiCo ne l’a jamais enregistré, NiCo le détecte grâce à l’empreinte sur la ligne de version. Avant de le reprendre dans le formulaire, il propose <strong>Restructurer</strong> (avec un point de contrôle préalable, ou un ZIP sans gestion de versions), <strong>Voir les différences</strong> pour examiner les changements proposés ou <strong>Ouvrir en mode texte</strong> pour garder le fichier tel quel.</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-3">
+          <h3><span class="sub-num">3.3</span><span>Enregistrement, dry run et rebuild</span></h3>
+          <div class="flow">1. Enregistrer → la disquette ou Ctrl+S écrit les fichiers .nix sur disque.
+2. Dry run → vérifie si Nix peut construire la configuration (nixos-rebuild dry-build).
+3. Rebuild → construit le système avec affichage en direct dans le moniteur.</div>
+          <p>Avant chaque dry run et rebuild, le <strong>Validator</strong> vérifie l’état enregistré. Une erreur critique s’affiche et empêche la construction. Avec la gestion de versions, un <strong>point de contrôle</strong> précède le rebuild. La <strong>Machine à remonter le temps</strong> permet de restaurer les fichiers. Le système continue de démarrer sur sa generation actuelle. En mode flake, NiCo demande quel hôte construire.</p>
+          <p>Dans la fenêtre <strong>Options de rebuild</strong> :</p>
+          <ul class="help-list">
+            <li><strong>Mode :</strong> <code>switch</code> applique maintenant et aux prochains démarrages (cas habituel). <code>boot</code> applique à partir du prochain démarrage. <code>test</code> applique uniquement maintenant : redémarrer rétablit l’état précédent, pratique pour un essai.</li>
+            <li><strong>Mettre à jour le flake</strong> (<code>nix flake update</code>), uniquement pour les flakes.</li>
+            <li><strong>Rebuild sécurisé (limite les compilations parallèles)</strong> limite les paquets construits en parallèle (<code>--max-jobs</code>) et les cœurs par paquet (<code>--cores</code>). La construction prend plus de temps mais utilise moins de mémoire. À défaut de valeurs, NiCo les estime d’après la mémoire libre. Certains paquets en demandent davantage.</li>
+            <li><strong>Afficher tous les messages de Nix</strong> est désactivé par défaut. Le moniteur affiche phases, progression, avertissements et erreurs. Il masque les fichiers et chemins du store pour rendre les avertissements lisibles. Le même bouton <strong>dans le moniteur de rebuild</strong> agit immédiatement sur le rebuild en cours. Les lignes écartées ne réapparaissent pas et sont absentes du journal. Le choix est mémorisé par machine.</li>
+            <li><strong>Exécuter dans une fenêtre de terminal</strong> et éteindre après le rebuild, éventuellement après avoir envoyé la configuration.</li>
+          </ul>
+          <p>Si tu actives <strong>Analyse avant le rebuild</strong> dans l’administration, NiCo vérifie ce qui doit être téléchargé et compilé. Le moniteur indique dès le début la taille du téléchargement. Si un paquet doit être compilé sur cette machine, NiCo demande confirmation et propose le rebuild sécurisé. Le démarrage prend quelques secondes de plus.</p>
+        </div>
+
+        <div class="subchapter" id="k3-4">
+          <h3><span class="sub-num">3.4</span><span>Lire cette machine</span></h3>
+          <p>Par défaut, NiCo ne lit que le répertoire de configuration. Autorise chaque accès à la machine dans <strong>Paramètres → NiCo → Lire cette machine</strong> ou directement dans la fonction qui en a besoin : <strong>Autoriser une fois</strong> vaut jusqu’au rechargement de la page, <strong>Toujours autoriser</strong> est enregistré. L’accès se fait en lecture seule et les données restent sur la machine. Tu peux retirer l’autorisation dans les paramètres.</p>
+          <ul class="help-list">
+            <li><strong>Validator</strong> vérifie les utilisateurs et groupes (<code>/etc/passwd</code>, <code>/etc/group</code>), la version active de NixOS, la date d’installation, le swap, les systèmes de fichiers et les nixpkgs de la configuration (Nix store ou channel, pour détecter les options supprimées). Sans autorisation, il exécute les autres contrôles et indique une fois les omissions, notamment la détection des comptes verrouillés.</li>
+            <li><strong>Matériel</strong> lit <code>/etc/nixos/hardware-configuration.nix</code> et les disques. Sans autorisation, NiCo ne vérifie pas le matériel et ne recherche pas de fichiers. Tu peux toujours saisir un chemin.</li>
+            <li><strong>Generations :</strong> La liste des generations de cette machine – pour la Machine à remonter le temps, côté Système.</li>
+            <li><strong>Suggestions pour les options :</strong> lit hors ligne les nixpkgs et les autres sources de ta configuration dans le Nix store pour les informations et suggestions en mode texte et dans l’éditeur de Nix-Brix (3.6). NiCo demande ton accord une seule fois à la première ouverture de l’un de ces éditeurs. Sans autorisation, aucune information ni suggestion n’y apparaît.</li>
+          </ul>
+          <p>L’estimation pour le rebuild sécurisé lit la mémoire libre uniquement lorsque tu choisis ce mode, comme indiqué dans la fenêtre.</p>
+        </div>
+
+        <div class="subchapter" id="k3-5">
+          <h3><span class="sub-num">3.5</span><span>Generations</span></h3>
+          <p>Chaque rebuild crée une <strong>generation</strong>, un état complet du système que tu peux retrouver dans le menu de démarrage. La <strong>Machine à remonter le temps</strong> s’ouvre sur <strong>Système</strong>, avec les generations de cette machine. <strong>Config</strong> contient les points de contrôle de tes fichiers. La première vue nécessite l’autorisation <em>Generations</em> (3.4).</p>
+          <ul class="help-list">
+            <li>La liste indique le numéro, la date, la version de NixOS et le noyau. En fin de ligne, le <strong>vert</strong> désigne la generation active et le <strong>jaune</strong> celle du prochain démarrage. Les autres lignes proposent <strong>Utiliser cette generation</strong>.</li>
+            <li><strong>Utiliser cette generation</strong> propose <strong>Basculer maintenant</strong> (immédiatement et pour la suite) ou <strong>À partir du prochain démarrage</strong> (sans changer le système en cours). Si tu choisis une autre generation pour le prochain démarrage, la case verte devient un bouton. Clique dessus pour redémarrer à nouveau sur la generation active.</li>
+          </ul>
+          <p>Le changement demande ton mot de passe et s’exécute dans le moniteur de rebuild. Tes fichiers de configuration restent intacts et serviront au prochain rebuild. Pour revenir durablement à cet état, restaure aussi un point de contrôle dans Config.</p>
+        </div>
+
+        <div class="subchapter" id="k3-6">
+          <h3><span class="sub-num">3.6</span><span>Informations et suggestions sur les options</span></h3>
+          <p>En <strong>mode texte</strong> et dans l’<strong>éditeur de Nix-Brix</strong>, NiCo connaît toutes les options de ta configuration : NixOS, Home Manager et modules inclus. Il faut l’autorisation <em>Suggestions pour les options</em> (3.4).</p>
+          <ul class="help-list">
+            <li><strong>Fenêtre d’information :</strong> survole une option pendant une demi-seconde ou place le curseur dessus et appuie sur <kbd>F1</kbd>. Tu y trouveras le type, la valeur par défaut, un exemple et la description en anglais fournie par NixOS. Appuie sur <kbd>Esc</kbd> ou continue à écrire pour fermer la fenêtre.</li>
+            <li><strong>Suggestions :</strong> pendant la saisie d’un nom, la liste affiche les suites possibles avec leur type. <code>…</code> signale un groupe. Les noms commençant par ta saisie apparaissent en premier. À partir de trois caractères, si aucun ne commence ainsi, les noms contenant la saisie apparaissent. <kbd>Ctrl</kbd>+<kbd>Espace</kbd> ouvre la liste sans saisir de nom, par exemple après <code>services.</code>.</li>
+            <li><kbd>Tab</kbd> accepte l’entrée sélectionnée, ou la première par défaut. Choisis avec <kbd>↑</kbd> et <kbd>↓</kbd>. <kbd>Enter</kbd> accepte seulement une sélection explicite, sinon il insère un saut de ligne. <kbd>Esc</kbd> ferme la liste.</li>
+            <li>Un <strong>groupe</strong> insère <code>name.</code> et prolonge la liste. Une <strong>option</strong> insère <code>name = value;</code> avec la valeur sélectionnée : <code>true</code> pour une option oui/non, sinon l’exemple ou la valeur par défaut. Tu peux la remplacer en tapant. Si le nom est déjà suivi de <code>=</code> ou <code>;</code>, seul le nom est inséré. <kbd>Tab</kbd> conserve la valeur et passe après <code>;</code>.</li>
+            <li>Quand la liste est fermée, <kbd>Tab</kbd> indente de deux espaces la ligne ou toutes les lignes sélectionnées, sans effacer la sélection. <kbd>Esc</kbd> puis <kbd>Tab</kbd> permet de quitter l’éditeur.</li>
+            <li><strong>Dans le panneau</strong>, le <strong>ⓘ</strong> à côté d’un champ ouvre la même fenêtre pour l’option NixOS qu’il écrit. Pour un choix, elle correspond à la valeur sélectionnée. L’explication propre au champ, s’il en a une, vient en premier. Sans autorisation, seul le nom de l’option apparaît.</li>
+          </ul>
+          <p>À la première ouverture d’un éditeur, NiCo prépare la liste en arrière-plan. Tu peux continuer à écrire. Les suggestions et les informations apparaissent dès qu’elle est prête. Si cela prend du temps, tu verras en bas à droite <em>Création de la liste des options …</em> puis <em>Liste des options prête – suggestions et infos disponibles.</em>. En cas d’échec, la cause y apparaît une fois. La liste reste en mémoire et se renouvelle en arrière-plan après la modification d’un fichier <code>.nix</code> ou de <code>flake.lock</code>.</p>
+          <div class="note">
+            <p>Tous les raccourcis dans <strong>Aide → Raccourcis clavier</strong>.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-4">
+        <h2><span class="chapter-num">4</span><span>Flakes, hôtes et Home Manager</span></h2>
+
+        <div class="subchapter">
+          <h3><span>Mode flake</span></h3>
+          <p>En mode flake, NiCo gère un <code>flake.nix</code> avec un ou plusieurs hôtes dans <code>nixosConfigurations</code>. Le panneau du flake propose :</p>
+          <ul class="help-list">
+            <li><strong>Channel nixpkgs :</strong> NiCo fournit une liste de channels nixpkgs. Il ne télécharge la liste actuelle qu’avec ton autorisation (<code>nix-channels.s3.amazonaws.com</code>, en lecture seule), via « Charger la liste actuelle… » sous le sélecteur ou via Paramètres → NiCo → « Charger depuis Internet ». Sans accès à Internet, la liste intégrée reste disponible.</li>
+            <li><strong>Architecture système :</strong> par exemple <code>x86_64-linux</code> ou <code>aarch64-linux</code>.</li>
+            <li><strong>Créer et supprimer des hôtes</strong> depuis l’interface.</li>
+          </ul>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Hôtes</span></h3>
+          <p>Chaque hôte a son répertoire (<code>hosts/</code> par défaut, modifiable). NiCo repère tous les hôtes de <code>nixosConfigurations</code> dans <code>flake.nix</code> et les affiche dans l’arborescence. Chaque hôte a son propre <code>configuration.nix</code> avec ses champs et ses Nix-Brix.</p>
+        </div>
+
+        <div class="subchapter" id="k4-flake-panel">
+          <h3><span>Adapter un flake.nix externe au panneau</span></h3>
+          <p>NiCo écrit <code>flake.nix</code> selon une structure fixe. Si tu reprends un <code>flake.nix</code> d’une autre forme, comme souvent dans les configurations trouvées sur Internet, NiCo le laisse en mode texte et indique à gauche la partie incompatible. Tout est conservé.</p>
+          <p>Pour l’éditer dans le panneau, adapte sa structure toi-même ou avec une IA. Le panneau gère seulement le channel, les inputs <code>nixpkgs</code>, <code>home-manager</code>, <code>nixos-hardware</code> et <code>plasma-manager</code> et la liste des hôtes. Le reste est conservé à l’identique dans des Nix-Brix.</p>
+          <ul class="help-list">
+            <li>Au premier niveau figurent uniquement <code>description</code>, <code>inputs</code> et <code>outputs</code>.</li>
+            <li>Réunis tous les inputs dans <code>inputs = { … };</code>. Déclare <code>nixpkgs</code> sous la forme <code>nixpkgs.url = "github:NixOS/nixpkgs/&lt;channel&gt;";</code>. Pour <code>home-manager</code>, utilise <code>url = "github:nix-community/home-manager/release-&lt;version&gt;";</code> avec la version du channel et <code>inputs.nixpkgs.follows = "nixpkgs";</code>. Déclare <code>nixos-hardware</code> sans branche sous la forme <code>nixos-hardware.url = "github:NixOS/nixos-hardware";</code>. Les autres inputs sont libres.</li>
+            <li><code>outputs</code> commence par <code>{ self, nixpkgs, …, ... }: {</code>. Énumère les inputs un à un, sans <code>@inputs</code>, sans <code>let … in</code> ni valeurs par défaut.</li>
+            <li>Dans <code>nixosConfigurations = { … };</code>, chaque hôte a une entrée de la forme <code>name = nixpkgs.lib.nixosSystem { … };</code>. Son contenu (<code>system</code>, <code>modules</code>…) reste ton Nix-Brick.</li>
+            <li>Les autres outputs peuvent rester à côté de <code>nixosConfigurations</code>.</li>
+          </ul>
+          <p>Exemple :</p>
+          <pre class="help-code" id="help-flake-example"><code>{
+  description = &quot;Meine NixOS-Config&quot;;
+
+  inputs = {
+    nixpkgs.url = &quot;github:NixOS/nixpkgs/nixos-25.11&quot;;
+    home-manager = {
+      url = &quot;github:nix-community/home-manager/release-25.11&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+    sops-nix = {
+      url = &quot;github:Mic92/sops-nix&quot;;
+      inputs.nixpkgs.follows = &quot;nixpkgs&quot;;
+    };
+  };
+
+  outputs = { self, nixpkgs, home-manager, sops-nix, ... }: {
+    nixosConfigurations = {
+      laptop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/laptop
+          home-manager.nixosModules.home-manager
+          sops-nix.nixosModules.sops
+        ];
+      };
+      desktop = nixpkgs.lib.nixosSystem {
+        system = &quot;x86_64-linux&quot;;
+        modules = [
+          ./configuration.nix
+          ./hosts/desktop
+          home-manager.nixosModules.home-manager
+        ];
+      };
+    };
+  };
+}</code></pre>
+          <p>Consigne pour une IA : copie-la et joins ton <code>flake.nix</code>.</p>
+          <pre class="help-code">Réécris ce flake.nix en respectant exactement cette structure sans changer son fonctionnement. Au premier niveau, uniquement description, inputs et outputs. Tous les inputs dans un seul bloc inputs = { … };. Déclare nixpkgs avec nixpkgs.url = "github:NixOS/nixpkgs/&lt;channel&gt;"; ; home-manager, si présent, avec url = "github:nix-community/home-manager/release-&lt;version&gt;" correspondant au channel et inputs.nixpkgs.follows = "nixpkgs"; ; nixos-hardware, si présent, avec nixos-hardware.url = "github:NixOS/nixos-hardware"; sans branche. Utilise outputs = { self, nixpkgs, &lt;autres inputs un à un&gt;, ... }: { … }; sans @inputs ni let … in ; insère directement les valeurs de let. Dans nixosConfigurations, une entrée par hôte, name = nixpkgs.lib.nixosSystem { system = …; modules = [ … ]; };, sans fonction auxiliaire telle que mkHost ou genAttrs. Si specialArgs a besoin d’inputs, passe-les séparément. Renvoie uniquement le flake.nix final.</pre>
+          <p>Le panneau ne prend volontairement pas en charge <code>flake-parts</code>, <code>flake-utils</code> ni les hôtes créés par une fonction. Utilise le mode texte : le dry run, le rebuild et l’explication des erreurs y fonctionnent aussi. Crée un point de contrôle avant la réécriture, puis rouvre le fichier.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Home Manager</span></h3>
+          <p>NiCo gère Home Manager dans un répertoire dédié (<code>home/</code> par défaut, modifiable). Chaque utilisateur a son fichier <code>.nix</code> avec ses champs, dont <code>home-manager.enable</code> et d’autres options de Home Manager. Ces fichiers acceptent aussi les Nix-Brix.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Noms des sections dans les fichiers</span></h3>
+          <p>Dans les fichiers générés, chaque section porte un code de quatre caractères, comme <code># ── FSYS · Maintenance & snapshots ──</code>. Les marqueurs de Nix-Brick utilisent <code># &lt;brick: FSYS / #2 name></code>. Chaque hôte de flake porte <code>HOST:&lt;name></code>. NiCo lit le code ; le texte qui suit t’est destiné et reste en anglais comme les options Nix. Dans l’interface, le panneau, la vue du code et les fenêtres des Nix-Brix affichent le nom dans ta langue.</p>
+          <p>Les fichiers de NiCo 0.12.0 et des versions antérieures ont des noms de section allemands. NiCo les lit et les remplace par les codes à l’enregistrement suivant. Chaque Nix-Brick garde sa section. La ligne <code>nico-version</code> porte aussi un numéro de format (<code>#f2</code>). Si ta configuration vient d’une version plus récente, NiCo demande confirmation. Le contenu inconnu reste dans des Nix-Brix, mais l’ordre peut changer. NiCo crée donc un point de contrôle au préalable.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Maintenance de tous les systèmes de fichiers</span></h3>
+          <p>La section « Système de fichiers &amp; Sauvegarde » commence par des options indépendantes du système de fichiers. Elles s’appliquent aussi à ext4, xfs et f2fs :</p>
+          <ul class="help-list">
+            <li><strong>Surveillance des disques :</strong> avec <code>services.smartd.enable</code>, le service SMART lit les autodiagnostics des disques et signale les erreurs avant une panne.</li>
+            <li><strong>/tmp en mémoire vive :</strong> avec <code>boot.tmp.useTmpfs</code>, <code>/tmp</code> réside en mémoire, démarre vide à chaque fois et épargne le SSD. La taille (<code>boot.tmp.tmpfsSize</code>, par défaut <code>50%</code>) accepte un pourcentage ou un nombre d’octets. Les grandes constructions Nix y demandent de la place.</li>
+            <li><strong>Vider /tmp au démarrage :</strong> <code>boot.tmp.cleanOnBoot</code> concerne un <code>/tmp</code> sur disque. Si <code>/tmp</code> est en mémoire, le bouton est grisé car un tmpfs démarre vide. La valeur enregistrée est conservée.</li>
+          </ul>
+          <p>Aucune autre tâche de maintenance n’est prévue pour ext4 : il ne propose pas de snapshots et NixOS ne fournit aucun service de scrub pour ext4. Si cette machine n’utilise pas btrfs, NiCo le signale au-dessus du groupe btrfs.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Btrfs (auto-scrub et auto-balance)</span></h3>
+          <p>NiCo peut générer des minuteries et des services systemd pour l’entretien périodique de Btrfs :</p>
+          <ul class="help-list">
+            <li><strong>Vérification automatique Btrfs</strong> vérifie régulièrement l’intégrité du système de fichiers Btrfs.</li>
+            <li><strong>Équilibrage automatique Btrfs</strong> rééquilibre la répartition des données. Tu peux régler la fréquence et les seuils <code>dusage</code> et <code>musage</code>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-5">
+        <h2><span class="chapter-num">5</span><span>Gestion de versions</span></h2>
+
+        <div class="subchapter" id="k5-1">
+          <h3><span class="sub-num">5.1</span><span>Points de contrôle et Machine à remonter le temps</span></h3>
+          <p>Avec la gestion de versions dans le répertoire de configuration, NiCo crée des <strong>points de contrôle</strong>, appelés commits dans git, à chaque enregistrement et avant chaque rebuild, import, écrasement ou restructuration de fichier. Après un rebuild réussi, le moniteur propose <strong>Créer un point de contrôle</strong> ou <strong>Créer un point de contrôle et envoyer</strong>. Sans gestion de versions, NiCo enregistre un ZIP avant ces opérations.</p>
+          <p>La <strong>Machine à remonter le temps</strong> (administration, onglet « Machine à remonter le temps », vue <strong>Config</strong>) liste les points de contrôle. <strong>Restaurer</strong> retrouve les fichiers Nix de l’un d’eux dans un nouveau point de contrôle, en gardant tout l’historique. C’est la vue <strong>Config</strong> de la Machine à remonter le temps.</p>
+          <p>La restauration agit sur les <strong>fichiers</strong>. Le système continue de démarrer sur sa generation actuelle jusqu’au prochain rebuild ou jusqu’au choix d’une ancienne generation dans <strong>Système</strong> de la Machine à remonter le temps (3.5).</p>
+        </div>
+
+        <div class="subchapter" id="k5-2">
+          <h3><span class="sub-num">5.2</span><span>Contrôle au démarrage et modifications externes</span></h3>
+          <p>Au démarrage, NiCo compare l’état local au dépôt distant avant de charger un fichier. S’ils concordent, rien ne s’affiche. Sinon, une fenêtre montre le dernier état de chaque côté et les points de contrôle manquants avec date, auteur et libellé, pour repérer sur quelle machine a eu lieu la dernière modification :</p>
+          <ul class="help-list">
+            <li><strong>Le dépôt distant est en avance</strong> (par exemple, tu as envoyé tes changements depuis un portable) : <strong>Tout récupérer du distant</strong> remplace l’état local.</li>
+            <li><strong>Chaque côté a ses propres points de contrôle :</strong> récupère l’état distant ou choisis <strong>Forcer l'envoi de l'état local</strong>. Un côté perd ses changements ; la fenêtre précise lequel. Si une autre machine a envoyé des changements entre-temps, NiCo affiche le nouvel état sans l’écraser.</li>
+            <li><strong>Changements locaux non enregistrés :</strong> abandonne-les (les points de contrôle locaux et les fichiers jamais inclus dans la gestion de versions restent en place) ou envoie-les.</li>
+            <li><strong>Annuler</strong> ouvre NiCo sans configuration et laisse tout en place.</li>
+          </ul>
+          <p>Si un fichier change <strong>hors de NiCo</strong> (éditeur, Syncthing, <code>git pull</code>), NiCo te propose à l’ouverture <strong>Restructurer</strong> (l’état précédent est d’abord enregistré dans un point de contrôle ou un ZIP), <strong>Voir les différences</strong> ou <strong>Ouvrir en mode texte</strong>, qui préserve le fichier. Si le changement survient alors que le formulaire est ouvert, NiCo propose avant l’enregistrement <strong>Recharger</strong>, <strong>Voir les différences</strong> ou <strong>Écraser</strong>.</p>
+        </div>
+
+        <div class="subchapter" id="k5-3">
+          <h3><span class="sub-num">5.3</span><span>Dépôt distant et envoi</span></h3>
+          <p>Règle l’URL du dépôt distant (par exemple un dépôt GitHub) dans les paramètres de la configuration, sous « Gestion de versions ». Tu y choisis l’envoi automatique après l’enregistrement ou après un rebuild réussi. Sans envoi automatique, le moniteur propose <strong>Créer un point de contrôle et envoyer</strong> après le rebuild. NiCo te prévient à la fermeture s’il reste des changements à envoyer.</p>
+          <p>Sans dépôt distant, tout reste local. Les points de contrôle et la Machine à remonter le temps fonctionnent de la même façon ; seul l’envoi est omis.</p>
+        </div>
+
+        <div class="subchapter" id="k5-4">
+          <h3><span class="sub-num">5.4</span><span>Fichiers externes et entretien de la gestion de versions</span></h3>
+          <p>Si le répertoire contient des fichiers étrangers à la configuration NixOS (scripts, README, sauvegardes), NiCo te demande avant le point de contrôle quoi faire de chacun : <strong>Inclure</strong> dans la gestion de versions, <strong>Exclure</strong> (ajout à <code>.gitignore</code>) ou <strong>Supprimer</strong>. La suppression est définitive : aucun point de contrôle ne contient ces fichiers. NiCo demande d’abord une confirmation commune. Tu peux désactiver la question dans les paramètres d’administration.</p>
+          <p>Pour les fichiers externes déjà suivis, les paramètres de gestion de versions de la configuration proposent l’action <strong>Nettoyer les fichiers étrangers sous gestion de versions</strong>. <strong>Retirer</strong> retire le fichier de la gestion de versions et l’ajoute à <code>.gitignore</code> ; le fichier et l’historique sont conservés. <strong>Conserver</strong> le marque définitivement comme voulu. <strong>Supprimer</strong> l’efface du disque et de la gestion de versions ; les anciens points de contrôle le conservent.</p>
+          <p>NiCo écarte les <strong>fichiers trop volumineux</strong> du point de contrôle et te prévient, car ils finiraient par bloquer les envois. Au démarrage, <strong>Entretien de la gestion de versions</strong> signale ce qui se trouve déjà dans la gestion de versions (entrées manquantes dans <code>.gitignore</code>, anciens journaux de rebuild, fichiers externes ou trop volumineux) et propose <strong>Corriger maintenant</strong>.</p>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-6">
+        <h2><span class="chapter-num">6</span><span>Importer, exporter et détacher</span></h2>
+
+        <p>Ces fonctions se trouvent dans l’administration.</p>
+
+        <div class="subchapter">
+          <h3><span>Importer</span></h3>
+          <p>Importe une configuration NixOS depuis un répertoire ou un ZIP. Les champs reconnus sont repris et les fragments restants sont conservés dans un Nix-Brick. Si le répertoire de destination contient des fichiers, une sauvegarde précède l’import.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Exporter</span></h3>
+          <p>Télécharge toute la configuration dans un ZIP contenant tous les fichiers <code>.nix</code> du répertoire. Utilise-le comme sauvegarde ou pour transférer la configuration sur un autre système.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Détacher</span></h3>
+          <p>NiCo se détache du répertoire de configuration. Il crée d’abord une sauvegarde ZIP, puis retire ses commentaires de marquage des fichiers <code>.nix</code> en conservant tout le code Nix. Il supprime <code>config.json</code> ou l’ancien <code>nico.json</code>. Tu peux ensuite utiliser la configuration Nix sans trace de NiCo, à la main ou avec un autre outil.</p>
+        </div>
+      </section>
+
+      <section class="chapter" id="kapitel-7">
+        <h2><span class="chapter-num">7</span><span>Problèmes fréquents et limites</span></h2>
+
+        <div class="subchapter">
+          <h3><span>Le dry run ou le rebuild ne démarre pas</span></h3>
+          <p>Le dry run et le rebuild enregistrent d’abord tout ce qui est ouvert. Si l’enregistrement échoue déjà, par exemple à cause d’une saisie invalide, la construction ne démarre pas ; un message en indique la raison. Si le <strong>Validator</strong> trouve une erreur critique, il l’affiche au lieu de lancer la construction.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Erreurs de Nix pendant un dry run ou un rebuild</span></h3>
+          <p>Le moniteur du rebuild affiche toujours les erreurs et les avertissements, même si <strong>Afficher tous les messages de Nix</strong> est désactivé. Si NiCo reconnaît l’erreur, l’encadré <strong>Que s’est-il passé ?</strong> l’explique en langage clair, avec un lien vers le fichier et la ligne. La sortie complète s’obtient avec <strong>Afficher tous les messages de Nix</strong>. Les causes fréquentes sont des erreurs de syntaxe dans les Nix-Brix ou des références à des paquets inexistants.</p>
+          <p>Si un seul paquet fait échouer la construction, tu peux le <strong>désactiver</strong> avec le bouton de la liste. Il est écarté de la construction mais reste visible en grisé, sans devoir le rechercher plus tard. Dans le fichier, les paquets désactivés sont conservés dans le Nix-Brick <code>nico-inactive-packages</code> géré par NiCo.</p>
+          <p>Si une AppImage s’arrête avec <code>cannot open shared object file</code>, il lui manque une bibliothèque. Saisis le nom du paquet dans « Bibliothèques supplémentaires (noms de paquets, séparés par des virgules) », sous la prise en charge d’AppImage dans la section « Paquets ». Utilise <code>libgpg-error</code>, pas le nom de fichier <code>libgpg-error.so.0</code>.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>NiCo ne reconnaît pas une expression .nix</span></h3>
+          <p>NiCo <strong>ne supprime jamais</strong> une syntaxe Nix complexe ou inhabituelle qu’il ne sait pas analyser. Il la conserve dans un Nix-Brick. À l’import, ces fragments vont automatiquement dans le Nix-Brick <code>1-imported-config</code>.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Impossible de modifier hardware-configuration.nix</span></h3>
+          <p>Ce fichier est en lecture seule dans NiCo car NixOS le génère automatiquement. Tu peux le modifier à la main, mais le prochain <code>nixos-generate-config</code> risque d’écraser tes changements.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Le Validator signale des erreurs de Snapper</span></h3>
+          <p>Le Validator vérifie que les points de montage configurés pour Snapper existent et utilisent btrfs. Un point non monté ou d’un autre type provoque une erreur. Ce n’est pas un défaut de NiCo : l’erreur indique une incohérence dans la configuration du système.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Signalement du Validator : maintenance btrfs sans btrfs</span></h3>
+          <p>Auto-scrub ou auto-balance est actif alors qu’aucun btrfs n’est monté sur cette machine. La configuration se construit et démarre, mais ces tâches sont sans effet. Auto-balance agit précisément sur <code>/</code> ; si btrfs est monté ailleurs, le Validator le signale séparément. La vérification porte sur la machine en cours : avec plusieurs hôtes flake, le résultat concerne uniquement celui qui exécute NiCo.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Signalement du Validator : host_orphaned</span></h3>
+          <p>Un répertoire d’hôte existe, mais il n’est pas référencé dans <code>nixosConfigurations</code> de <code>flake.nix</code>. Cela peut être voulu, par exemple pour un hôte en préparation. Le Validator le signale à titre indicatif.</p>
+        </div>
+
+        <div class="subchapter">
+          <h3><span>Limites de NiCo</span></h3>
+          <ul class="help-list">
+            <li>NiCo n’est ni un navigateur de paquets ni un moteur de recherche d’options Nix.</li>
+            <li>NiCo travaille à partir de fichiers <code>.nix</code> existants ou créés à la main ; il ne génère pas une configuration à partir de rien.</li>
+            <li>NiCo ne remplace pas la lecture de la documentation ou du wiki de NixOS.</li>
+            <li>NiCo est un outil local pour une machine ; il ne fonctionne pas sur plusieurs à la fois.</li>
+            <li>NiCo régénère entièrement les fichiers du formulaire à chaque enregistrement. Hors des Nix-Brix, ta mise en forme est perdue et tes commentaires sont regroupés dans le Nix-Brick <code>imported-notes</code>. Seul le contenu des Nix-Brix est conservé à l’identique.</li>
+          </ul>
+        </div>
+      </section>
+
+    </main>
+  </div>

@@ -10,6 +10,7 @@
 - A new Nix-Brick opens in its editor right away – its section and the brick unfold and it scrolls to the middle of the screen; it used to land in a section that was still collapsed. Its body starts empty, with the hint *Put your Nix code here* shown only as a placeholder – it used to be a real comment line in the file that had to be deleted by hand
 - Panel: an ⓘ beside every field that writes a NixOS option shows the option window of the text mode (type, default, example, description) – for a choice, the option of the chosen value; NiCo's own explanation, where a field has one, comes first. Same release as the suggestions; without it the ⓘ names the option and where to allow it
 - *Update NiCo* shows what it did: old and new version with commit (e.g. 0.28.0 (e6c5db3) → 0.29.0 (…)), or *already up to date* without the restart offer; the rebuild-only parts of the monitor (all Nix messages, summary switch, phase bar) are hidden during an update
+- Help in all seven languages: German, English, Spanish, French, Japanese, Russian and Chinese (it was German and English only). It opens in the language of the interface; the switch at the top changes it, and links from the interface into the help land in the right chapter in every language. Corrected on the way: Dry-run and Rebuild save on their own first (the help told you to save by hand), the buttons for reading this machine are *Allow once* / *Always allow*, and the chapter on Nix errors describes the *What happened?* box and that errors and warnings are always shown
 
 ### Bug Fixes
 
