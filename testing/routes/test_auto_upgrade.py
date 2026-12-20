@@ -80,6 +80,9 @@ check("Passwort-Schalter Standard an: Regeldatei", 'rules.d/50-nico-upgrade.rule
 check("Regel nur start und nur die zwei Dienste",
       'action.lookup("verb") == "start"' in t and '"nixos-upgrade.service"' in t
       and '"nico-activate.service"' in t and 'isInGroup("wheel")' in t)
+check("Git-Einstellung nur im Dienst (Laptop-Test 2026-12-20)", 'systemd.services.nixos-upgrade.environment.XDG_CONFIG_HOME = "${pkgs.writeTextDir "git/config" "[safe]\\n\\tdirectory = *\\n"}";' in t, t)
+check("läuft nur mit /etc/nixos/config.json",
+      'systemd.services.nixos-upgrade.unitConfig.ConditionPathExists = "/etc/nixos/config.json";' in t)
 check("nicht security.polkit.extraConfig", "security.polkit.extraConfig" not in t)
 tf = gen(auto_upgrade=True, _flake_mode=True, auto_upgrade_operation="switch",
          auto_upgrade_nopass=False)
@@ -88,6 +91,10 @@ check("Flake: /etc/nixos ohne #host", 'flake = "/etc/nixos";' in tf and "#" not 
 check("Flake: upgrade = false", "upgrade = false;" in tf)
 check("switch: kein nico-activate", "nico-activate" not in tf)
 check("Schalter aus: keine Regel", "polkit" not in tf)
+th = generator.generate_host_nix({"auto_upgrade": True}, "laptop")
+check("Host-Datei: immer Flake-Form (Laptop-Test 2026-12-20)",
+      'flake = "/etc/nixos";' in th and "upgrade = false;" in th, th)
+check("Host-Datei: liest sich zurück", importer.parse_config(strip_brick_blocks(th)).get("auto_upgrade") is True)
 check("fremder Wert wird boot", 'operation = "boot";' in gen(auto_upgrade=True,
                                                              auto_upgrade_operation="reboot"))
 
@@ -110,6 +117,18 @@ for label, kw in [("boot + Regel", {}),
     check(f"{label}: Datei schreibt dasselbe", out.count("system.autoUpgrade") == 1
           and out.count("nixos-upgrade.enable = false") == 1)
 
+
+print("\n2b. Speichern einer Host-Datei über die Route (Flake-Config)")
+(cfg / "flake.nix").write_text('{\n  outputs = { self, nixpkgs }: { };\n}\n', encoding="utf-8")
+(cfg / "hosts" / "laptop").mkdir(parents=True, exist_ok=True)
+hfile = cfg / "hosts" / "laptop" / "default.nix"
+hfile.write_text(generator.generate_host_nix({"hostname": "laptop"}, "laptop"), encoding="utf-8")
+from nico import config_manager  # noqa: E402
+config_manager.save_host_config(str(cfg), "laptop", {"hostname": "laptop", "auto_upgrade": True})
+htext = hfile.read_text(encoding="utf-8")
+check("Host-Datei: flake = /etc/nixos geschrieben", 'flake = "/etc/nixos";' in htext, htext)
+check("Host-Datei: kein Channel-Update", "upgrade = false;" in htext, htext)
+(cfg / "flake.nix").unlink()
 
 print("\n3. Fremde Formen bleiben Nix-Brix")
 for label, body in [
@@ -157,6 +176,9 @@ let c = (import {nixpkgs}/nixos/lib/eval-config.nix {{
   script = c.systemd.services.nixos-upgrade.script;
   act = c.systemd.services.nico-activate.script;
   rules = c.environment.etc."polkit-1/rules.d/50-nico-upgrade.rules".text;
+  xdg = c.systemd.services.nixos-upgrade.environment.XDG_CONFIG_HOME;
+  cond = c.systemd.services.nixos-upgrade.unitConfig.ConditionPathExists;
+  home = c.systemd.services.nixos-upgrade.environment.HOME;
 }}"""
     r = subprocess.run(["nix-instantiate", "--eval", "--strict", "--json", "-E", expr],
                        capture_output=True, text=True, timeout=600)
@@ -170,6 +192,9 @@ let c = (import {nixpkgs}/nixos/lib/eval-config.nix {{
         check("Dienst: kein --upgrade", "--upgrade" not in ev["script"], ev["script"])
         check("nico-activate da", "switch-to-configuration switch" in ev["act"], ev["act"])
         check("Regeldatei da", "polkit.addRule" in ev["rules"], ev["rules"][:200])
+        check("Git-Einstellung: Verzeichnis im Store", ev["xdg"].startswith("/nix/store/"), ev["xdg"])
+        check("Bedingung im Dienst", ev["cond"] == "/etc/nixos/config.json", ev["cond"])
+        check("HOME von nixpkgs bleibt", ev["home"] == "/root", ev["home"])
     shutil.rmtree(work, ignore_errors=True)
 
 

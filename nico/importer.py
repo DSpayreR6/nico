@@ -1048,6 +1048,12 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
             r['auto_upgrade_nopass'] = False
             _mark('system.autoUpgrade')
             _mark('systemd.timers.nixos-upgrade.enable')
+            git_key = 'systemd.services.nixos-upgrade.environment.XDG_CONFIG_HOME'
+            cond_key = 'systemd.services.nixos-upgrade.unitConfig.ConditionPathExists'
+            if 'directory = *' in (kv.get(git_key) or ''):
+                consumed.add(git_key)
+            if (kv.get(cond_key) or '').strip() == '"/etc/nixos/config.json"':
+                consumed.add(cond_key)
             act_vt = _vt('systemd.services.nico-activate')
             if act_vt and '/bin/switch-to-configuration switch"' in act_vt:
                 _mark('systemd.services.nico-activate')

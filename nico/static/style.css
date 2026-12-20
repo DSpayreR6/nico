@@ -2774,6 +2774,11 @@ button:disabled {
 
 /* Row whose control is pointless in the current combination of options */
 .toggle-row.row-inactive { opacity: 0.45; }
+/* A switch right below a select or below opened sub-options sat flush on it
+   (Martin 2026-12-20, GC options open above "Updates from the remote"):
+   the same 10px a label gets everywhere else in the panel. */
+select + .toggle-row,
+#nix-gc-options:not(.hidden) + .toggle-row { margin-top: 10px; }
 
 /* Settings panel */
 .settings-rubrik {

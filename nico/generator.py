@@ -684,7 +684,7 @@ def _sec_fonts(data: dict, brix: dict) -> "list[str]":
     return []
 
 
-def _sec_nix_system(data: dict, brix: dict) -> "list[str]":
+def _sec_nix_system(data: dict, brix: dict, *, host_mode: bool = False) -> "list[str]":
     nix_lines = []
     user_shell = data.get("user_shell", "bash") or "bash"
     if user_shell in ("zsh", "fish"):
@@ -702,7 +702,10 @@ def _sec_nix_system(data: dict, brix: dict) -> "list[str]":
             "  };",
         ]
     if data.get("auto_upgrade"):
-        nix_lines += auto_upgrade_lines(data)
+        # A host file exists only in a flake config, and its save does not
+        # carry _flake_mode (laptop test 2026-12-20): without this the host
+        # got the classic form - /etc/nixos/configuration.nix with --upgrade.
+        nix_lines += auto_upgrade_lines(data, flake=host_mode or bool(data.get("_flake_mode")))
     if nix_lines or _has_section_brix(brix, "NIXS"):
         return [_section("NIXS")] + nix_lines
     return []
@@ -720,20 +723,31 @@ def _sec_nix_system(data: dict, brix: dict) -> "list[str]":
 # /etc/nixos/configuration.nix and updates the channel (NixOS behaviour).
 AUTO_UPGRADE_ACTIVATE = "nico-activate"
 AUTO_UPGRADE_RULES = "polkit-1/rules.d/50-nico-upgrade.rules"
+AUTO_UPGRADE_MARK = "/etc/nixos/config.json"   # only a NiCo config directory has it
+# As root without sudo, Nix's libgit2 refuses a repository the user owns
+# ("not owned by current user", laptop test 2026-12-20). A git config for
+# this one service allows it - reproduced in a user namespace, fixed by
+# exactly this; root's own git config stays untouched.
+_AUTO_UPGRADE_GIT = '  systemd.services.nixos-upgrade.environment.XDG_CONFIG_HOME = "${pkgs.writeTextDir "git/config" "[safe]\\n\\tdirectory = *\\n"}";'
 _AUTO_UPGRADE_SCRIPT = "/nix/var/nix/profiles/system/bin/switch-to-configuration switch"
 
 
-def auto_upgrade_lines(data: dict) -> "list[str]":
+def auto_upgrade_lines(data: dict, *, flake: bool) -> "list[str]":
     """The Nix lines of "updates from the Git remote"; [] when off."""
     if not data.get("auto_upgrade"):
         return []
     op = data.get("auto_upgrade_operation")
     op = op if op in ("boot", "switch") else "boot"
     lines = ["  system.autoUpgrade = {", "    enable = true;"]
-    if data.get("_flake_mode"):
+    if flake:
         lines += ['    flake = "/etc/nixos";', "    upgrade = false;"]
     lines += [f'    operation = "{op}";', "  };",
-              "  systemd.timers.nixos-upgrade.enable = false;"]
+              "  systemd.timers.nixos-upgrade.enable = false;",
+              # Runs only when /etc/nixos is a NiCo config directory: on the
+              # laptop it was still the old directory from March, and the
+              # service built that one (2026-12-20).
+              _AUTO_UPGRADE_GIT,
+              f'  systemd.services.nixos-upgrade.unitConfig.ConditionPathExists = "{AUTO_UPGRADE_MARK}";']
     if op == "boot":
         # "Switch now" in NiCo Tray: activates the version the update left
         # ready, nothing else - no build, no other generation.
@@ -904,7 +918,7 @@ def _build_sections(data: dict, brix: dict, *, host_mode: bool) -> "list[str]":
     lines += _sec_extra_users(data)
     lines += _sec_programs(data, brix)
     lines += _sec_fonts(data, brix)
-    lines += _sec_nix_system(data, brix)
+    lines += _sec_nix_system(data, brix, host_mode=host_mode)
     lines += _sec_hardware(data, brix)
     lines += _sec_virtualisation(data, brix)
     lines += _sec_backup(data, brix)
