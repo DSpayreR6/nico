@@ -1881,6 +1881,11 @@
   "tray.updWhyMerge": "无法获取新状态",
   "tray.updWhyValidator": "Validator 报告了 {0} 个警告或错误——请在 NiCo 中查看",
   "tray.updWhyStart": "无法启动更新服务",
+  "tray.pending": "下次启动将使用另一个版本——它尚未运行",
+  "tray.switchNow": "立即切换",
+  "tray.switching": "正在切换 …",
+  "tray.switchDone": "已切换——新版本正在运行",
+  "tray.switchFailed": "切换失败：{0}",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo 没有响应。",
   "errors.ERR_FORM_NOT_LOADED": "configuration.nix 的表单未加载（文本模式）——请先切换到面板。",
   "errors.ERR_TRAY_UNSAVED": "NiCo 中还有未保存的更改。"

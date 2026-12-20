@@ -1949,6 +1949,11 @@
   "tray.updWhyMerge": "der neue Stand ließ sich nicht holen",
   "tray.updWhyValidator": "der Validator meldet {0} Warnungen oder Fehler – bitte in NiCo nachsehen",
   "tray.updWhyStart": "der Update-Dienst ließ sich nicht starten",
+  "tray.pending": "Der nächste Start bringt eine andere Version – sie läuft noch nicht",
+  "tray.switchNow": "Jetzt umstellen",
+  "tray.switching": "Wird umgestellt …",
+  "tray.switchDone": "Umgestellt – die neue Version läuft",
+  "tray.switchFailed": "Umstellen fehlgeschlagen: {0}",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo antwortet nicht.",
   "errors.ERR_FORM_NOT_LOADED": "Das Formular von configuration.nix ist nicht geladen (Textmodus) – bitte zuerst ins Panel wechseln.",
   "errors.ERR_TRAY_UNSAVED": "In NiCo ist noch etwas nicht gespeichert."

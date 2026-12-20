@@ -1881,6 +1881,11 @@
   "tray.updWhyMerge": "the new state could not be fetched",
   "tray.updWhyValidator": "the Validator reports {0} warnings or errors – please look in NiCo",
   "tray.updWhyStart": "the update service could not be started",
+  "tray.pending": "The next start brings another version – it is not running yet",
+  "tray.switchNow": "Switch now",
+  "tray.switching": "Switching …",
+  "tray.switchDone": "Switched – the new version is running",
+  "tray.switchFailed": "Switching failed: {0}",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo does not answer.",
   "errors.ERR_FORM_NOT_LOADED": "The form of configuration.nix is not loaded (text mode) – please switch to the panel first.",
   "errors.ERR_TRAY_UNSAVED": "Something in NiCo is not saved yet."

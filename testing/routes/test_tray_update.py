@@ -238,6 +238,25 @@ ta._installed(update.Result("validator", 2))
 check("Validator: Anzahl in der Meldung", "2 Warnungen" in ta.tray.notes[-1][0], ta.tray.notes[-1])
 ta._installed(update.Result("started"))
 check("gestartet: Zeile weg, Lauf zeigt sich selbst", ta.upd_line is None and ta.upd_available == 0)
+items = dict(tray_app.menu_items(de, None, None, None, "ready"))
+check("Jetzt umstellen angeboten (b2)", items[tray_app.M_SWITCH_NOW]["label"][1] == de["tray.switchNow"]
+      and items[tray_app.M_SWITCH_NOW]["enabled"] == ("b", True), items.get(tray_app.M_SWITCH_NOW))
+items = dict(tray_app.menu_items(de, None, None, None, "busy"))
+check("… während des Umstellens gesperrt", items[tray_app.M_SWITCH_NOW]["enabled"] == ("b", False))
+check("… sonst nicht im Menü", tray_app.M_SWITCH_NOW not in dict(tray_app.menu_items(de, None)))
+sent = []
+orig_sc = update._systemctl
+update._systemctl = lambda *a: (sent.append(a), (0, ""))[1]
+ta.switch_now()
+check("Jetzt umstellen startet nico-activate ohne Passwortfrage",
+      sent and sent[-1] == ("start", "--no-block", "--no-ask-password", "nico-activate.service"), sent)
+check("… und merkt sich das Umstellen", ta._switching)
+update._systemctl = lambda *a: (1, "Access denied")
+ta._switching = False
+ta.switch_now()
+check("Start abgelehnt: Meldung mit Grund", "Access denied" in ta.tray.notes[-1][0] and not ta._switching,
+      ta.tray.notes[-1])
+update._systemctl = orig_sc
 orig_check = update.check
 update.check = lambda d: update.Result("none")
 ta.start_check(manual=True)

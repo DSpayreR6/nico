@@ -11,16 +11,21 @@ returns the icon, the status line and the notifications to send.
   the dry run never turns it red, it only reports.
 - nixos-upgrade is watched without NiCo: red after a failure the tray saw
   happen, until the unit leaves "failed" or a run of NiCo succeeds.
+- Steady yellow while the next start would bring another system (b2).
 """
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
 UPGRADE_UNIT = "nixos-upgrade.service"
+ACTIVATE_UNIT = "nico-activate.service"    # "switch now" (generator.auto_upgrade_lines)
+CURRENT_SYSTEM = "/run/current-system"
+NEXT_SYSTEM = "/nix/var/nix/profiles/system"
 _RUNNING = {"active", "activating", "reloading", "deactivating"}
 
 # Phase names as the monitor of NiCo shows them (index.html, rph-*): kept in
@@ -51,6 +56,28 @@ def upgrade_state() -> str:
     except (OSError, subprocess.SubprocessError):
         return ""
     return res.stdout.strip()
+
+
+def unit_state(unit: str) -> str:
+    try:
+        res = subprocess.run(["systemctl", "is-active", unit],
+                             capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return res.stdout.strip()
+
+
+def next_start_differs() -> bool:
+    """The system of the next start is not the running one: after an update
+    or a rebuild with "boot", after "from the next start" in the time
+    machine, after "test". b2, Martin 2026-12-20: the N stays yellow then,
+    and "switch now" activates what the next start would bring."""
+    try:
+        cur = os.path.realpath(CURRENT_SYSTEM)
+        nxt = os.path.realpath(NEXT_SYSTEM)
+    except OSError:
+        return False
+    return os.path.isdir(cur) and os.path.isdir(nxt) and cur != nxt
 
 
 def job_label_key(mode: str) -> tuple[str, list]:
@@ -86,7 +113,7 @@ class Watch:
         return self.t(key, *args)
 
     def update(self, nico_runs: bool, job: dict | None, upgrade: str,
-               precheck: bool = False, waiting: str = "") -> View:
+               precheck: bool = False, waiting: str = "", pending: bool = False) -> View:
         notes: list = []
 
         # NiCo's job
@@ -142,4 +169,8 @@ class Watch:
             return View("red", False, self.t("tray.failed", self._label(job.get("mode", ""))), notes)
         if self.upgrade_failed:
             return View("red", False, self.t("tray.failed", self.t("tray.jobUpgrade")), notes)
+        if pending:
+            # Steady yellow: blinking means "works", yellow/red "waits for
+            # you", red "failed" - this one only says "not active yet".
+            return View("yellow", False, self.t("tray.pending"), notes)
         return View("green" if nico_runs else "grey", False, None, notes)

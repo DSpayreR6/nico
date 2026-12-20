@@ -1881,6 +1881,11 @@
   "tray.updWhyMerge": "新しい状態を取得できませんでした",
   "tray.updWhyValidator": "Validator が {0} 件の警告またはエラーを報告しています。NiCo で確認してください",
   "tray.updWhyStart": "更新サービスを開始できませんでした",
+  "tray.pending": "次回の起動では別のバージョンになります。まだ実行されていません",
+  "tray.switchNow": "今すぐ切り替え",
+  "tray.switching": "切り替えています …",
+  "tray.switchDone": "切り替えました。新しいバージョンが実行中です",
+  "tray.switchFailed": "切り替えに失敗しました：{0}",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo が応答しません。",
   "errors.ERR_FORM_NOT_LOADED": "configuration.nix のフォームが読み込まれていません（テキストモード）。先にパネルに切り替えてください。",
   "errors.ERR_TRAY_UNSAVED": "NiCo に保存されていない変更があります。"

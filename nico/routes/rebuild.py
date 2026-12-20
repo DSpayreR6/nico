@@ -127,12 +127,14 @@ UPGRADE_UNIT = "nixos-upgrade.service"
 
 
 def upgrade_running() -> bool:
+    """nixos-upgrade or the "switch now" of NiCo Tray (nico-activate) runs."""
     try:
-        r = subprocess.run(["systemctl", "is-active", UPGRADE_UNIT],
+        r = subprocess.run(["systemctl", "is-active", UPGRADE_UNIT, "nico-activate.service"],
                            capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return False
-    return r.stdout.strip() in ("active", "activating", "reloading", "deactivating")
+    busy = ("active", "activating", "reloading", "deactivating")
+    return any(line.strip() in busy for line in r.stdout.splitlines())
 
 # How long a start waits for a forecast it cancelled to give the
 # reservation back: killing it takes up to six seconds (prebuild._kill),

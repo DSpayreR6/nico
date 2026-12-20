@@ -1881,6 +1881,11 @@
   "tray.updWhyMerge": "le nouvel état n’a pas pu être récupéré",
   "tray.updWhyValidator": "le Validator signale {0} avertissements ou erreurs – regarde dans NiCo",
   "tray.updWhyStart": "le service de mise à jour n’a pas pu démarrer",
+  "tray.pending": "Le prochain démarrage apporte une autre version – elle ne tourne pas encore",
+  "tray.switchNow": "Basculer maintenant",
+  "tray.switching": "Bascule en cours …",
+  "tray.switchDone": "Basculé – la nouvelle version tourne",
+  "tray.switchFailed": "La bascule a échoué : {0}",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo ne répond pas.",
   "errors.ERR_FORM_NOT_LOADED": "Le formulaire de configuration.nix n’est pas chargé (mode texte) – passe d’abord au panneau.",
   "errors.ERR_TRAY_UNSAVED": "Des modifications ne sont pas encore enregistrées dans NiCo."

@@ -33,6 +33,7 @@ POLL_SECONDS = 2.0
 # only on a machine that has the service.
 M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT, M_JOB = 1, 2, 3, 4, 5, 6, 7
 M_UPD_LINE, M_UPD_CHECK, M_UPD_INSTALL, M_SEP3 = 8, 9, 10, 11
+M_SWITCH_NOW = 12          # b2: activate what the next start would bring
 UNIT_RECHECK = 60.0       # seconds between "is the service there?"
 
 # Why an update did not happen: result kind -> text key (update.ABORTS).
@@ -73,9 +74,10 @@ def status_line(tx: dict, st: dict | None) -> str:
 
 
 def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
-               upd: dict | None = None) -> list[tuple[int, dict]]:
+               upd: dict | None = None, switch: str | None = None) -> list[tuple[int, dict]]:
     """upd: {"line", "busy", "available"} on a machine with updates from the
-    remote repository, None elsewhere."""
+    remote repository, None elsewhere. switch: "ready" offers "switch now",
+    "busy" shows it greyed out, None leaves it away."""
     items = [(M_STATUS, {"label": ("s", status_line(tx, st)), "enabled": ("b", False)})]
     if job_line:
         items.append((M_JOB, {"label": ("s", job_line), "enabled": ("b", False)}))
@@ -87,6 +89,9 @@ def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
         (M_QUIT_NICO, {"label": ("s", t(tx, "tray.quitNico")), "enabled": ("b", st is not None)}),
         (M_SEP2, {"type": ("s", "separator")}),
     ]
+    if switch:
+        items.append((M_SWITCH_NOW, {"label": ("s", t(tx, "tray.switchNow")),
+                                     "enabled": ("b", switch == "ready")}))
     if upd is not None:
         if upd.get("available"):
             items.append((M_UPD_INSTALL, {"label": ("s", t(tx, "tray.updInstall", upd["available"])),
@@ -179,12 +184,23 @@ class TrayApp:
         self.upd_available = 0
         self._todo: queue.Queue = queue.Queue()
         self._upgrade_since: float | None = None  # nixos-upgrade seen running since
+        self._switching = False                   # "switch now" started, not yet over
 
     def refresh(self) -> None:
-        from .state import fetch_status, upgrade_state
+        from .state import ACTIVATE_UNIT, fetch_status, next_start_differs, unit_state, upgrade_state
         self.st = status()
         job, precheck, waiting = fetch_status(self.st["port"]) if self.st else (None, False, "")
-        self.view = self.watch.update(self.st is not None, job, upgrade_state(), precheck, waiting)
+        pending = next_start_differs()
+        act = unit_state(ACTIVATE_UNIT)
+        switch_running = act in ("active", "activating", "deactivating")
+        self.view = self.watch.update(self.st is not None, job, upgrade_state(), precheck, waiting,
+                                      pending and not switch_running)
+        if switch_running:
+            self.view.color, self.view.blink, self.view.line = "yellow", True, t(self.tx, "tray.switching")
+        elif self._switching:
+            self._switching = False
+            self.view.notes.append(t(self.tx, "tray.switchDone") if act != "failed"
+                                   else t(self.tx, "tray.switchFailed", "journalctl -u " + ACTIVATE_UNIT))
         title = t(self.tx, "tray.title")
         for note in self.view.notes:
             self.tray.notify(title, note)
@@ -195,8 +211,30 @@ class TrayApp:
         self.tray.set_tooltip(title, "\n".join(lines))
         upd = ({"line": self.upd_line, "busy": self.upd_busy, "available": self.upd_available}
                if self.upd_known else None)
-        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd))
+        # "Switch now" only where the service for it exists (updates from
+        # the remote repository with "boot"): elsewhere it would ask for a
+        # password, and the time machine of NiCo does the same with one.
+        switch = None
+        if (pending or switch_running) and self._activate_known():
+            switch = "busy" if switch_running else "ready"
+        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd, switch))
         self._show_icon()
+
+    def _activate_known(self) -> bool:
+        from .state import ACTIVATE_UNIT
+        from . import update as upd
+        rc, out = upd._systemctl("show", "-p", "LoadState", "--value", ACTIVATE_UNIT)
+        return rc == 0 and out.strip() == "loaded"
+
+    def switch_now(self) -> None:
+        from .state import ACTIVATE_UNIT
+        from . import update as upd
+        rc, out = upd._systemctl("start", "--no-block", "--no-ask-password", ACTIVATE_UNIT)
+        if rc != 0:
+            self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.switchFailed", out))
+            return
+        self._switching = True
+        self._since_poll = POLL_SECONDS
 
     # ── updates from the remote repository (2b) ─────────────────────────────
     def _why(self, res) -> str:
@@ -345,6 +383,8 @@ class TrayApp:
                 reason = t(self.tx, "errors." + err) if ("errors." + err) in self.tx else err
                 self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.quitRefused", reason))
             self._since_poll = POLL_SECONDS          # show the new state soon
+        elif item == M_SWITCH_NOW:
+            self.switch_now()
         elif item == M_UPD_CHECK:
             self.start_check(manual=True)
         elif item == M_UPD_INSTALL:

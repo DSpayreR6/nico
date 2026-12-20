@@ -1881,6 +1881,11 @@
   "tray.updWhyMerge": "no se pudo descargar el nuevo estado",
   "tray.updWhyValidator": "el Validator informa de {0} advertencias o errores; revísalo en NiCo",
   "tray.updWhyStart": "no se pudo iniciar el servicio de actualización",
+  "tray.pending": "El próximo arranque trae otra versión; todavía no está en marcha",
+  "tray.switchNow": "Cambiar ahora",
+  "tray.switching": "Cambiando …",
+  "tray.switchDone": "Cambiado: la nueva versión está en marcha",
+  "tray.switchFailed": "No se pudo cambiar: {0}",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo no responde.",
   "errors.ERR_FORM_NOT_LOADED": "El formulario de configuration.nix no está cargado (modo texto): cambia primero al panel.",
   "errors.ERR_TRAY_UNSAVED": "Hay cambios sin guardar en NiCo."

@@ -341,6 +341,24 @@ v = w.update(True, J(id="d", running=False, success=True), "failed")
 check("Erfolg eines Rebuilds danach: wieder grün", v.color == "green", v)
 w2 = Watch(lambda k, *a: napp.t(txs, k, *a))
 check("altes „failed“ beim Start des Trays: nicht rot", w2.update(False, None, "failed").color == "grey")
+v = w.update(True, None, "inactive", pending=True)
+check("nächster Start anders: gelb ruhig mit Zeile (b2)",
+      (v.color, v.blink, v.line) == ("yellow", False, napp.t(txs, "tray.pending")), v)
+v = w.update(True, J(id="p", phase="building"), "inactive", pending=True)
+check("… ein laufender Bau geht vor (blinkt)", v.blink and "Building" in v.line, v)
+v = w.update(True, J(id="p", running=False, success=False), "inactive", pending=True)
+check("… ein Fehlschlag geht vor (rot)", v.color == "red", v)
+import tempfile as _tf  # noqa: E402
+from nico.tray import state as _st  # noqa: E402
+_d = Path(_tf.mkdtemp(prefix="nico-gen-"))
+(_d / "gen1").mkdir(); (_d / "gen2").mkdir()
+(_d / "current").symlink_to(_d / "gen1"); (_d / "next").symlink_to(_d / "gen1")
+_st.CURRENT_SYSTEM, _st.NEXT_SYSTEM = str(_d / "current"), str(_d / "next")
+check("gleiches System: nichts wartet", not _st.next_start_differs())
+(_d / "next").unlink(); (_d / "next").symlink_to(_d / "gen2")
+check("anderes System beim nächsten Start: wartet", _st.next_start_differs())
+_st.NEXT_SYSTEM = str(_d / "fehlt")
+check("ohne Profil: nichts wartet", not _st.next_start_differs())
 v = w.update(True, J(id="e", mode="generation-switch"), "")
 check("Zeitmaschine benannt", v.line == "Generation aktivieren läuft …", v.line)
 v = w.update(True, J(id="f", mode="selfupdate"), "")
@@ -352,7 +370,8 @@ keys = ["tray.title", "tray.statusRunning", "tray.statusStopped", "tray.open", "
         "tray.quit", "tray.starting", "tray.quitRefused", "tray.noTray", "tray.alreadyRunning",
         "errors.ERR_TRAY_NO_ANSWER", "errors.ERR_TRAY_UNSAVED", "tray.jobRebuild",
         "tray.jobGeneration", "tray.jobUpgrade", "tray.running", "tray.runningPhase", "tray.done",
-        "tray.failed", "tray.waiting", "tray.waitSudo", "tray.waitQuestion"]
+        "tray.failed", "tray.waiting", "tray.waitSudo", "tray.waitQuestion",
+        "tray.pending", "tray.switchNow", "tray.switching", "tray.switchDone", "tray.switchFailed"]
 for p in sorted(app.LANG_DIR.glob("*.json")):
     data = json.loads(p.read_text(encoding="utf-8"))
     missing = [k for k in keys if not str(data.get(k, "")).strip()]
