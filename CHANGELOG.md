@@ -23,7 +23,7 @@
 - Importing, creating the flake and copying /etc/nixos stop when the checkpoint before them cannot be made – they used to go ahead without a way back
 - Two tabs or windows saving the same form at the same moment: the second one is asked as for a change from outside, it used to overwrite the first in silence. The flake form now asks too. Settings changed at the same time no longer lose one of the changes
 - ZIP export: an old ZIP backup no longer ends up inside the export. Files beside the config (logs, notes, files excluded from version control) are listed with a box each, none ticked at first, with *All* and *None*; the config files always go in. The automatic backup stays complete
-- Changes picked for the next checkpoint outside NiCo (e.g. `git add -p` in a terminal) are no longer replaced in silence: before a rebuild, a dry run or a checkpoint NiCo asks *Continue / Cancel*; the option list in the background leaves them alone. After updating it may ask once
+- Changes picked for the next checkpoint outside NiCo (e.g. `git add -p` in a terminal) are no longer replaced in silence: before a rebuild, a dry run or a checkpoint NiCo asks *Continue / Cancel*; the option list in the background leaves them alone
 
 ## 0.29.0 (2026-12-19)
 

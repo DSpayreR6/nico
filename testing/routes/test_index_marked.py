@@ -106,6 +106,47 @@ marks = list((cache / "nico").glob("index-*"))
 check("liegt im Cache", len(marks) == 1, marks)
 check("nichts in der Config", not list(cfg.glob("index-*")))
 
+print("\n6. Keine Merkdatei (erster Start nach dem Update, VM-Test 2026-12-20)")
+# An older NiCo staged before a dry run and kept no note: index differs from
+# HEAD, the note is missing. That is no outside selection.
+(cfg / "notes.nix").write_text("{ }\n# vier\n", encoding="utf-8")
+git("add", "--", "notes.nix")
+(cfg / "notes.nix").write_text("{ }\n# fuenf\n", encoding="utf-8")   # like "MM"
+for f in marks:
+    f.unlink()
+check("kein Alarm ohne Merkdatei", client.get("/api/git/index-check").get_json() == {"marked": False})
+check("Merkdatei danach angelegt", len(list((cache / "nico").glob("index-*"))) == 1)
+ok, msg, _ = git_manager.auto_commit(D, "fuenf")
+check("Sicherungspunkt geht durch", ok, msg)
+check("neuester Stand im Sicherungspunkt", "# fuenf" in git("show", "HEAD:notes.nix"))
+
+print("\n7. Echte Auswahl bei vorhandener Merkdatei wird weiter erkannt")
+(cfg / "notes.nix").write_text("{ }\n# sechs\n", encoding="utf-8")
+git("add", "--", "notes.nix")
+check("Merkdatei vorhanden", len(list((cache / "nico").glob("index-*"))) == 1)
+check("Alarm wie bisher", git_manager.index_marked_outside(D))
+git("reset", "-q", "--", "notes.nix")
+check("ohne Auswahl wieder still", not git_manager.index_marked_outside(D))
+
+print("\n8. flake.lock aus dem letzten Sicherungspunkt zurückholen")
+(cfg / "flake.lock").write_text('{ "version": 7 }\n', encoding="utf-8")
+ok, msg, _ = git_manager.auto_commit(D, "lock")
+check("flake.lock im Sicherungspunkt", ok and "flake.lock" in git("ls-files"), msg)
+(cfg / "flake.lock").write_text('{ "version": 7, "neu": 1 }\n', encoding="utf-8")
+(cfg / "notes.nix").write_text("{ }\n# sieben\n", encoding="utf-8")   # a second, unbuilt change
+ok, msg = git_manager.stage_all(D)            # NiCo stages before the build
+check("stage_all vor dem Bau", ok, msg)
+ok, msg = git_manager.restore_from_head(D, "flake.lock")
+check("flake.lock zurückgeholt", ok and '"neu"' not in (cfg / "flake.lock").read_text(), msg)
+check("danach kein Alarm", not git_manager.index_marked_outside(D))
+# Same with a real outside selection beside it: it must stay recognisable.
+(cfg / "flake.lock").write_text('{ "version": 7, "neu": 2 }\n', encoding="utf-8")
+ok, msg = git_manager.stage_all(D)
+(cfg / "other.nix").write_text("{ }\n# fremd\n", encoding="utf-8")
+git("add", "--", "other.nix")                # selection made in a terminal
+ok, msg = git_manager.restore_from_head(D, "flake.lock")
+check("fremde Auswahl bleibt erkennbar", ok and git_manager.index_marked_outside(D), msg)
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FEHLER")

@@ -523,8 +523,17 @@ def index_marked_outside(nixos_dir: str) -> bool:
     # No commit yet: an empty index is nobody's selection.
     if tree == (head or "4b825dc642cb6eb9a060e54bf8d69288fbee4904"):
         return False
+    mark_file = _index_mark_file(nixos_dir)
+    if not mark_file.exists():
+        # No note at all: the first start after the update that brought this
+        # check (an older NiCo staged without keeping a note), or an emptied
+        # cache. Asking here was a false alarm in the middle of an ordinary
+        # checkpoint (VM test 2026-12-20). The index is taken as NiCo's own;
+        # a selection made in a terminal at exactly this moment is the price.
+        remember_index(nixos_dir)
+        return False
     try:
-        mark = _index_mark_file(nixos_dir).read_text(encoding="utf-8").strip()  # outside-config
+        mark = mark_file.read_text(encoding="utf-8").strip()  # outside-config
     except OSError:
         mark = ""
     return tree != mark
@@ -672,9 +681,16 @@ def restore_from_head(nixos_dir: str, rel: str) -> tuple[bool, str]:
         return False, ERR_NO_GIT_REPO
     if not differs_from_head(nixos_dir, rel):
         return True, ""
+    # The checkout also resets the file's index entry, so the index no longer
+    # matches NiCo's note - the next action would ask about a selection
+    # "made outside". Renew the note, but only when the index was NiCo's own
+    # before: a real outside selection must stay recognisable.
+    was_own = not index_marked_outside(nixos_dir)
     rc, out = _run(["checkout", "HEAD", "--", rel], cwd=nixos_dir)
     if rc != 0:
         return False, _err(ERR_GIT_FAILED_OUT, f"git checkout HEAD -- {rel}", out)
+    if was_own:
+        remember_index(nixos_dir)
     return True, ""
 
 
