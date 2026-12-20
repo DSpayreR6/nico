@@ -169,6 +169,12 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
     check("Zeile „Analysing“", pump(4, lambda: menu_labels().get(7, {}).get("label", ("", ""))[1]
                                     == "NixOS-Rebuild läuft: Analysing"), menu_labels().get(7))
     JOB["precheck"] = False
+    JOB["waiting"] = "sudo"
+    check("wartet auf das Passwort: N rot …", watch_n("red"), n_color())
+    check("… und gelb im Wechsel", watch_n("yellow"), n_color())
+    check("Zeile „wartet auf dich“", pump(4, lambda: menu_labels().get(7, {}).get("label", ("", ""))[1]
+                                      == "NiCo wartet auf dich: Passwort"), menu_labels().get(7))
+    JOB["waiting"] = ""
     JOB["job"] = {"id": "j1", "running": True, "success": None, "acked": False,
                   "mode": "switch", "phase": "building"}
     check("Rebuild läuft: N gelb", watch_n("yellow"), n_color())
@@ -301,9 +307,15 @@ J = lambda **kw: dict({"id": "a", "running": True, "success": None, "acked": Fal
                        "phase": None}, **kw)
 v = w.update(True, J(), "inactive")
 check("läuft ohne Phase: gelb, blinkt", (v.color, v.blink, v.line) == ("yellow", True, "NixOS-Rebuild (switch) läuft …"), v)
+v = w.update(True, None, "inactive", waiting="sudo")
+check("wartet auf das Passwort: gelb/rot im Wechsel",
+      (v.color, v.blink, v.blink_color, v.line) == ("yellow", True, "red", "NiCo wartet auf dich: Passwort"), v)
+v = w.update(True, None, "inactive", precheck=True, waiting="question")
+check("Rückfrage geht der Vorab-Analyse vor", v.blink_color == "red" and v.line == "NiCo wartet auf dich: Rückfrage", v)
 v = w.update(True, None, "inactive", precheck=True)
 check("Vorab-Analyse: gelb, blinkt, Analysing",
-      (v.color, v.blink, v.line, v.notes) == ("yellow", True, "NixOS-Rebuild läuft: Analysing", []), v)
+      (v.color, v.blink, v.blink_color, v.line, v.notes)
+      == ("yellow", True, "white", "NixOS-Rebuild läuft: Analysing", []), v)
 v = w.update(True, J(phase="fetching"), "inactive")
 check("mit Phase", v.line == "NixOS-Rebuild (switch) läuft: Fetching", v.line)
 v = w.update(True, J(running=False, success=True), "inactive")
@@ -340,7 +352,7 @@ keys = ["tray.title", "tray.statusRunning", "tray.statusStopped", "tray.open", "
         "tray.quit", "tray.starting", "tray.quitRefused", "tray.noTray", "tray.alreadyRunning",
         "errors.ERR_TRAY_NO_ANSWER", "errors.ERR_TRAY_UNSAVED", "tray.jobRebuild",
         "tray.jobGeneration", "tray.jobUpgrade", "tray.running", "tray.runningPhase", "tray.done",
-        "tray.failed"]
+        "tray.failed", "tray.waiting", "tray.waitSudo", "tray.waitQuestion"]
 for p in sorted(app.LANG_DIR.glob("*.json")):
     data = json.loads(p.read_text(encoding="utf-8"))
     missing = [k for k in keys if not str(data.get(k, "")).strip()]

@@ -3081,6 +3081,8 @@ button:disabled {
   white-space: normal; word-break: normal;
 }
 /* Rebuild logs: result mark in the hash column */
+.rollback-hash.log-ok,
+.rollback-hash.log-failed { font-size: 17px; font-weight: 700; line-height: 1; text-align: center; width: 28px; }
 .rollback-hash.log-ok     { color: var(--green); }
 .rollback-hash.log-failed { color: var(--red); }
 

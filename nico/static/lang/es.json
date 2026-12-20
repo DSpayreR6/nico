@@ -1845,6 +1845,9 @@
   "tray.runningPhase": "{0} en curso: {1}",
   "tray.done": "{0}: correcto",
   "tray.failed": "{0}: ha fallado",
+  "tray.waiting": "NiCo te está esperando: {0}",
+  "tray.waitSudo": "contraseña",
+  "tray.waitQuestion": "pregunta",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo no responde.",
   "errors.ERR_FORM_NOT_LOADED": "El formulario de configuration.nix no está cargado (modo texto): cambia primero al panel.",
   "errors.ERR_TRAY_UNSAVED": "Hay cambios sin guardar en NiCo."

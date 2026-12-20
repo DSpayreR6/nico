@@ -134,8 +134,8 @@ class TrayApp:
     def refresh(self) -> None:
         from .state import fetch_status, upgrade_state
         self.st = status()
-        job, precheck = fetch_status(self.st["port"]) if self.st else (None, False)
-        self.view = self.watch.update(self.st is not None, job, upgrade_state(), precheck)
+        job, precheck, waiting = fetch_status(self.st["port"]) if self.st else (None, False, "")
+        self.view = self.watch.update(self.st is not None, job, upgrade_state(), precheck, waiting)
         title = t(self.tx, "tray.title")
         for note in self.view.notes:
             self.tray.notify(title, note)
@@ -145,9 +145,16 @@ class TrayApp:
         self._show_icon()
 
     def _show_icon(self) -> None:
-        # Blinking: the N yellow and unchanged in turn ("dot" = original).
+        # Blinking: the N in its colour and in blink_color in turn - "white"
+        # is the icon unchanged ("dot"), "red" while NiCo waits for the user.
         v = self.view
-        self.tray.set_icon(v.color, dot=v.blink and self._blink_on)
+        if v.blink and self._blink_on:
+            if v.blink_color == "white":
+                self.tray.set_icon(v.color, dot=True)
+            else:
+                self.tray.set_icon(v.blink_color)
+        else:
+            self.tray.set_icon(v.color)
 
     def tick(self) -> None:
         self._since_poll += 0.7

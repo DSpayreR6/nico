@@ -33,7 +33,10 @@ _INSTANCE = secrets.token_hex(8)
 # every change and every 20 s; one silent for PAGE_STALE seconds (browser
 # crashed, laptop asleep) no longer counts. In memory only.
 PAGE_STALE = 60.0
-_pages: dict[str, tuple[bool, float]] = {}
+# Third field: what the page waits for from the user ("sudo", "question",
+# "" - NiCo Tray shows it, Martin 2026-12-20: green during the password
+# prompt of a rebuild looked like "nothing to do").
+_pages: dict[str, tuple[bool, float, str]] = {}
 _pages_lock = threading.Lock()
 
 
@@ -41,7 +44,18 @@ def unsaved_pages() -> int:
     import time
     now = time.monotonic()
     with _pages_lock:
-        return sum(1 for dirty, seen in _pages.values() if dirty and now - seen < PAGE_STALE)
+        return sum(1 for dirty, seen, _w in _pages.values() if dirty and now - seen < PAGE_STALE)
+
+
+def waiting_for_user() -> str:
+    """What an open page waits for from the user, "" when nothing."""
+    import time
+    now = time.monotonic()
+    with _pages_lock:
+        for _d, seen, waiting in _pages.values():
+            if waiting and now - seen < PAGE_STALE:
+                return waiting
+    return ""
 
 
 # Quitting tells the open pages first (Martin 2026-12-20): a page that only
@@ -56,7 +70,7 @@ def _pages_told(since: float) -> bool:
     import time
     now = time.monotonic()
     with _pages_lock:
-        return all(seen >= since for _d, seen in _pages.values() if now - seen < PAGE_STALE)
+        return all(seen >= since for _d, seen, _w in _pages.values() if now - seen < PAGE_STALE)
 
 
 def _quit_after_pages() -> None:
@@ -668,7 +682,9 @@ def create_app() -> Flask:
                 if data.get("closed"):
                     _pages.pop(tab, None)
                 else:
-                    _pages[tab] = (bool(data.get("dirty")), time.monotonic())
+                    waiting = data.get("waiting")
+                    waiting = waiting if waiting in ("sudo", "question") else ""
+                    _pages[tab] = (bool(data.get("dirty")), time.monotonic(), waiting)
         return jsonify({"ok": True, "quitting": _quit_at is not None})
 
     @app.route("/api/shutdown", methods=["POST"])

@@ -1845,6 +1845,9 @@
   "tray.runningPhase": "{0} выполняется: {1}",
   "tray.done": "{0}: успешно",
   "tray.failed": "{0}: ошибка",
+  "tray.waiting": "NiCo ждёт вас: {0}",
+  "tray.waitSudo": "пароль",
+  "tray.waitQuestion": "вопрос",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo не отвечает.",
   "errors.ERR_FORM_NOT_LOADED": "Форма configuration.nix не загружена (текстовый режим) – сначала переключитесь на панель.",
   "errors.ERR_TRAY_UNSAVED": "В NiCo есть несохранённые изменения."

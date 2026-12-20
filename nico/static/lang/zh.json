@@ -1845,6 +1845,9 @@
   "tray.runningPhase": "{0} 正在运行：{1}",
   "tray.done": "{0}：成功",
   "tray.failed": "{0}：失败",
+  "tray.waiting": "NiCo 正在等你：{0}",
+  "tray.waitSudo": "密码",
+  "tray.waitQuestion": "确认",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo 没有响应。",
   "errors.ERR_FORM_NOT_LOADED": "configuration.nix 的表单未加载（文本模式）——请先切换到面板。",
   "errors.ERR_TRAY_UNSAVED": "NiCo 中还有未保存的更改。"

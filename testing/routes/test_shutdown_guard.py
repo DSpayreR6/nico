@@ -143,11 +143,23 @@ try:
     check("gespeichert: nichts Ungespeichertes mehr", server.unsaved_pages() == 0)
     client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": True}))
     with server._pages_lock:
-        server._pages["tab-a"] = (True, server._pages["tab-a"][1] - server.PAGE_STALE - 1)
+        server._pages["tab-a"] = (True, server._pages["tab-a"][1] - server.PAGE_STALE - 1, "")
     check("stumme Seite zählt nach einer Minute nicht mehr", server.unsaved_pages() == 0)
     client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": True}))
     client.post("/api/page/state", headers=TA, data=json.dumps({"closed": True}))
     check("geschlossene Seite ist weg", "tab-a" not in server._pages)
+    client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": False, "waiting": "sudo"}))
+    check("Seite wartet auf das Passwort", server.waiting_for_user() == "sudo", server.waiting_for_user())
+    check("… im Status für NiCo Tray",
+          client.get("/api/rebuild/status").get_json().get("waiting") == "sudo")
+    client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": False, "waiting": "rm -rf"}))
+    check("fremder Wert wird nicht übernommen", server.waiting_for_user() == "")
+    client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": False, "waiting": "question"}))
+    with server._pages_lock:
+        d0, s0, w0 = server._pages["tab-a"]
+        server._pages["tab-a"] = (d0, s0 - server.PAGE_STALE - 1, w0)
+    check("stumme Seite wartet nach einer Minute nicht mehr", server.waiting_for_user() == "")
+    client.post("/api/page/state", headers=TA, data=json.dumps({"closed": True}))
     r = client.post("/api/page/state", headers={"Content-Type": "application/json"},
                     data=json.dumps({"dirty": True}))
     check("ohne Token abgelehnt", r.status_code == 403, r.status_code)

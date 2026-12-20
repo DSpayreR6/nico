@@ -65,6 +65,12 @@ try:
     time.sleep(11)
     check("keine Meldung, solange NiCo antwortet", DONE not in js("return document.body.innerText;"))
 
+    print("1b. Passwortfenster: die Seite meldet „wartet auf dich“ (NiCo Tray gelb/rot)")
+    js("window._pw = promptSudoPassword();")
+    check("sofort gemeldet", wait(lambda: nico_server.waiting_for_user() == "sudo", 3), nico_server.waiting_for_user())
+    js("document.getElementById('sudo-cancel-btn').click();")
+    check("Abbrechen nimmt es zurück", wait(lambda: nico_server.waiting_for_user() == "", 3), nico_server.waiting_for_user())
+
     print("2. NiCo beendet (angekündigt, wie aus NiCo Tray)")
     nico_server._quit_at = time.monotonic()
     t0 = time.time()

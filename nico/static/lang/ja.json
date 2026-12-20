@@ -1845,6 +1845,9 @@
   "tray.runningPhase": "{0} 実行中：{1}",
   "tray.done": "{0}：成功",
   "tray.failed": "{0}：失敗",
+  "tray.waiting": "NiCo があなたを待っています：{0}",
+  "tray.waitSudo": "パスワード",
+  "tray.waitQuestion": "確認",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo が応答しません。",
   "errors.ERR_FORM_NOT_LOADED": "configuration.nix のフォームが読み込まれていません（テキストモード）。先にパネルに切り替えてください。",
   "errors.ERR_TRAY_UNSAVED": "NiCo に保存されていない変更があります。"

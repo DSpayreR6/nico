@@ -18,9 +18,11 @@ function promptSudoPassword() {
     input.value = '';
     errEl.classList.add('hidden');
     overlay.classList.remove('hidden');
+    setPageWaiting('sudo');                 // NiCo Tray: yellow/red
     setTimeout(() => input.focus(), 50);
 
     function cleanup() {
+      setPageWaiting('');
       overlay.classList.add('hidden');
       okBtn.removeEventListener('click', onOk);
       cancelBtn.removeEventListener('click', onCancel);
@@ -599,7 +601,8 @@ async function _rebuildPrecheck(hostname, opts) {
         </div>
       </div>`;
     document.body.appendChild(dlg);
-    const done = val => { dlg.remove(); resolve(val); };
+    setPageWaiting('question');             // NiCo Tray: yellow/red
+    const done = val => { setPageWaiting(''); dlg.remove(); resolve(val); };
     dlg.querySelector('#_rpc-safe')?.addEventListener('click', () => done({ safeMode: true, fetchMib }));
     dlg.querySelector('#_rpc-go').addEventListener('click', () => done({ safeMode: !!opts.safeMode, fetchMib }));
     dlg.querySelector('#_rpc-cancel').addEventListener('click', () => done(null));

@@ -2238,10 +2238,13 @@ def register(app, ctx):
         whether the forecast before a rebuild runs ("precheck": NiCo Tray
         shows it as the rebuild's first phase, VM test 2026-12-20)."""
         precheck = _holder == "precheck" and _start_lock.locked()
+        # A question of the page the user has to answer (password, building
+        # from source): NiCo Tray alternates yellow and red (server._pages).
+        from .. import server as _server
+        waiting = _server.waiting_for_user()
         with _job_cv:
-            if _job is None:
-                return jsonify({"job": None, "precheck": precheck})
-            return jsonify({"job": _job_public(_job), "precheck": precheck})
+            job = _job_public(_job) if _job is not None else None
+        return jsonify({"job": job, "precheck": precheck, "waiting": waiting})
 
     @app.route("/api/rebuild/verbose", methods=["POST"])
     def rebuild_verbose():

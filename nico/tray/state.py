@@ -29,15 +29,17 @@ PHASES = {"analysing": "Analysing", "evaluating": "Evaluating", "fetching": "Fet
           "building": "Building", "activating": "Activating"}
 
 
-def fetch_status(port: int) -> tuple[dict | None, bool]:
-    """NiCo's current or last job (None without one or without an answer)
-    and whether the forecast before a rebuild runs."""
+def fetch_status(port: int) -> tuple[dict | None, bool, str]:
+    """NiCo's current or last job (None without one or without an answer),
+    whether the forecast before a rebuild runs, and what a page waits for
+    from the user ("sudo", "question" or "")."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/rebuild/status", timeout=3) as r:
             d = json.loads(r.read().decode("utf-8"))
     except (urllib.error.URLError, OSError, ValueError):
-        return None, False
-    return d.get("job"), bool(d.get("precheck"))
+        return None, False, ""
+    w = d.get("waiting")
+    return d.get("job"), bool(d.get("precheck")), w if w in ("sudo", "question") else ""
 
 
 def upgrade_state() -> str:
@@ -65,9 +67,10 @@ def job_label_key(mode: str) -> tuple[str, list]:
 @dataclass
 class View:
     color: str                      # grey, green, yellow, red
-    blink: bool = False
+    blink: bool = False             # in turn with blink_color
     line: str | None = None         # status line while running / after a failure
     notes: list = field(default_factory=list)
+    blink_color: str = "white"      # "white" = the icon unchanged
 
 
 class Watch:
@@ -83,7 +86,7 @@ class Watch:
         return self.t(key, *args)
 
     def update(self, nico_runs: bool, job: dict | None, upgrade: str,
-               precheck: bool = False) -> View:
+               precheck: bool = False, waiting: str = "") -> View:
         notes: list = []
 
         # NiCo's job
@@ -116,6 +119,11 @@ class Watch:
             self.upgrade_failed = False      # reset or a later run succeeded
         self.upgrade_was_running = up_running
 
+        if waiting:
+            # The user has to act (Martin 2026-12-20): yellow and red in
+            # turn - plain red means "failed", plain yellow blinking "works".
+            what = self.t("tray.waitSudo" if waiting == "sudo" else "tray.waitQuestion")
+            return View("yellow", True, self.t("tray.waiting", what), notes, blink_color="red")
         if job_running:
             phase = PHASES.get(job.get("phase") or "")
             label = self._label(job.get("mode", ""))

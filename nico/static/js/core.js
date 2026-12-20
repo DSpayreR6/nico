@@ -97,6 +97,14 @@ const NICO_TAB = (crypto.randomUUID ? crypto.randomUUID()
 // (restartNico has its own wait).
 let _pageDirtySent = null, _pageSentAt = 0, _pageMissed = 0, _nicoGone = false;
 let nicoLeaving = false;
+// What this page waits for from the user (NiCo Tray shows it, Martin
+// 2026-12-20): "sudo" while the password is asked, "question" while the
+// build-from-source question is open. Set by rebuild.js, sent at once.
+let _pageWaiting = '', _pageWaitingSent = '';
+function setPageWaiting(kind) {
+  _pageWaiting = kind || '';
+  reportPageState();
+}
 function showNicoGone(key = 'quit.done') {
   if (_nicoGone) return;
   _nicoGone = true;
@@ -110,12 +118,13 @@ function reportPageState(closed = false) {
   }
   const dirty = typeof Sidebar !== 'undefined' && !!Sidebar.hasUnsaved?.();
   // 4 s, not 5: with the 5 s timer a hair early, 5 would skip every other beat.
-  if (!closed && dirty === _pageDirtySent && Date.now() - _pageSentAt < 4000) return;
-  _pageDirtySent = dirty; _pageSentAt = Date.now();
+  if (!closed && dirty === _pageDirtySent && _pageWaiting === _pageWaitingSent
+      && Date.now() - _pageSentAt < 4000) return;
+  _pageDirtySent = dirty; _pageWaitingSent = _pageWaiting; _pageSentAt = Date.now();
   csrfFetch('/api/page/state', {
     method: 'POST', keepalive: true,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dirty, closed }),
+    body: JSON.stringify({ dirty, closed, waiting: _pageWaiting }),
   }).then(async r => {
     _pageMissed = 0;
     const d = await r.json().catch(() => null);

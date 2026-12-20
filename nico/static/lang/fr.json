@@ -1845,6 +1845,9 @@
   "tray.runningPhase": "{0} en cours : {1}",
   "tray.done": "{0} : réussi",
   "tray.failed": "{0} : échec",
+  "tray.waiting": "NiCo t’attend : {0}",
+  "tray.waitSudo": "mot de passe",
+  "tray.waitQuestion": "question",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo ne répond pas.",
   "errors.ERR_FORM_NOT_LOADED": "Le formulaire de configuration.nix n’est pas chargé (mode texte) – passe d’abord au panneau.",
   "errors.ERR_TRAY_UNSAVED": "Des modifications ne sont pas encore enregistrées dans NiCo."

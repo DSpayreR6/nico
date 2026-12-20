@@ -1845,6 +1845,9 @@
   "tray.runningPhase": "{0} running: {1}",
   "tray.done": "{0}: succeeded",
   "tray.failed": "{0}: failed",
+  "tray.waiting": "NiCo is waiting for you: {0}",
+  "tray.waitSudo": "password",
+  "tray.waitQuestion": "question",
   "errors.ERR_TRAY_NO_ANSWER": "NiCo does not answer.",
   "errors.ERR_FORM_NOT_LOADED": "The form of configuration.nix is not loaded (text mode) – please switch to the panel first.",
   "errors.ERR_TRAY_UNSAVED": "Something in NiCo is not saved yet."
