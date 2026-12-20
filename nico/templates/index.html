@@ -186,6 +186,8 @@
                       data-i18n="header.nixosDryRun">Dry-Run</button>
               <button id="nixos-rebuild-btn"  class="nixos-action nixos-red"
                       data-i18n="header.nixosRebuild">Rebuild</button>
+              <button id="nixos-logs-btn"     class="nixos-action nixos-red"
+                      data-i18n="header.nixosLogs">Rebuild-Logs</button>
               <button id="nixos-git-push-btn" class="nixos-action nixos-blue hidden"
                       data-i18n="header.nixosGitPush">Hochladen (Push)</button>
               <button id="nixos-git-pull-btn" class="nixos-action nixos-blue hidden"
@@ -2158,17 +2160,7 @@
               </div>
               <div class="settings-group-body">
 
-            <label class="toggle-row" for="setting-rebuild-log">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.rebuildLog">Rebuild-Log immer schreiben</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.rebuildLogInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-rebuild-log">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
-            <label class="toggle-row" for="setting-rebuild-terminal" style="margin-top:8px">
+            <label class="toggle-row" for="setting-rebuild-terminal">
               <span class="settings-label">
                 <span data-i18n="admin.settings.rebuildTerminal">Rebuild in Terminal-Fenster öffnen</span>
                 <button type="button" class="info-tip" data-tip="admin.settings.rebuildTerminalInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>

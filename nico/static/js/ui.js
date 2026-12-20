@@ -109,8 +109,9 @@ function _renderDiff(data, emptyText = null) {
 }
 
 // ── Generic content viewer ─────────────────────────────────────────────────
-function openViewer(title, html) {
+function openViewer(title, html, { list = false } = {}) {
   document.getElementById('viewer-title').textContent = title;
+  document.getElementById('viewer-content').classList.toggle('viewer-list', list);
   document.getElementById('viewer-content').innerHTML = html;
   document.getElementById('viewer-overlay').classList.remove('hidden');
 }
@@ -640,6 +641,7 @@ function bindUI() {
     on('nixos-rebuild-btn',  'click', () => { close(); openRebuild('switch'); });
     on('nixos-git-push-btn', 'click', () => { close(); gitPushManual(); });
     on('nixos-git-pull-btn', 'click', () => { close(); gitPullManual(); });
+    on('nixos-logs-btn',     'click', () => { close(); openRebuildLogs(); });
     on('nixos-diff-btn',     'click', () => { close(); openDiff('HEAD~1', 'HEAD', t('diff.lastCommitTitle')); });
   })();
 

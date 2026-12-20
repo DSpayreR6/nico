@@ -442,3 +442,13 @@ Formular nicht geladen; Rebuild und Dry-Run kommen bis zum Validator-Fenster
 ohne Fehlermeldung; „Flake anlegen“ braucht das Formular und sagt
 `ERR_FORM_NOT_LOADED`. Scheitert auf 94b48ee mit 3 Fehlern. Standard-Profil,
 Port 8862.
+
+## test_rebuild_logs_ui.py
+
+Rebuild-Logs (Log-Archiv, manifest 0.31.0 Teil 1, 2026-12-20), 12 Prüfungen:
+leeres Archiv zeigt den Hinweis; NixOS-Aktionen → „Rebuild-Logs“ listet
+neueste zuerst mit ✓/✗, Modus, Host, Datum und Größe, Zeilen wie in der
+Zeitmaschine (`rollback-item`); „Anzeigen“ öffnet das Log im Betrachter,
+Titel mit Datum; der Schalter „Rebuild-Log immer schreiben“ ist weg.
+`SHOT=<pfad>` speichert ein Bildschirmfoto der Liste. Standard-Profil, Port
+8863. Gegenstück ohne Browser: `testing/routes/test_rebuild_logs.py`.

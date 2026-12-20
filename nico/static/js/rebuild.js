@@ -1321,18 +1321,8 @@ function attachRebuildMonitor(fromIndex = 0) {
       }
       if (msg.log_written) {
         logBtn.classList.remove('hidden');
-        logBtn.onclick = async () => {
-          try {
-            const res  = await csrfFetch('/api/rebuild/log');
-            const text = await res.text();
-            const pre  = document.createElement('pre');
-            pre.style.margin = '0';
-            pre.textContent  = text;
-            openViewer(t('rebuild.openLog'), pre.outerHTML);
-          } catch {
-            showToast(t('toast.error'), 'error');
-          }
-        };
+        // This run's log from the archive, not "the newest" (rebuildlog.py).
+        logBtn.onclick = () => showRebuildLog(msg.log_name || '');
       }
       es.close();
       _rebuildES = null;
@@ -2097,3 +2087,59 @@ async function runSaveAndDryRun() {
   _showDryRunResult(output, data, _dryRunHostHeader(body));
 }
 
+
+// ── Rebuild logs (archive, manifest 0.31.0 part 1, Martin 2026-12-20) ────────
+// Every rebuild keeps its own log; the last ten stay (rebuildlog.py). The
+// list uses the rows of the time machine (rollback-item), the log opens in
+// the viewer.
+
+/** One log in the viewer; `name` from the archive, '' = the newest. */
+async function showRebuildLog(name, title = t('rebuild.openLog')) {
+  try {
+    const res = await fetch('/api/rebuild/log' + (name ? '?name=' + encodeURIComponent(name) : ''));
+    if (!res.ok) {
+      const d = await res.json().catch(() => null);
+      showToast(tErr(d?.error) || t('toast.error'), 'error');
+      return;
+    }
+    const pre = document.createElement('pre');
+    pre.style.margin = '0';
+    pre.textContent  = await res.text();
+    openViewer(title, pre.outerHTML);
+  } catch {
+    showToast(t('toast.error'), 'error');
+  }
+}
+
+function _logSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function openRebuildLogs() {
+  const data = await fetch('/api/rebuild/logs').then(r => r.json()).catch(() => null);
+  if (!data) { showToast(t('toast.error'), 'error'); return; }
+  const logs = Array.isArray(data.logs) ? data.logs : [];
+  const rows = logs.map(l => {
+    const ok = l.result === 'ok', legacy = l.result === 'legacy';
+    const what = legacy ? t('logs.legacy')
+      : [l.mode, l.host].filter(Boolean).join(' · ') + ' · ' + t(ok ? 'logs.ok' : 'logs.failed');
+    const cls = legacy ? '' : (ok ? ' log-ok' : ' log-failed');
+    return `<div class="rollback-item">
+      <span class="rollback-hash${cls}">${legacy ? '–' : (ok ? '✓' : '✗')}</span>
+      <span class="rollback-msg" title="${escHtml(what)}">${escHtml(what)}</span>
+      <span class="rollback-date">${escHtml(l.date)} · ${escHtml(_logSize(l.size))}</span>
+      <button type="button" class="rollback-btn" data-log="${escHtml(l.name)}">${escHtml(t('logs.show'))}</button>
+    </div>`;
+  }).join('');
+  const body = logs.length
+    ? `<p class="hint" style="margin:0 0 10px">${escHtml(t('logs.intro', data.keep || 10))}</p><div class="rollback-list">${rows}</div>`
+    : `<p class="hint">${escHtml(t('logs.empty'))}</p>`;
+  openViewer(t('logs.title'), body, { list: true });
+  document.querySelectorAll('#viewer-content [data-log]').forEach(btn =>
+    btn.addEventListener('click', () => {
+      const l = logs.find(x => x.name === btn.dataset.log);
+      showRebuildLog(btn.dataset.log, `${t('logs.title')} – ${l ? l.date : ''}`);
+    }));
+}

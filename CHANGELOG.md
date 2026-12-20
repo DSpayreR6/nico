@@ -4,7 +4,11 @@
 
 ### New Features
 
+- Rebuild logs are kept: every rebuild – a successful one too – leaves its own log, the last ten are listed under NixOS actions → Rebuild logs with date, mode, host and result. The setting "Always write the rebuild log" is gone
+
 ### Bug Fixes
+
+- Rebuild, flake update and dry run no longer stop without a word when configuration.nix was opened in text mode
 
 ## 0.30.0 (2026-12-20)
 

@@ -160,6 +160,7 @@
             <li>可选择<strong>在终端窗口中运行</strong>，并在 rebuild 完成后关机，也可先上传配置再关机。</li>
           </ul>
           <p>如果在管理区启用<strong>Rebuild 前分析</strong>，NiCo 会先检查需要下载和编译的内容，监视器从一开始就会显示下载大小。若有软件包需要在本机从源码构建，会先询问并提供安全 rebuild。开始前会多花几秒。</p>
+          <p>每次 Rebuild 都会留下<strong>日志</strong>，成功的也一样。最近十个位于 <strong>NixOS 操作 → Rebuild 日志</strong>，显示日期、模式和结果；更早的由 NiCo 删除。每个日志最多 5 MB，解释错误的行总是在最上面。文件位于 <code>~/.cache/nico/logs/</code>。</p>
         </div>
 
         <div class="subchapter" id="k3-4">

@@ -160,6 +160,7 @@
             <li><strong>Ejecutar en ventana de terminal</strong> y apagar al terminar el rebuild, opcionalmente después de subir la configuración.</li>
           </ul>
           <p>Si activas <strong>Análisis antes de la recompilación</strong> en administración, NiCo comprueba qué debe descargar y qué debe compilar. El monitor muestra el tamaño de la descarga desde el principio. Si un paquete necesita compilarse en este equipo, NiCo pregunta antes y ofrece el rebuild seguro. El inicio tarda unos segundos más.</p>
+          <p>Cada Rebuild deja su <strong>log</strong>, también uno correcto. Los diez últimos están en <strong>Acciones de NixOS → Logs de Rebuild</strong>, con fecha, modo y resultado; NiCo borra los anteriores. Un log ocupa como máximo 5 MB, y las líneas que explican un error están siempre arriba. Los archivos están en <code>~/.cache/nico/logs/</code>.</p>
         </div>
 
         <div class="subchapter" id="k3-4">

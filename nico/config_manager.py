@@ -115,7 +115,6 @@ DEFAULT_APP_SETTINGS = {
     "language": "",  # empty = nothing chosen, the browser language applies
     "theme": "auto",
     "code_view_plain": False,
-    "rebuild_log": False,
     "section_filter": "all",
     "git_sync": True,
     "git_status_only": False,

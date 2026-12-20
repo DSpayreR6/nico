@@ -1452,9 +1452,7 @@ def register(app, ctx):
         if not isinstance(verbose, bool):
             verbose = bool(app_settings.get("rebuild_verbose", False))
 
-        rebuild_log_on      = bool(app_settings.get("rebuild_log", False))
         prefetch_dry_run_on = bool(app_settings.get("prefetch_dry_run", True))
-        log_path       = config_manager.REBUILD_LOG_FILE
         # Snapshot before the build so only what this run broke is reported.
         units_before   = failed_unit_names()
         # For the summary window afterwards (rebuildsummary.py): which system
@@ -1864,10 +1862,14 @@ def register(app, ctx):
                             yield _emit_phase('activating', True)
                 proc.wait()
                 success = proc.returncode == 0
-                log_written = False
-                if not success or rebuild_log_on:
-                    log_written = _write_rebuild_log(log_path, log_lines, err_lines)
-                if not success:
+                # Every run into the archive (rebuildlog.py, Martin
+                # 2026-12-20) - the setting "always write the log" is gone.
+                from .. import rebuildlog
+                rebuildlog.migrate_legacy()
+                log_path = rebuildlog.new_path(mode, hostname if use_flake else "", success)
+                log_written = _write_rebuild_log(log_path, log_lines, err_lines)
+                rebuildlog.prune()
+                if not success and log_written:
                     yield f"data: {_json.dumps({'type': 'output', 'line': f'── log saved: {log_path} ──'})}\n\n"
                 # Asked in both outcomes: a unit that fails quietly after a
                 # successful rebuild is the one nobody notices.
@@ -1904,7 +1906,7 @@ def register(app, ctx):
                         "allowed": summary_allowed, "old": old_system,
                         "new": rebuildsummary.system_after(mode) if summary_allowed else "",
                     })
-                yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'explain': explained, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during, 'lock_restorable': lock_restorable})}\n\n"
+                yield f"data: {_json.dumps({'type': 'done', 'success': success, 'exit_code': proc.returncode, 'log_written': log_written, 'log_name': log_path.name if log_written else '', 'failed_units': units, 'error_lines': err_lines.lines, 'error_lines_dropped': err_lines.dropped, 'explain': explained, 'activated_with_warnings': activated_warn, 'unrestarted_units': activation.units if activated_warn else [], 'changed_during': changed_during, 'lock_restorable': lock_restorable})}\n\n"
             except FileNotFoundError:
                 msg = "ERR_NO_NIXOS_REBUILD"   # translated in the interface
                 yield f"data: {_json.dumps({'type': 'error', 'message': msg})}\n\n"
@@ -2368,18 +2370,28 @@ def register(app, ctx):
             },
         )
 
+    @app.route("/api/rebuild/logs")
+    def rebuild_logs():
+        """The archive of rebuild logs, newest first (rebuildlog.py)."""
+        from .. import rebuildlog
+        return jsonify({"logs": rebuildlog.list_logs(), "keep": rebuildlog.KEEP})
+
     @app.route("/api/rebuild/log")
     def rebuild_log():
-        """Return the last nixos-rebuild log as plain text."""
+        """One rebuild log as plain text: `name` from the archive, without
+        it the newest."""
         nixos_dir, err = _require_setup()
         if err:
             return err
-        log_path = config_manager.REBUILD_LOG_FILE
-        if not log_path.exists():
+        from .. import rebuildlog
+        name = request.args.get("name", "")
+        log_path = rebuildlog.path_of(name) if name else rebuildlog.latest()
+        if log_path is None and not name:
             # Fall back to the pre-2026-09-12 location inside the config dir,
             # so an existing log stays readable after the move.
-            log_path = Path(nixos_dir) / "nixos-rebuild.log"
-        if not log_path.exists():
+            old = Path(nixos_dir) / "nixos-rebuild.log"
+            log_path = old if old.is_file() else None
+        if log_path is None or not log_path.exists():
             return jsonify({"error": "ERR_NO_LOG"}), 404
         try:
             content = log_path.read_text(encoding="utf-8", errors="replace")  # outside-config

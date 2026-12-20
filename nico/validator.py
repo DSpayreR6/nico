@@ -3428,10 +3428,10 @@ def _rule_git_large_log(nixos_dir: str, config: dict, is_flake: bool,
         message=f"nixos-rebuild.log ist {size_mb:.0f} MB groß.", message_key="validator.f.git_large_log", params=[f"{size_mb:.0f}"],
         detail=(f"Pfad: {log_path}\nDie Datei enthält nur Rebuild-Ausgabe und kann bedenkenlos "
                 f"gelöscht werden. NiCo schreibt das Log inzwischen nach "
-                f"{_cm.REBUILD_LOG_FILE} – diese Datei hier stammt aus einer "
+                f"{_cm.REBUILD_LOG_FILE.parent / 'logs'} – diese Datei hier stammt aus einer "
                 f"früheren Version."),
         detail_key="validator.d.git_large_log",
-        detail_params=[str(log_path), str(_cm.REBUILD_LOG_FILE)],
+        detail_params=[str(log_path), str(_cm.REBUILD_LOG_FILE.parent / "logs")],
     )]
 
 

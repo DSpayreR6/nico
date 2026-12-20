@@ -101,7 +101,7 @@ try:
     print("2. Rubriken")
     check("beim Öffnen alle fünf zu", groups() == [True] * 5, groups())
     check("zugeklappt: Schalter nicht sichtbar",
-          not d.find_element(By.ID, "setting-rebuild-log").find_element(By.XPATH, "..").is_displayed())
+          not d.find_element(By.ID, "setting-rebuild-terminal").find_element(By.XPATH, "..").is_displayed())
     open_group(2)
     check("Klick öffnet nur diese Rubrik", groups() == [True, True, False, True, True], groups())
     d.find_elements(By.CSS_SELECTOR, f"{PANEL} .settings-group-toggle")[0].send_keys(Keys.ENTER)
@@ -112,25 +112,25 @@ try:
 
     print("3. ⓘ")
     open_group(2)
-    t = tip("admin.settings.rebuildLogInfo")
+    t = tip("admin.settings.rebuildTerminalInfo")
     ActionChains(d).move_to_element(t).perform()
     time.sleep(0.3)
-    check("Hover zeigt den Text aus der Sprachdatei", popup() == LANG["admin.settings.rebuildLogInfo"], popup())
+    check("Hover zeigt den Text aus der Sprachdatei", popup() == LANG["admin.settings.rebuildTerminalInfo"], popup())
     ActionChains(d).move_to_element(d.find_element(By.CSS_SELECTOR, f"{PANEL} .settings-scope-hint")).perform()
     time.sleep(0.3)
     check("Wegbewegen blendet aus", popup() is None, popup())
 
-    before = settings().get("rebuild_log", False)
-    checked = d.execute_script("return document.getElementById('setting-rebuild-log').checked")
+    before = settings().get("rebuild_terminal", False)
+    checked = d.execute_script("return document.getElementById('setting-rebuild-terminal').checked")
     t.click()
     time.sleep(0.4)
-    check("Klick hält den Text", popup() == LANG["admin.settings.rebuildLogInfo"], popup())
+    check("Klick hält den Text", popup() == LANG["admin.settings.rebuildTerminalInfo"], popup())
     ActionChains(d).move_to_element(d.find_element(By.CSS_SELECTOR, f"{PANEL} .settings-scope-hint")).perform()
     time.sleep(0.3)
     check("festgehalten bleibt er beim Wegbewegen", popup() is not None)
     check("Schalter nicht umgelegt",
-          d.execute_script("return document.getElementById('setting-rebuild-log').checked") == checked
-          and settings().get("rebuild_log", False) == before)
+          d.execute_script("return document.getElementById('setting-rebuild-terminal').checked") == checked
+          and settings().get("rebuild_terminal", False) == before)
     d.find_element(By.CSS_SELECTOR, f"{PANEL} .settings-scope-hint").click()
     time.sleep(0.3)
     check("Klick daneben schließt", popup() is None, popup())
@@ -154,8 +154,7 @@ try:
     check("jedes ⓘ hat einen Text", missing == [], missing)
 
     print("4. Schalter speichern")
-    for cb, key in (("setting-rebuild-log", "rebuild_log"),
-                    ("setting-rebuild-terminal", "rebuild_terminal")):
+    for cb, key in (("setting-rebuild-terminal", "rebuild_terminal"),):
         old = bool(settings().get(key, False))
         d.find_element(By.ID, cb).find_element(By.XPATH, "..").click()
         time.sleep(0.8)
@@ -167,10 +166,10 @@ try:
     check("show_flake_lock gespeichert", bool(settings().get("show_flake_lock", False)) == (not old))
     # A label without `for` works on its first labelable element – that
     # would be the ⓘ button, not the switch (found 2026-11-25).
-    old = bool(settings().get("rebuild_log", False))
-    d.find_element(By.CSS_SELECTOR, "label[for=setting-rebuild-log] [data-i18n]").click()
+    old = bool(settings().get("rebuild_terminal", False))
+    d.find_element(By.CSS_SELECTOR, "label[for=setting-rebuild-terminal] [data-i18n]").click()
     time.sleep(0.8)
-    check("Klick auf die Bezeichnung legt den Schalter um", bool(settings().get("rebuild_log", False)) == (not old))
+    check("Klick auf die Bezeichnung legt den Schalter um", bool(settings().get("rebuild_terminal", False)) == (not old))
     check("alle Zeilen mit for", d.execute_script(f"return document.querySelectorAll('{PANEL} label.toggle-row:not([for])').length") == 0)
 
     print("5. Sichtbare Sektionen")

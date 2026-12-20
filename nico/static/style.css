@@ -3073,6 +3073,16 @@ button:disabled {
 }
 
 .rollback-item:hover { border-color: var(--surface2); }
+/* Rebuild logs: a list, not output - the viewer drops its code look for it
+   (rebuild.js openRebuildLogs). */
+.viewer-content.viewer-list {
+  background: none; border: none; padding: 0;
+  font-family: inherit; font-size: 13px;
+  white-space: normal; word-break: normal;
+}
+/* Rebuild logs: result mark in the hash column */
+.rollback-hash.log-ok     { color: var(--green); }
+.rollback-hash.log-failed { color: var(--red); }
 
 .rollback-hash {
   font-family: var(--mono);

@@ -202,7 +202,7 @@ def register(app, ctx):
         """Merge settings into app settings (~/.config/nico/settings.json)."""
         if err := _check_csrf(): return err
 
-        _APP_KEYS = frozenset({"language", "theme", "code_view_plain", "rebuild_log", "hidden_sections", "section_filter", "show_flake_lock", "default_host", "rebuild_terminal", "rebuild_safe", "rebuild_safe_jobs", "rebuild_safe_cores", "rebuild_verbose", "rebuild_more_open", "rebuild_summary", "prefetch_dry_run", "git_sync", "git_status_only",
+        _APP_KEYS = frozenset({"language", "theme", "code_view_plain", "hidden_sections", "section_filter", "show_flake_lock", "default_host", "rebuild_terminal", "rebuild_safe", "rebuild_safe_jobs", "rebuild_safe_cores", "rebuild_verbose", "rebuild_more_open", "rebuild_summary", "prefetch_dry_run", "git_sync", "git_status_only",
                                "read_host_validator", "read_host_hardware", "read_host_generations",
                                "read_host_profile", "read_net_channels",
                                "read_host_options", "options_asked"})
@@ -709,7 +709,7 @@ def register(app, ctx):
         from flask import send_file
         import io
 
-        _EXPORTABLE = {"language", "theme", "code_view_plain", "rebuild_log", "hidden_sections", "section_filter"}
+        _EXPORTABLE = {"language", "theme", "code_view_plain", "hidden_sections", "section_filter"}
         all_settings = config_manager.get_app_settings()
         exported = {k: v for k, v in all_settings.items() if k in _EXPORTABLE}
 
@@ -727,7 +727,7 @@ def register(app, ctx):
         """
         import json as _json
 
-        _IMPORTABLE = {"language", "theme", "code_view_plain", "rebuild_log", "hidden_sections", "section_filter"}
+        _IMPORTABLE = {"language", "theme", "code_view_plain", "hidden_sections", "section_filter"}
 
         if err := _check_csrf(): return err
 
