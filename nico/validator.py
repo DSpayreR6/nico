@@ -237,6 +237,11 @@ ALL_RULES: list[Rule] = [
          "Meldet GNOME und KDE nebeneinander ohne festgelegte SSH-Passwortabfrage – "
          "beide bringen eine eigene mit, NixOS lehnt den Rebuild dann ab.",
          "error"),
+    Rule("gnome_tray_appindicator",
+         "NiCo Tray unter GNOME",
+         "Meldet GNOME mit Updates vom Remote-Repository ohne die Erweiterung AppIndicator – "
+         "ohne sie zeigt GNOME das Symbol von NiCo Tray nicht.",
+         "info"),
     Rule("state_version_per_host",
          "System-State-Version pro Host",
          "Meldet eine system.stateVersion in der gemeinsamen Basis-Config einer Flake mit "
@@ -2570,6 +2575,50 @@ def _rule_desktop_ssh_askpass(nixos_dir: str, config: dict, is_flake: bool,
     )]
 
 
+def _rule_gnome_tray_appindicator(nixos_dir: str, config: dict, is_flake: bool,
+                                  host: str | None = None) -> list[Finding]:
+    """GNOME + updates from the remote repository, no AppIndicator extension
+    (manifest N5, Martin 2026-12-20). GNOME shows no tray icons by itself;
+    NiCo Tray then still sends its notifications, but the menu (search,
+    install, switch now) is out of reach. Only together with the updates -
+    any other GNOME user would be bothered for nothing. A hint, never more:
+    a warning would stop the update itself (update.install). Any mention of
+    "appindicator" counts - package, Home Manager, a Nix-Brick.
+    """
+    from . import nix_parser as _np
+    from .importer import _blank_comments
+    gnome = upgrade = indicator = False
+    for _path, _rel, content in _scoped_nix_files(nixos_dir, host):
+        if "appindicator" in content.lower():
+            indicator = True
+        for a in _np.assignments(content):
+            p = tuple(a.path)
+            if p not in (("services", "desktopManager", "gnome", "enable"),
+                         ("services", "xserver", "desktopManager", "gnome", "enable"),
+                         ("system", "autoUpgrade", "enable")):
+                continue
+            value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
+            if _np.extract_bool(value) is True:
+                if p[-2] == "gnome":
+                    gnome = True
+                else:
+                    upgrade = True
+    if not (gnome and upgrade) or indicator:
+        return []
+    return [Finding(
+        rule_id="gnome_tray_appindicator",
+        severity="info",
+        message="GNOME: NiCo Tray braucht die Erweiterung AppIndicator.",
+        message_key="validator.f.gnome_tray_appindicator",
+        detail="GNOME zeigt Symbole in der Leiste nur mit einer Erweiterung. Ohne sie kommen "
+               "die Meldungen von NiCo Tray an, das Menü (Updates suchen, installieren, "
+               "umstellen) aber nicht. Abhilfe: im Panel unter Programme das Paket "
+               "gnomeExtensions.appindicator hinzufügen, nach dem Rebuild in der App "
+               "„Erweiterungen“ einschalten.",
+        detail_key="validator.d.gnome_tray_appindicator",
+    )]
+
+
 def _rule_state_version_missing(nixos_dir: str, config: dict, is_flake: bool,
                                 host: str | None = None) -> list[Finding]:
     """Report a config without any system.stateVersion.
@@ -4188,6 +4237,7 @@ _RULE_FNS: dict[str, object] = {
     "kernel_latest_modules": _rule_kernel_latest_modules,
     "flatpak_no_portal": _rule_flatpak_no_portal,
     "desktop_ssh_askpass": _rule_desktop_ssh_askpass,
+    "gnome_tray_appindicator": _rule_gnome_tray_appindicator,
     "state_version_per_host": _rule_state_version_per_host,
     "hm_state_version_match": _rule_hm_state_version_match,
     "hm_duplicate_args":      _rule_hm_duplicate_args,

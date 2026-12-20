@@ -175,6 +175,9 @@ DEFAULT_CONFIG_SETTINGS = {
     # Per-host record of when the host-local validator rules last ran, written
     # by core._record_host_check:  {"<host>": {"at": iso, "fp": hash, "result": …}}
     "host_checks": {},
+    # When NiCo Tray looks for updates from the remote repository, per host
+    # (autoupgrade.mode): {"<host>": "click" | "ask" | "auto"}, default "ask".
+    "auto_update_mode": {},
 }
 
 # In-memory defaults – never persisted to JSON

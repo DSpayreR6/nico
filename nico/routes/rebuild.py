@@ -2403,6 +2403,43 @@ def register(app, ctx):
         from .. import autoupgrade
         return jsonify({"missing": autoupgrade.missing(nixos_dir)})
 
+    @app.route("/api/autoupgrade/mode", methods=["GET", "POST"])
+    def autoupgrade_mode():
+        """When NiCo Tray looks for updates on this machine (N5, per host in
+        config.json - Martin: every machine decides for itself)."""
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        from .. import autoupgrade, validator
+        host = validator.running_host()
+        if request.method == "POST":
+            if err := _check_csrf(): return err
+            value = (request.get_json(silent=True) or {}).get("mode")
+            if value not in autoupgrade.MODES:
+                return jsonify({"error": "ERR_INVALID_MODE"}), 400
+            autoupgrade.set_mode(nixos_dir, host, value)
+        return jsonify({"host": host, "mode": autoupgrade.mode(nixos_dir, host)})
+
+    @app.route("/api/tray", methods=["GET", "POST"])
+    def tray_setting():
+        """"Use NiCo Tray" (N5): autostart file + start now, or end it and
+        remove the file. Without an installed nico-tray only "start now"."""
+        from ..tray import setup
+        if request.method == "POST":
+            if err := _check_csrf(): return err
+            on = bool((request.get_json(silent=True) or {}).get("on"))
+            if on:
+                if setup.stable_command() is not None and not setup.set_autostart(True):
+                    return jsonify({"error": "ERR_TRAY_AUTOSTART"}), 500
+                if setup.running_pid() is None:
+                    setup.start()
+            else:
+                setup.set_autostart(False)
+                setup.stop()
+        return jsonify({"autostart": setup.autostart_on(),
+                        "can_autostart": setup.stable_command() is not None,
+                        "running": setup.running_pid() is not None})
+
     @app.route("/api/rebuild/logs")
     def rebuild_logs():
         """The archive of rebuild logs, newest first (rebuildlog.py)."""

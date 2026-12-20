@@ -11,8 +11,10 @@ without a session bus: status(), menu_items(), texts().
 from __future__ import annotations
 
 import json
+import os
 import queue
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -34,6 +36,7 @@ POLL_SECONDS = 2.0
 M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT, M_JOB = 1, 2, 3, 4, 5, 6, 7
 M_UPD_LINE, M_UPD_CHECK, M_UPD_INSTALL, M_SEP3 = 8, 9, 10, 11
 M_SWITCH_NOW = 12          # b2: activate what the next start would bring
+M_UPD_OFFER = 13           # N5: no service here - "switch it on in NiCo"
 UNIT_RECHECK = 60.0       # seconds between "is the service there?"
 
 # Why an update did not happen: result kind -> text key (update.ABORTS).
@@ -74,10 +77,13 @@ def status_line(tx: dict, st: dict | None) -> str:
 
 
 def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
-               upd: dict | None = None, switch: str | None = None) -> list[tuple[int, dict]]:
+               upd: dict | None = None, switch: str | None = None,
+               offer: bool = False) -> list[tuple[int, dict]]:
     """upd: {"line", "busy", "available"} on a machine with updates from the
     remote repository, None elsewhere. switch: "ready" offers "switch now",
-    "busy" shows it greyed out, None leaves it away."""
+    "busy" shows it greyed out, None leaves it away. offer: no updates here -
+    an entry that opens NiCo, where they are switched on (Martin: one sees
+    the function exists; a greyed-out entry could not be clicked)."""
     items = [(M_STATUS, {"label": ("s", status_line(tx, st)), "enabled": ("b", False)})]
     if job_line:
         items.append((M_JOB, {"label": ("s", job_line), "enabled": ("b", False)}))
@@ -98,6 +104,9 @@ def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
                                           "enabled": ("b", not upd.get("busy"))}))
         items += [(M_UPD_CHECK, {"label": ("s", t(tx, "tray.updCheck")),
                                  "enabled": ("b", not upd.get("busy"))}),
+                  (M_SEP3, {"type": ("s", "separator")})]
+    elif offer:
+        items += [(M_UPD_OFFER, {"label": ("s", t(tx, "tray.updOffer"))}),
                   (M_SEP3, {"type": ("s", "separator")})]
     return items + [(M_QUIT, {"label": ("s", t(tx, "tray.quit"))})]
 
@@ -185,6 +194,9 @@ class TrayApp:
         self._todo: queue.Queue = queue.Queue()
         self._upgrade_since: float | None = None  # nixos-upgrade seen running since
         self._switching = False                   # "switch now" started, not yet over
+        # N5: restart into a newer installed NiCo Tray (setup.newer_installed).
+        from . import setup
+        self._start_store = setup.store_of(setup.stable_command())
 
     def refresh(self) -> None:
         from .state import ACTIVATE_UNIT, fetch_status, next_start_differs, unit_state, upgrade_state
@@ -217,7 +229,8 @@ class TrayApp:
         switch = None
         if (pending or switch_running) and self._activate_known():
             switch = "busy" if switch_running else "ready"
-        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd, switch))
+        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd, switch,
+                                      offer=not self.upd_known))
         self._show_icon()
 
     def _activate_known(self) -> bool:
@@ -237,6 +250,15 @@ class TrayApp:
         self._since_poll = POLL_SECONDS
 
     # ── updates from the remote repository (2b) ─────────────────────────────
+    def _mode(self) -> str:
+        """When to look, set per machine in NiCo (N5): click / ask / auto."""
+        from .. import autoupgrade, validator
+        from . import update as upd
+        try:
+            return autoupgrade.mode(upd.config_dir(), validator.running_host())
+        except Exception:
+            return autoupgrade.DEFAULT_MODE
+
     def _why(self, res) -> str:
         key = WHY.get(res.kind, "tray.updWhyStart")
         return t(self.tx, key, res.count) if res.kind == "validator" else t(self.tx, key)
@@ -273,7 +295,10 @@ class TrayApp:
             self.upd_available = res.count
             self.upd_line = t(self.tx, "tray.updLast", stamp,
                               t(self.tx, "tray.updAvailable", res.count))
-            # Until N5 it always asks (Martin: an interim solution).
+            if not manual and self._mode() == "auto":
+                self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.updAuto", res.count))
+                self.start_install()
+                return
             self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.updAvailable", res.count),
                              actions=[("install", t(self.tx, "tray.updInstallBtn")),
                                       ("later", t(self.tx, "tray.updLaterBtn"))],
@@ -357,8 +382,10 @@ class TrayApp:
             known = upd.unit_known()
             if known and not self.upd_known:
                 self.upd_known = True
-                self.start_check(manual=False)   # at start, and once switched on
+                if self._mode() != "click":
+                    self.start_check(manual=False)   # at start, and once switched on
             self.upd_known = known
+            self._restart_if_updated()
         self._since_poll += 0.7
         self._blink_on = not self._blink_on
         if self._since_poll >= POLL_SECONDS:
@@ -366,6 +393,20 @@ class TrayApp:
             self.refresh()
         elif self.view and self.view.blink:
             self._show_icon()
+
+    def _restart_if_updated(self) -> None:
+        """After "Update NiCo" the installed command leads to the new version:
+        go on as that one (Martin: after the update, NiCo Tray restarts). Not
+        while it installs or checks - that work would be cut off."""
+        from . import setup
+        new = setup.newer_installed(self._start_store)
+        if not new or self.upd_busy or self._switching:
+            return
+        setup.withdraw()
+        try:
+            os.execv(new, [new])
+        except OSError:
+            self._start_store = None             # do not try every minute
 
     def show(self) -> None:
         if open_nico(status()):
@@ -383,6 +424,8 @@ class TrayApp:
                 reason = t(self.tx, "errors." + err) if ("errors." + err) in self.tx else err
                 self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.quitRefused", reason))
             self._since_poll = POLL_SECONDS          # show the new state soon
+        elif item == M_UPD_OFFER:
+            self.show()
         elif item == M_SWITCH_NOW:
             self.switch_now()
         elif item == M_UPD_CHECK:
@@ -401,8 +444,14 @@ class TrayApp:
         if not self.tray.claim(BUS_NAME):
             print(t(self.tx, "tray.alreadyRunning"), file=sys.stderr)
             return 0
-        self.refresh()
-        self.tray.run(self.tick, 0.7)
+        from . import setup
+        setup.announce()                         # NiCo can end this tray (N5)
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        try:
+            self.refresh()
+            self.tray.run(self.tick, 0.7)
+        finally:
+            setup.withdraw()
         return 0
 
 

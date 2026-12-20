@@ -221,6 +221,56 @@ function _loadAdminSettings() {
     });
   }
 
+  // NiCo Tray (N5): the switch reflects the autostart file; without an
+  // installed nico-tray (nix run, checkout) it only starts the tray now.
+  const trayEl = document.getElementById('setting-tray');
+  const trayNote = document.getElementById('setting-tray-note');
+  const showTray = d => {
+    if (!trayEl || !d) return;
+    trayEl.checked = d.can_autostart ? !!d.autostart : !!d.running;
+    trayNote?.classList.toggle('hidden', !!d.can_autostart);
+  };
+  if (trayEl) {
+    csrfFetch('/api/tray').then(r => r.json()).then(showTray).catch(() => {});
+    if (!trayEl.dataset.listenerAttached) {
+      trayEl.dataset.listenerAttached = '1';
+      trayEl.addEventListener('change', () => {
+        csrfFetch('/api/tray', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ on: trayEl.checked }),
+        }).then(r => r.json()).then(d => {
+          if (d.error) throw new Error(d.error);
+          showToast(t('admin.settings.saved'), 'success');
+        }).catch(() => showToast(t('toast.error'), 'error'));
+      });
+    }
+  }
+
+  // When NiCo Tray looks for updates on this machine (N5, per host)
+  const audSel = document.getElementById('auto-update-mode-select');
+  if (audSel) {
+    csrfFetch('/api/autoupgrade/mode').then(r => r.json()).then(d => {
+      if (!d.mode) return;
+      audSel.value = d.mode;
+      document.getElementById('auto-update-mode-label').textContent =
+        t('admin.settings.autoUpdateMode', d.host || '?');
+    }).catch(() => {});
+    if (!audSel.dataset.listenerAttached) {
+      audSel.dataset.listenerAttached = '1';
+      audSel.addEventListener('change', () => {
+        csrfFetch('/api/autoupgrade/mode', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ mode: audSel.value }),
+        }).then(r => r.json()).then(d => {
+          if (d.error) throw new Error(d.error);
+          showToast(t('admin.settings.saved'), 'success');
+        }).catch(() => showToast(t('toast.error'), 'error'));
+      });
+    }
+  }
+
   // Load config settings from config.json (travels with the config)
   csrfFetch('/api/config/settings').then(r => r.json()).then(data => {
     // Flake-Update-Toggle (auto-save on change)

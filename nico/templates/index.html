@@ -2137,6 +2137,20 @@
               </label>
             </div>
 
+            <!-- NiCo Tray (N5, Martin 2026-12-20): on = starts with the
+                 session and now; the autostart file is the state. -->
+            <label class="toggle-row" for="setting-tray" style="margin-top:10px">
+              <span class="settings-label">
+                <span data-i18n="admin.settings.tray">NiCo Tray verwenden</span>
+                <button type="button" class="info-tip" data-tip="admin.settings.trayInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </span>
+              <span class="toggle-wrap">
+                <input type="checkbox" id="setting-tray">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </span>
+            </label>
+            <p id="setting-tray-note" class="raw-panel-hint settings-status-line hidden" data-i18n="admin.settings.trayNoAutostart"></p>
+
               </div>
             </div>
 
@@ -2373,6 +2387,19 @@
                   <span class="toggle-track"><span class="toggle-thumb"></span></span>
                 </span>
               </label>
+            </div>
+            <!-- N5: when NiCo Tray looks for updates - per machine in
+                 config.json (Martin 2026-12-20: every PC decides itself). -->
+            <div id="auto-update-mode-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px">
+              <span class="settings-label">
+                <label for="auto-update-mode-select" id="auto-update-mode-label"></label>
+                <button type="button" class="info-tip" data-tip="admin.settings.autoUpdateModeInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </span>
+              <select id="auto-update-mode-select" class="settings-path-input" style="width:auto;flex-shrink:0">
+                <option value="click" data-i18n="admin.settings.autoUpdateClick">Nur auf Klick suchen</option>
+                <option value="ask" data-i18n="admin.settings.autoUpdateAsk">Bei der Anmeldung suchen und fragen</option>
+                <option value="auto" data-i18n="admin.settings.autoUpdateAuto">Bei der Anmeldung automatisch installieren</option>
+              </select>
             </div>
               </div>
             </div>
