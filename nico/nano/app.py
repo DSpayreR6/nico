@@ -1,0 +1,178 @@
+"""NiCo Nano – the tray satellite of NiCo (manifest 0.31.0, point 3, N1).
+
+Shows whether NiCo runs, opens it with one click (starting it first when
+needed) and quits it without a browser - "browser closed, is NiCo still
+running?" (Martin, 2026-12-19). A satellite, never on its own: no settings of
+its own, NiCo's language, NiCo's code (same package, command `nico-nano`).
+
+Kept apart from the D-Bus part (dbus_tray.py) so the logic runs in tests
+without a session bus: status(), menu_items(), texts().
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+from .. import config_manager, instance
+
+HOST = "127.0.0.1"
+BUS_NAME = "io.github.dspayrer6.NiCoNano"   # one Nano per session
+POLL_SECONDS = 2.0
+
+# Menu item ids (dbusmenu); 0 is the root.
+M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT = 1, 2, 3, 4, 5, 6
+
+LANG_DIR = Path(__file__).resolve().parent.parent / "static" / "lang"
+
+
+def texts() -> dict:
+    """The interface texts in NiCo's language, English as the fallback for a
+    missing file (a missing key cannot happen: test_lang_integrity)."""
+    lang = str(config_manager.get_app_settings().get("language") or "en")
+    if not re.fullmatch(r"[a-z]{2}", lang) or not (LANG_DIR / f"{lang}.json").is_file():
+        lang = "en"
+    return json.loads((LANG_DIR / f"{lang}.json").read_text(encoding="utf-8"))  # outside-config
+
+
+def t(tx: dict, key: str, *args) -> str:
+    s = str(tx.get(key, key))
+    for i, a in enumerate(args):
+        s = s.replace("{" + str(i) + "}", str(a))
+    return s
+
+
+def status() -> dict | None:
+    """The running NiCo ({"pid", "port", "version"}) or None."""
+    return instance.read()
+
+
+def menu_items(tx: dict, st: dict | None) -> list[tuple[int, dict]]:
+    line = (t(tx, "nano.statusRunning", st["version"]) if st
+            else t(tx, "nano.statusStopped"))
+    return [
+        (M_STATUS, {"label": ("s", line), "enabled": ("b", False)}),
+        (M_SEP1, {"type": ("s", "separator")}),
+        (M_OPEN, {"label": ("s", t(tx, "nano.open"))}),
+        (M_QUIT_NICO, {"label": ("s", t(tx, "nano.quitNico")), "enabled": ("b", st is not None)}),
+        (M_SEP2, {"type": ("s", "separator")}),
+        (M_QUIT, {"label": ("s", t(tx, "nano.quit"))}),
+    ]
+
+
+def _csrf_token(port: int) -> str | None:
+    try:
+        with urllib.request.urlopen(f"http://{HOST}:{port}/", timeout=3) as r:
+            page = r.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError):
+        return None
+    m = re.search(r'<meta name="csrf-token" content="([^"]+)"', page)
+    return m.group(1) if m else None
+
+
+def quit_nico(port: int) -> str | None:
+    """Ask NiCo to end. None when it ends, otherwise the error code it gave
+    (a running rebuild …) or ERR_NANO_NO_ANSWER."""
+    token = _csrf_token(port)
+    if not token:
+        return "ERR_NANO_NO_ANSWER"
+    req = urllib.request.Request(f"http://{HOST}:{port}/api/shutdown?from=nano",
+                                 method="POST", data=b"",
+                                 headers={"X-CSRF-Token": token})
+    try:
+        with urllib.request.urlopen(req, timeout=10):
+            return None
+    except urllib.error.HTTPError as e:
+        try:
+            return str(json.loads(e.read().decode("utf-8")).get("error") or "ERR_NANO_NO_ANSWER")
+        except ValueError:
+            return "ERR_NANO_NO_ANSWER"
+    except (urllib.error.URLError, OSError):
+        return "ERR_NANO_NO_ANSWER"
+
+
+def open_nico(st: dict | None) -> bool:
+    """Open NiCo in the browser; start it first when it is not running (it
+    opens the browser itself then). True when NiCo was started."""
+    if st:
+        webbrowser.open(f"http://{HOST}:{st['port']}")
+        return False
+    # Same Python, same environment as this Nano: the package wrapper sets
+    # PYTHONPATH and the grammar path for both commands.
+    subprocess.Popen([sys.executable, "-m", "nico.main"], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL)
+    return True
+
+
+class Nano:
+    def __init__(self):
+        from .dbus_tray import Tray
+        from .icon import Icons
+        self.tx = texts()
+        self.tray = Tray("nico-nano", t(self.tx, "nano.title"),
+                         on_activate=self.show, on_click=self.click,
+                         on_no_tray=self.no_tray, icons=Icons())
+        self.st: dict | None = None
+        self._since_poll = POLL_SECONDS
+
+    def refresh(self) -> None:
+        self.st = status()
+        title = t(self.tx, "nano.title")
+        if self.st:
+            self.tray.set_icon("green")
+            self.tray.set_tooltip(title, t(self.tx, "nano.statusRunning", self.st["version"]))
+        else:
+            self.tray.set_icon("grey")
+            self.tray.set_tooltip(title, t(self.tx, "nano.statusStopped"))
+        self.tray.set_menu(menu_items(self.tx, self.st))
+
+    def tick(self) -> None:
+        self._since_poll += 0.7
+        if self._since_poll >= POLL_SECONDS:
+            self._since_poll = 0.0
+            self.refresh()
+
+    def show(self) -> None:
+        if open_nico(status()):
+            self.tray.notify(t(self.tx, "nano.title"), t(self.tx, "nano.starting"))
+
+    def click(self, item: int) -> None:
+        if item == M_OPEN:
+            self.show()
+        elif item == M_QUIT_NICO:
+            st = status()
+            if not st:
+                return
+            err = quit_nico(st["port"])
+            if err:
+                reason = t(self.tx, "errors." + err) if ("errors." + err) in self.tx else err
+                self.tray.notify(t(self.tx, "nano.title"), t(self.tx, "nano.quitRefused", reason))
+            self._since_poll = POLL_SECONDS          # show the new state soon
+        elif item == M_QUIT:
+            self.tray.stop()
+
+    def no_tray(self) -> None:
+        print(t(self.tx, "nano.noTray"), file=sys.stderr)
+        self.tray.notify(t(self.tx, "nano.title"), t(self.tx, "nano.noTray"))
+        self.tray.stop()
+
+    def run(self) -> int:
+        if not self.tray.claim(BUS_NAME):
+            print(t(self.tx, "nano.alreadyRunning"), file=sys.stderr)
+            return 0
+        self.refresh()
+        self.tray.run(self.tick, 0.7)
+        return 0
+
+
+def main() -> int:
+    try:
+        return Nano().run()
+    except KeyboardInterrupt:
+        return 0

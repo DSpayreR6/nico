@@ -1,28 +1,26 @@
-#!/usr/bin/env python3
-"""NiCo Nano – tray prototype (N0, manifest 0.31.0 point 3).
+"""A tray icon spoken directly over D-Bus, without a toolkit (NiCo Nano).
 
-Checks, before anything is built into NiCo, whether a tray icon spoken
-directly over D-Bus works on the desktops NiCo users have: no toolkit, only
-jeepney (pure Python). Two protocols, both what KDE, XFCE, Cinnamon and GNOME
-with the AppIndicator extension use themselves:
+Decision Martin 2026-12-20: the smallest variant. Qt brought 940 MB of
+download (QtWebEngine, LLVM), GTK3 72 MB; jeepney is pure Python. Two
+protocols, the ones KDE, XFCE, Cinnamon and GNOME with the AppIndicator
+extension use themselves:
 
-  * org.kde.StatusNotifierItem  - the icon, tooltip, left/middle click
-  * com.canonical.dbusmenu      - the right-click menu
+  * org.kde.StatusNotifierItem - icon, tooltip, left click (Activate)
+  * com.canonical.dbusmenu     - the right-click menu
 
-and org.freedesktop.Notifications for the messages.
+and org.freedesktop.Notifications for messages, which work without a tray
+too. Tried first as a prototype in the VM (step N0, KDE, 2026-12-20).
 
-Not part of NiCo; no settings, no files. Every event is printed, so the
-tester can report what arrived. Run in the VM:
-
-    nix run github:DSpayreR6/nico/dev#nano-proto --refresh
-
-Stop with "Beenden" in its menu or Ctrl+C.
+The icon goes as pixels (IconPixmap, ARGB32 in network byte order), so no
+icon theme has to know it: the NiCo icon with the N in the state colour
+(icon.py), a plain circle only if that file is missing. Menu items are (id, props) pairs in the dbusmenu
+format; the owner rebuilds them and calls changed().
 """
 from __future__ import annotations
 
 import os
-import sys
 import time
+from typing import Callable
 
 from jeepney import (DBusAddress, HeaderFields, MessageType, new_error,
                      new_method_call, new_method_return, new_signal)
@@ -35,148 +33,151 @@ SNI = "org.kde.StatusNotifierItem"
 MENU = "com.canonical.dbusmenu"
 PROPS = "org.freedesktop.DBus.Properties"
 INTRO = "org.freedesktop.DBus.Introspectable"
+NAME_TAKEN = 3            # RequestName: already owned by someone else
 
-COLORS = {                      # calm colours, no signal colours for "fine"
-    "grey":  (0x88, 0x92, 0xa6),
-    "green": (0x40, 0xa0, 0x2b),
-    "red":   (0xd2, 0x0f, 0x39),
+COLORS = {                 # calm colours; Catppuccin-like, as the default theme
+    "grey":   (0x88, 0x92, 0xa6),
+    "green":  (0x40, 0xa0, 0x2b),
     "yellow": (0xdf, 0x8e, 0x1d),
+    "red":    (0xd2, 0x0f, 0x39),
 }
-LABELS = {"grey": "Grau – nur Nano", "green": "Grün – NiCo läuft",
-          "red": "Rot – Fehler", "blink": "Blinken – Rebuild läuft"}
 
-
-def log(*a):
-    print(time.strftime("%H:%M:%S"), *a, flush=True)
-
-
-# ── Icon: drawn in code, ARGB32 in network byte order (SNI IconPixmap) ──────
 
 def pixmap(color: str, dot: bool, size: int) -> tuple:
+    """A filled circle, optionally with a white dot in the middle."""
     r0, g0, b0 = COLORS[color]
     c = (size - 1) / 2
-    rad = size * 0.42
-    drad = size * 0.16
+    rad, drad = size * 0.42, size * 0.16
     out = bytearray()
     for y in range(size):
         for x in range(size):
             d = ((x - c) ** 2 + (y - c) ** 2) ** 0.5
-            a = max(0.0, min(1.0, rad - d + 0.5))          # soft edge
+            a = max(0.0, min(1.0, rad - d + 0.5))           # soft edge
             r, g, b = r0, g0, b0
-            if dot and d < drad + 0.5:                      # white dot inside
+            if dot and d < drad + 0.5:
                 k = max(0.0, min(1.0, drad - d + 0.5))
-                r = int(r + (255 - r) * k)
-                g = int(g + (255 - g) * k)
-                b = int(b + (255 - b) * k)
+                r, g, b = (int(v + (255 - v) * k) for v in (r, g, b))
             out += bytes((int(a * 255), r, g, b))
     return (size, size, bytes(out))
 
 
 class Tray:
-    def __init__(self):
+    """One tray item with its menu. Not thread-safe: everything runs in
+    run(), which calls `tick` about every `tick_seconds`."""
+
+    def __init__(self, item_id: str, title: str, *,
+                 on_activate: Callable[[], None],
+                 on_click: Callable[[int], None],
+                 on_no_tray: Callable[[], None] | None = None,
+                 icons=None):
         self.conn = open_dbus_connection(bus="SESSION")
-        self.name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
-        self.state = "grey"
-        self.dot = False
+        self.bus_name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
+        self.item_id, self.title = item_id, title
+        self.color, self.dot = "grey", False
+        self.tooltip = ("", "")
+        self.items: list[tuple[int, dict]] = []
         self.revision = 1
         self.running = True
-        self.item_addr = DBusAddress(ITEM_PATH, interface=SNI)
-        self.menu_addr = DBusAddress(MENU_PATH, interface=MENU)
+        self.on_activate, self.on_click, self.on_no_tray = on_activate, on_click, on_no_tray
+        self._item = DBusAddress(ITEM_PATH, interface=SNI)
+        self._menu = DBusAddress(MENU_PATH, interface=MENU)
+        self._icon_cache: dict = {}
+        self._register_serial = -1
+        self.icons = icons          # icon.Icons: the NiCo icon with a coloured N
+
+    # ── owner API ───────────────────────────────────────────────────────────
+    def claim(self, name: str) -> bool:
+        """Own a well-known bus name; False when another process has it
+        (used to run only once)."""
+        reply = self.conn.send_and_get_reply(message_bus.RequestName(name, 4))  # DO_NOT_QUEUE
+        return reply.body[0] != NAME_TAKEN
+
+    def set_icon(self, color: str, dot: bool = False) -> None:
+        if (color, dot) != (self.color, self.dot):
+            self.color, self.dot = color, dot
+            self.conn.send(new_signal(self._item, "NewIcon"))
+
+    def set_tooltip(self, title: str, text: str) -> None:
+        if (title, text) != self.tooltip:
+            self.tooltip = (title, text)
+            self.conn.send(new_signal(self._item, "NewToolTip"))
+
+    def set_menu(self, items: list[tuple[int, dict]]) -> None:
+        if items != self.items:
+            self.items = items
+            self.revision += 1
+            self.conn.send(new_signal(self._menu, "LayoutUpdated", "ui", (self.revision, 0)))
+
+    def notify(self, title: str, body: str) -> None:
+        addr = DBusAddress("/org/freedesktop/Notifications",
+                           bus_name="org.freedesktop.Notifications",
+                           interface="org.freedesktop.Notifications")
+        # Not waiting for the reply: it comes back through run().
+        self.conn.send(new_method_call(addr, "Notify", "susssasa{sv}i",
+                                       (self.title, 0, "", title, body, [], {}, 6000)))
+
+    def stop(self) -> None:
+        self.running = False
 
     # ── properties ──────────────────────────────────────────────────────────
-    def _icon(self):
-        color = "yellow" if self.state == "blink" else self.state
-        dot = self.dot if self.state == "blink" else False
-        return [pixmap(color, dot, s) for s in (16, 22, 32, 48)]
+    def _icons(self):
+        # The NiCo icon, the N in the state colour; "dot" (blinking) shows the
+        # icon unchanged. A plain circle only when the icon file is missing.
+        if self.icons is not None and self.icons.available:
+            return self.icons.pixmaps("white" if self.dot else self.color)
+        key = (self.color, self.dot)
+        if key not in self._icon_cache:
+            self._icon_cache[key] = [pixmap(self.color, self.dot, s) for s in (16, 22, 32, 48)]
+        return self._icon_cache[key]
 
-    def item_props(self) -> dict:
-        tip = ("", [], "NiCo Nano (Prototyp)", "Zustand: " + LABELS[self.state])
+    def _item_props(self) -> dict:
         return {
             "Category": ("s", "SystemServices"),
-            "Id": ("s", "nico-nano-proto"),
-            "Title": ("s", "NiCo Nano"),
+            "Id": ("s", self.item_id),
+            "Title": ("s", self.title),
             "Status": ("s", "Active"),
             "WindowId": ("i", 0),
             "IconName": ("s", ""),
-            "IconPixmap": ("a(iiay)", self._icon()),
+            "IconPixmap": ("a(iiay)", self._icons()),
             "OverlayIconName": ("s", ""),
             "OverlayIconPixmap": ("a(iiay)", []),
             "AttentionIconName": ("s", ""),
             "AttentionIconPixmap": ("a(iiay)", []),
             "AttentionMovieName": ("s", ""),
-            "ToolTip": ("(sa(iiay)ss)", tip),
+            "ToolTip": ("(sa(iiay)ss)", ("", [], self.tooltip[0], self.tooltip[1])),
             "ItemIsMenu": ("b", False),
             "Menu": ("o", MENU_PATH),
         }
 
-    def menu_props(self) -> dict:
+    @staticmethod
+    def _menu_props() -> dict:
         return {"Version": ("u", 3), "TextDirection": ("s", "ltr"),
                 "Status": ("s", "normal"), "IconThemePath": ("as", [])}
-
-    # ── menu ────────────────────────────────────────────────────────────────
-    def _items(self):
-        """(id, props) in order; 0 is the root."""
-        def radio(i, key):
-            return (i, {"label": ("s", LABELS[key]),
-                        "toggle-type": ("s", "radio"),
-                        "toggle-state": ("i", 1 if self.state == key else 0)})
-        return [
-            (1, {"label": ("s", "Zustand: " + LABELS[self.state]), "enabled": ("b", False)}),
-            (2, {"type": ("s", "separator")}),
-            radio(3, "grey"), radio(4, "green"), radio(5, "red"), radio(6, "blink"),
-            (7, {"type": ("s", "separator")}),
-            (8, {"label": ("s", "Benachrichtigung testen")}),
-            (9, {"label": ("s", "Beenden")}),
-        ]
 
     def _layout(self, names):
         def pick(p):
             return {k: v for k, v in p.items() if not names or k in names}
-        children = [("(ia{sv}av)", (i, pick(p), [])) for i, p in self._items()]
-        root = (0, {"children-display": ("s", "submenu")}, children)
-        return root
+        children = [("(ia{sv}av)", (i, pick(p), [])) for i, p in self.items]
+        return (0, {"children-display": ("s", "submenu")}, children)
 
-    def _changed(self):
-        self.revision += 1
-        self.conn.send(new_signal(self.menu_addr, "LayoutUpdated", "ui", (self.revision, 0)))
-        self.conn.send(new_signal(self.item_addr, "NewIcon"))
-        self.conn.send(new_signal(self.item_addr, "NewToolTip"))
-
-    def click(self, item_id: int):
-        names = {3: "grey", 4: "green", 5: "red", 6: "blink"}
-        log(f"Menü: Eintrag {item_id} angeklickt")
-        if item_id in names:
-            self.state = names[item_id]
-            self.dot = False
-            self._changed()
-        elif item_id == 8:
-            self.notify("NiCo Nano", "Benachrichtigung aus dem Menü – kommt an.")
-        elif item_id == 9:
-            self.running = False
-
-    def notify(self, title: str, body: str):
-        addr = DBusAddress("/org/freedesktop/Notifications",
-                           bus_name="org.freedesktop.Notifications",
-                           interface="org.freedesktop.Notifications")
-        # Sent without waiting: the reply comes back through the main loop.
-        self.conn.send(new_method_call(addr, "Notify", "susssasa{sv}i",
-                                       ("NiCo Nano", 0, "", title, body, [], {}, 5000)))
-        log("Benachrichtigung gesendet:", title)
-
-    # ── D-Bus dispatch ──────────────────────────────────────────────────────
-    def handle(self, msg):
+    # ── dispatch ────────────────────────────────────────────────────────────
+    def _handle(self, msg) -> None:
         h = msg.header
+        if h.message_type == MessageType.error:
+            # Only the answer to the registration means "no tray"; a missing
+            # notification service answers the same way and is no reason.
+            if (h.fields.get(HeaderFields.reply_serial) == self._register_serial
+                    and self.on_no_tray):
+                self.on_no_tray()
+            return
         if h.message_type != MessageType.method_call:
-            if h.message_type == MessageType.error:
-                log("Fehlerantwort:", h.fields.get(HeaderFields.error_name), msg.body)
             return
         path = h.fields.get(HeaderFields.path)
         iface = h.fields.get(HeaderFields.interface)
         member = h.fields.get(HeaderFields.member)
         try:
             reply = self._dispatch(msg, path, iface, member)
-        except Exception as exc:                       # report, keep running
-            log("Fehler bei", iface, member, repr(exc))
+        except Exception as exc:      # answer and keep the tray alive
             reply = new_error(msg, "org.freedesktop.DBus.Error.Failed", "s", (str(exc),))
         if reply is not None:
             self.conn.send(reply)
@@ -186,7 +187,7 @@ class Tray:
         if iface == INTRO and member == "Introspect":
             return new_method_return(msg, "s", (INTROSPECT.get(path, NODE_ROOT),))
         if iface == PROPS:
-            props = self.item_props() if path == ITEM_PATH else self.menu_props()
+            props = self._item_props() if path == ITEM_PATH else self._menu_props()
             if member == "GetAll":
                 return new_method_return(msg, "a{sv}", (props,))
             if member == "Get":
@@ -194,39 +195,29 @@ class Tray:
             return new_error(msg, "org.freedesktop.DBus.Error.PropertyReadOnly")
         if path == ITEM_PATH and iface in (SNI, None):
             if member in ("Activate", "SecondaryActivate"):
-                which = "Linksklick" if member == "Activate" else "Mittelklick"
-                log(f"{which} angekommen ({member})")
-                self.notify("NiCo Nano", f"{which} angekommen.")
+                self.on_activate()
                 return new_method_return(msg)
-            if member == "ContextMenu":
-                log("ContextMenu angefordert (Tray zeigt das Menü nicht selbst)")
-                return new_method_return(msg)
-            if member == "Scroll":
-                log("Mausrad:", body)
+            if member in ("ContextMenu", "Scroll"):
                 return new_method_return(msg)
         if path == MENU_PATH and iface in (MENU, None):
             if member == "GetLayout":
-                parent, _depth, names = body
-                log("Menü abgefragt (GetLayout)")
-                return new_method_return(msg, "u(ia{sv}av)", (self.revision, self._layout(names)))
+                return new_method_return(msg, "u(ia{sv}av)", (self.revision, self._layout(body[2])))
             if member == "GetGroupProperties":
                 ids, names = body
-                items = dict(self._items())
+                items = dict(self.items)
                 out = [(i, {k: v for k, v in items[i].items() if not names or k in names})
                        for i in ids if i in items]
                 return new_method_return(msg, "a(ia{sv})", (out,))
             if member == "GetProperty":
-                i, name = body
-                return new_method_return(msg, "v", (dict(self._items())[i][name],))
+                return new_method_return(msg, "v", (dict(self.items)[body[0]][body[1]],))
             if member == "Event":
-                i, event, _data, _ts = body
-                if event == "clicked":
-                    self.click(i)
+                if body[1] == "clicked":
+                    self.on_click(body[0])
                 return new_method_return(msg)
             if member == "EventGroup":
                 for i, event, _data, _ts in body[0]:
                     if event == "clicked":
-                        self.click(i)
+                        self.on_click(i)
                 return new_method_return(msg, "ai", ([],))
             if member == "AboutToShow":
                 return new_method_return(msg, "b", (False,))
@@ -236,35 +227,28 @@ class Tray:
                          (f"{iface}.{member} on {path}",))
 
     # ── run ─────────────────────────────────────────────────────────────────
-    def run(self):
-        reply = self.conn.send_and_get_reply(message_bus.RequestName(self.name))
-        log("Bus-Name", self.name, "->", reply.body)
+    def run(self, tick: Callable[[], None], tick_seconds: float = 0.7) -> None:
+        self.conn.send_and_get_reply(message_bus.RequestName(self.bus_name))
         watcher = DBusAddress("/StatusNotifierWatcher",
                               bus_name="org.kde.StatusNotifierWatcher",
                               interface="org.kde.StatusNotifierWatcher")
-        # Not waiting for the reply: the watcher (and the panel behind it) may
-        # call us back before it answers, and those calls must be served.
-        self.conn.send(new_method_call(watcher, "RegisterStatusNotifierItem", "s", (self.name,)))
-        log("Beim Tray angemeldet – wartet auf Antwort …")
-        next_blink = time.monotonic() + 0.7
+        # Not waiting for the answer: the watcher and the panel behind it may
+        # call this item back before it answers, and those calls must be
+        # served (send_and_get_reply would drop them).
+        self._register_serial = next(self.conn.outgoing_serial)
+        self.conn.send(new_method_call(watcher, "RegisterStatusNotifierItem", "s",
+                                       (self.bus_name,)), serial=self._register_serial)
+        next_tick = time.monotonic()
         while self.running:
             try:
-                msg = self.conn.receive(timeout=max(0.0, next_blink - time.monotonic()))
+                msg = self.conn.receive(timeout=max(0.0, next_tick - time.monotonic()))
             except TimeoutError:
                 msg = None
             if msg is not None:
-                if (msg.header.message_type == MessageType.error and
-                        msg.header.fields.get(HeaderFields.error_name, "").endswith("ServiceUnknown")):
-                    log("KEIN TRAY: Es läuft kein StatusNotifierWatcher (unter GNOME fehlt "
-                        "die Erweiterung AppIndicator).")
-                    self.notify("NiCo Nano", "Kein Tray gefunden – nur Benachrichtigungen gehen.")
-                self.handle(msg)
-            if time.monotonic() >= next_blink:
-                next_blink = time.monotonic() + 0.7
-                if self.state == "blink":
-                    self.dot = not self.dot
-                    self.conn.send(new_signal(self.item_addr, "NewIcon"))
-        log("Beendet.")
+                self._handle(msg)
+            if time.monotonic() >= next_tick:
+                next_tick = time.monotonic() + tick_seconds
+                tick()
 
 
 NODE_ROOT = """<node><node name="StatusNotifierItem"/><node name="MenuBar"/></node>"""
@@ -314,11 +298,3 @@ INTROSPECT = {
  </interface>
 </node>""",
 }
-
-
-if __name__ == "__main__":
-    try:
-        Tray().run()
-    except KeyboardInterrupt:
-        log("Abgebrochen (Strg+C).")
-        sys.exit(0)

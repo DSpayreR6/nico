@@ -1820,5 +1820,17 @@
   "field.bootConfigLimitHint": "(configurationLimit)",
   "admin.symlinkRetarget": "Переключить символическую ссылку",
   "symlink.retargetConfirm": "/etc/nixos указывает на {0}. Переключить на этот каталог ({1})? /etc/nixos.bak с оригиналом остаётся без изменений.",
-  "symlink.retargeted": "/etc/nixos теперь указывает на {0}."
+  "symlink.retargeted": "/etc/nixos теперь указывает на {0}.",
+  "nano.title": "NiCo Nano",
+  "nano.statusRunning": "NiCo запущен ({0})",
+  "nano.statusStopped": "NiCo не запущен",
+  "nano.open": "Открыть NiCo",
+  "nano.quitNico": "Выйти из NiCo",
+  "nano.quit": "Выйти из Nano",
+  "nano.starting": "NiCo запускается …",
+  "nano.quitRefused": "NiCo остаётся открытым: {0}",
+  "nano.noTray": "Системный трей не найден – NiCo Nano завершается. Для GNOME нужно расширение AppIndicator.",
+  "nano.alreadyRunning": "NiCo Nano уже запущен.",
+  "errors.ERR_NANO_NO_ANSWER": "NiCo не отвечает.",
+  "errors.ERR_NANO_UNSAVED": "В NiCo есть несохранённые изменения."
 }

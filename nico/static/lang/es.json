@@ -1820,5 +1820,17 @@
   "field.bootConfigLimitHint": "(configurationLimit)",
   "admin.symlinkRetarget": "Cambiar enlace simbólico",
   "symlink.retargetConfirm": "/etc/nixos apunta a {0}. ¿Cambiarlo a este directorio ({1})? /etc/nixos.bak con el original no se modifica.",
-  "symlink.retargeted": "/etc/nixos apunta ahora a {0}."
+  "symlink.retargeted": "/etc/nixos apunta ahora a {0}.",
+  "nano.title": "NiCo Nano",
+  "nano.statusRunning": "NiCo está en marcha ({0})",
+  "nano.statusStopped": "NiCo no está en marcha",
+  "nano.open": "Abrir NiCo",
+  "nano.quitNico": "Salir de NiCo",
+  "nano.quit": "Salir de Nano",
+  "nano.starting": "Iniciando NiCo …",
+  "nano.quitRefused": "NiCo sigue abierto: {0}",
+  "nano.noTray": "No se encontró la bandeja del sistema: NiCo Nano se cierra. GNOME necesita la extensión AppIndicator.",
+  "nano.alreadyRunning": "NiCo Nano ya está en marcha.",
+  "errors.ERR_NANO_NO_ANSWER": "NiCo no responde.",
+  "errors.ERR_NANO_UNSAVED": "Hay cambios sin guardar en NiCo."
 }

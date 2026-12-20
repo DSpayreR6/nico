@@ -27,6 +27,22 @@ from .version import get_revision, get_version
 # /api/status with a different value before it reloads (2026-11-25).
 _INSTANCE = secrets.token_hex(8)
 
+# Open pages and whether they hold unsaved changes (NiCo Nano, Martin
+# 2026-12-20): quitting from the tray skips the page's own "save first", so
+# it is refused while a page reports something unsaved. Each page reports on
+# every change and every 20 s; one silent for PAGE_STALE seconds (browser
+# crashed, laptop asleep) no longer counts. In memory only.
+PAGE_STALE = 60.0
+_pages: dict[str, tuple[bool, float]] = {}
+_pages_lock = threading.Lock()
+
+
+def unsaved_pages() -> int:
+    import time
+    now = time.monotonic()
+    with _pages_lock:
+        return sum(1 for dirty, seen in _pages.values() if dirty and now - seen < PAGE_STALE)
+
 _THEMES_DIR = Path(__file__).parent / "static" / "themes"
 _DEFAULT_THEME = "catppuccin-mocha"
 _NIXOS_CHANNELS_URL = "https://nix-channels.s3.amazonaws.com?delimiter=/"
@@ -100,6 +116,16 @@ def _root_fstype() -> str:
         return ""
     mount = validator._findmnt_of("/")
     return mount[1] if mount else ""
+
+
+def _exit_soon() -> None:
+    """End the process shortly after the answer went out (quit, restart).
+    os._exit skips atexit, so the announcement for NiCo Nano is withdrawn
+    here (nico/instance.py)."""
+    threading.Event().wait(0.3)
+    from . import instance
+    instance.remove()
+    os._exit(0)
 
 
 def create_app() -> Flask:
@@ -607,9 +633,29 @@ def create_app() -> Flask:
         from .routes.rebuild import busy_code
         return jsonify({"busy": busy_code()})
 
+    @app.route("/api/page/state", methods=["POST"])
+    def page_state():
+        """A page reports whether it has unsaved changes (see _pages)."""
+        if err := _check_csrf(): return err
+        import time
+        tab = request.headers.get("X-NiCo-Tab", "")[:64]
+        data = request.get_json(silent=True) or {}
+        if tab:
+            with _pages_lock:
+                if data.get("closed"):
+                    _pages.pop(tab, None)
+                else:
+                    _pages[tab] = (bool(data.get("dirty")), time.monotonic())
+        return jsonify({"ok": True})
+
     @app.route("/api/shutdown", methods=["POST"])
     def shutdown():
         if err := _check_csrf(): return err
+        # From the tray (NiCo Nano): no page saved first, so unsaved changes
+        # in an open page would be lost. The quit button in the page saves
+        # its own and is not asked.
+        if request.args.get("from") == "nano" and unsaved_pages():
+            return jsonify({"error": "ERR_NANO_UNSAVED"}), 409
         # The write guard has waited for running writes and refused this
         # while an import or restore held the config (writeguard, finding
         # 07). Held until the exit: nothing may start writing in between.
@@ -622,7 +668,7 @@ def create_app() -> Flask:
         if busy:
             return jsonify({"error": busy}), 409
         # Delay exit slightly so the HTTP response can be sent back first
-        threading.Thread(target=lambda: (threading.Event().wait(0.3), os._exit(0)), daemon=True).start()
+        threading.Thread(target=_exit_soon, daemon=True).start()
         g.write_keep = True
         return jsonify({"ok": True})
 
@@ -716,7 +762,7 @@ def create_app() -> Flask:
         except OSError:
             release()
             return jsonify({"error": "ERR_RESTART_FAILED"}), 500
-        threading.Thread(target=lambda: (threading.Event().wait(0.3), os._exit(0)), daemon=True).start()
+        threading.Thread(target=_exit_soon, daemon=True).start()
         g.write_keep = True       # the config stays held until the exit (writeguard)
         return jsonify({"ok": True, "instance": _INSTANCE})
 

@@ -81,6 +81,25 @@ const _readOnce = new Set();
 // A reload is a new tab – it loads the form afresh anyway.
 const NICO_TAB = (crypto.randomUUID ? crypto.randomUUID()
                   : String(Date.now()) + Math.random().toString(16).slice(2));
+// Unsaved changes of this page, reported to NiCo (NiCo Nano, Martin
+// 2026-12-20): quitting from the tray is refused while a page holds some,
+// because it skips this page's "save first". Sent when the state changes
+// (Sidebar.refreshUnsaved calls this) and every 20 s as a sign of life; a
+// page silent for a minute no longer counts (server.py, PAGE_STALE).
+let _pageDirtySent = null, _pageSentAt = 0;
+function reportPageState(closed = false) {
+  const dirty = typeof Sidebar !== 'undefined' && !!Sidebar.hasUnsaved?.();
+  if (!closed && dirty === _pageDirtySent && Date.now() - _pageSentAt < 20000) return;
+  _pageDirtySent = dirty; _pageSentAt = Date.now();
+  csrfFetch('/api/page/state', {
+    method: 'POST', keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dirty, closed }),
+  }).catch(() => {});
+}
+setInterval(() => reportPageState(), 5000);
+window.addEventListener('pagehide', () => reportPageState(true));
+
 const _plainFetch = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
   const url = typeof input === 'string' ? input : (input?.url || '');

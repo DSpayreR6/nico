@@ -1820,5 +1820,17 @@
   "field.bootConfigLimitHint": "(configurationLimit)",
   "admin.symlinkRetarget": "切换符号链接",
   "symlink.retargetConfirm": "/etc/nixos 指向 {0}。切换到此目录（{1}）？包含原始内容的 /etc/nixos.bak 保持不变。",
-  "symlink.retargeted": "/etc/nixos 现在指向 {0}。"
+  "symlink.retargeted": "/etc/nixos 现在指向 {0}。",
+  "nano.title": "NiCo Nano",
+  "nano.statusRunning": "NiCo 正在运行 ({0})",
+  "nano.statusStopped": "NiCo 未运行",
+  "nano.open": "打开 NiCo",
+  "nano.quitNico": "退出 NiCo",
+  "nano.quit": "退出 Nano",
+  "nano.starting": "正在启动 NiCo…",
+  "nano.quitRefused": "NiCo 保持打开：{0}",
+  "nano.noTray": "未找到系统托盘，NiCo Nano 将退出。GNOME 需要 AppIndicator 扩展。",
+  "nano.alreadyRunning": "NiCo Nano 已在运行。",
+  "errors.ERR_NANO_NO_ANSWER": "NiCo 没有响应。",
+  "errors.ERR_NANO_UNSAVED": "NiCo 中还有未保存的更改。"
 }

@@ -107,6 +107,7 @@ NOT_CONFIG = {
     # they were refused while an import ran).
     "/api/generations/switch",
     "/api/selfupdate",
+    "/api/page/state",          # a page reports unsaved changes (NiCo Nano)
 }
 # GET routes with a token that write nothing of the config (app settings,
 # a search) - listed so the test can tell them from forgotten ones.

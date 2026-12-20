@@ -1820,5 +1820,17 @@
   "field.bootConfigLimitHint": "(configurationLimit)",
   "admin.symlinkRetarget": "Changer le lien symbolique",
   "symlink.retargetConfirm": "/etc/nixos pointe vers {0}. Le faire pointer vers ce répertoire ({1}) ? /etc/nixos.bak avec l'original reste tel quel.",
-  "symlink.retargeted": "/etc/nixos pointe maintenant vers {0}."
+  "symlink.retargeted": "/etc/nixos pointe maintenant vers {0}.",
+  "nano.title": "NiCo Nano",
+  "nano.statusRunning": "NiCo est lancé ({0})",
+  "nano.statusStopped": "NiCo n’est pas lancé",
+  "nano.open": "Ouvrir NiCo",
+  "nano.quitNico": "Quitter NiCo",
+  "nano.quit": "Quitter Nano",
+  "nano.starting": "Démarrage de NiCo …",
+  "nano.quitRefused": "NiCo reste ouvert : {0}",
+  "nano.noTray": "Aucune zone de notification trouvée – NiCo Nano se ferme. GNOME a besoin de l’extension AppIndicator.",
+  "nano.alreadyRunning": "NiCo Nano est déjà lancé.",
+  "errors.ERR_NANO_NO_ANSWER": "NiCo ne répond pas.",
+  "errors.ERR_NANO_UNSAVED": "Des modifications ne sont pas encore enregistrées dans NiCo."
 }

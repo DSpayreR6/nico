@@ -381,6 +381,16 @@ def _restart_port() -> int | None:
     return None
 
 
+def _announce(port: int) -> None:
+    """Tell NiCo Nano (the tray satellite) where this NiCo runs
+    (nico/instance.py). Removed on a normal end; quit and restart end with
+    os._exit and remove it themselves (server.py)."""
+    import atexit
+    from nico import instance
+    instance.write(port, get_version())
+    atexit.register(instance.remove)
+
+
 def main():
     print("NiCo – NixOS Configurator")
 
@@ -389,6 +399,7 @@ def main():
         # The open tab reloads itself; no second browser tab.
         print(f"Server running at http://{HOST}:{port}")
         print("Beenden mit Ctrl+C.")
+        _announce(port)
         create_app().run(host=HOST, port=port, debug=False)
         return
 
@@ -408,6 +419,7 @@ def main():
     t.start()
 
     app = create_app()
+    _announce(port)
     app.run(host=HOST, port=port, debug=False)
 
 

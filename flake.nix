@@ -16,6 +16,7 @@
           pythonEnv = pkgs.python3.withPackages (ps: [
             ps.flask
             ps.tree-sitter
+            ps.jeepney    # NiCo Nano: tray over plain D-Bus, pure Python
           ]);
           grammar = pkgs.tree-sitter-grammars.tree-sitter-nix;
           desktopItem = pkgs.makeDesktopItem {
@@ -67,6 +68,13 @@
                 --set PYTHONPATH "$out/lib/nico" \
                 --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
 
+              # NiCo Nano, the tray satellite: same Python, same code, so
+              # it can start this NiCo and never runs a different version.
+              makeWrapper ${pythonEnv}/bin/python $out/bin/nico-nano \
+                --add-flags "-m nico.nano" \
+                --set PYTHONPATH "$out/lib/nico" \
+                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
+
               # Desktop entry and icons (freedesktop layout, picked up by any DE)
               mkdir -p $out/share/applications
               cp ${desktopItem}/share/applications/* $out/share/applications/
@@ -82,26 +90,12 @@
         }
       );
 
-      apps = forAllSystems (system:
-        let
-          pkgs = nixpkgs.legacyPackages.${system};
-          # NiCo Nano, step N0 (manifest 0.31.0): a tray prototype over plain
-          # D-Bus, for testing on real desktops only. Not part of the package;
-          # removed again once N1 builds the real thing.
-          nanoProto = pkgs.writeShellScript "nano-proto" ''
-            exec ${pkgs.python3.withPackages (ps: [ ps.jeepney ])}/bin/python3 \
-              ${./testing/nano/proto_tray.py} "$@"
-          '';
-        in {
-          default = {
-            type = "app";
-            program = "${self.packages.${system}.default}/bin/nico";
-          };
-          nano-proto = {
-            type = "app";
-            program = "${nanoProto}";
-          };
-        });
+      apps = forAllSystems (system: {
+        default = {
+          type = "app";
+          program = "${self.packages.${system}.default}/bin/nico";
+        };
+      });
 
       devShells = forAllSystems (system:
         let
@@ -113,6 +107,8 @@
               pkgs.python3
               pkgs.python3Packages.flask
               pkgs.python3Packages.tree-sitter
+              pkgs.python3Packages.jeepney
+              pkgs.dbus
               grammar
             ];
             shellHook = ''

@@ -126,6 +126,33 @@ try:
     check("… und belegt sie jetzt", rb.busy_code() == "ERR_REBUILD_RUNNING", rb.busy_code())
     rb.release()
     check("wieder frei", rb.busy_code() is None, rb.busy_code())
+
+    print("\n6. Beenden aus NiCo Nano bei Ungespeichertem (Martin 2026-12-20)")
+    exits.clear()
+    TA = dict(H, **{"X-NiCo-Tab": "tab-a", "Content-Type": "application/json"})
+    r = client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": True}))
+    check("Seite meldet Ungespeichertes", r.status_code == 200 and server.unsaved_pages() == 1,
+          (r.status_code, server.unsaved_pages()))
+    r = client.post("/api/shutdown?from=nano", headers=H)
+    check("aus Nano abgelehnt: ERR_NANO_UNSAVED", r.status_code == 409
+          and (r.get_json() or {}).get("error") == "ERR_NANO_UNSAVED", (r.status_code, r.get_json()))
+    time.sleep(0.5)
+    check("Prozess läuft weiter", exits == [], exits)
+    check("Reservierung nicht genommen", rb.busy_code() is None, rb.busy_code())
+    client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": False}))
+    check("gespeichert: nichts Ungespeichertes mehr", server.unsaved_pages() == 0)
+    client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": True}))
+    with server._pages_lock:
+        server._pages["tab-a"] = (True, server._pages["tab-a"][1] - server.PAGE_STALE - 1)
+    check("stumme Seite zählt nach einer Minute nicht mehr", server.unsaved_pages() == 0)
+    client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": True}))
+    client.post("/api/page/state", headers=TA, data=json.dumps({"closed": True}))
+    check("geschlossene Seite ist weg", "tab-a" not in server._pages)
+    r = client.post("/api/page/state", headers={"Content-Type": "application/json"},
+                    data=json.dumps({"dirty": True}))
+    check("ohne Token abgelehnt", r.status_code == 403, r.status_code)
+    from nico import writeguard as wg
+    check("schreibt nichts an der Config (writeguard)", wg.classify("/api/page/state", "POST", True) is None)
 finally:
     os._exit = real_exit
 
