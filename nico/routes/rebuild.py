@@ -261,7 +261,7 @@ def _start_job(generate, *, mode: str, hostname: str = "", verbose: bool = False
             "verbose":  verbose,
             "started":  time.time(),
             "finished": None,
-            "phase":    None,       # last phase that went active (NiCo Nano, N2)
+            "phase":    None,       # last phase that went active (NiCo Tray, N2)
         }
         _job_cv.notify_all()
 
@@ -808,7 +808,7 @@ def _job_append(job_id, event):
         elif event.startswith('data: {"type": "error"'):
             _job["success"] = False
         elif event.startswith('data: {"type": "phase"'):
-            # The phase for /status (NiCo Nano shows it in its tooltip, N2).
+            # The phase for /status (NiCo Tray shows it in its tooltip, N2).
             try:
                 ph = json.loads(event[6:])
             except ValueError:
@@ -2233,7 +2233,7 @@ def register(app, ctx):
     @app.route("/api/rebuild/status")
     def rebuild_status():
         """Report the current (or last finished) rebuild job, if any, and
-        whether the forecast before a rebuild runs ("precheck": NiCo Nano
+        whether the forecast before a rebuild runs ("precheck": NiCo Tray
         shows it as the rebuild's first phase, VM test 2026-12-20)."""
         precheck = _holder == "precheck" and _start_lock.locked()
         with _job_cv:

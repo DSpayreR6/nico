@@ -824,7 +824,7 @@ const Sidebar = (() => {
     }
     const star = document.querySelector('#active-file-label .active-file-star');
     if (star) star.hidden = !dirty;
-    if (typeof reportPageState === 'function') reportPageState();   // NiCo Nano
+    if (typeof reportPageState === 'function') reportPageState();   // NiCo Tray
   }
 
   /** Save what is open: the raw text, or the panel's form. Disk button,

@@ -127,15 +127,15 @@ try:
     rb.release()
     check("wieder frei", rb.busy_code() is None, rb.busy_code())
 
-    print("\n6. Beenden aus NiCo Nano bei Ungespeichertem (Martin 2026-12-20)")
+    print("\n6. Beenden aus NiCo Tray bei Ungespeichertem (Martin 2026-12-20)")
     exits.clear()
     TA = dict(H, **{"X-NiCo-Tab": "tab-a", "Content-Type": "application/json"})
     r = client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": True}))
     check("Seite meldet Ungespeichertes", r.status_code == 200 and server.unsaved_pages() == 1,
           (r.status_code, server.unsaved_pages()))
-    r = client.post("/api/shutdown?from=nano", headers=H)
-    check("aus Nano abgelehnt: ERR_NANO_UNSAVED", r.status_code == 409
-          and (r.get_json() or {}).get("error") == "ERR_NANO_UNSAVED", (r.status_code, r.get_json()))
+    r = client.post("/api/shutdown?from=tray", headers=H)
+    check("aus NiCo Tray abgelehnt: ERR_TRAY_UNSAVED", r.status_code == 409
+          and (r.get_json() or {}).get("error") == "ERR_TRAY_UNSAVED", (r.status_code, r.get_json()))
     time.sleep(0.5)
     check("Prozess läuft weiter", exits == [], exits)
     check("Reservierung nicht genommen", rb.busy_code() is None, rb.busy_code())

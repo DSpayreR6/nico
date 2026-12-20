@@ -27,7 +27,7 @@ from .version import get_revision, get_version
 # /api/status with a different value before it reloads (2026-11-25).
 _INSTANCE = secrets.token_hex(8)
 
-# Open pages and whether they hold unsaved changes (NiCo Nano, Martin
+# Open pages and whether they hold unsaved changes (NiCo Tray, Martin
 # 2026-12-20): quitting from the tray skips the page's own "save first", so
 # it is refused while a page reports something unsaved. Each page reports on
 # every change and every 20 s; one silent for PAGE_STALE seconds (browser
@@ -143,7 +143,7 @@ def _root_fstype() -> str:
 
 def _exit_soon() -> None:
     """End the process shortly after the answer went out (quit, restart).
-    os._exit skips atexit, so the announcement for NiCo Nano is withdrawn
+    os._exit skips atexit, so the announcement for NiCo Tray is withdrawn
     here (nico/instance.py)."""
     threading.Event().wait(0.3)
     from . import instance
@@ -674,11 +674,11 @@ def create_app() -> Flask:
     @app.route("/api/shutdown", methods=["POST"])
     def shutdown():
         if err := _check_csrf(): return err
-        # From the tray (NiCo Nano): no page saved first, so unsaved changes
+        # From the tray (NiCo Tray): no page saved first, so unsaved changes
         # in an open page would be lost. The quit button in the page saves
         # its own and is not asked.
-        if request.args.get("from") == "nano" and unsaved_pages():
-            return jsonify({"error": "ERR_NANO_UNSAVED"}), 409
+        if request.args.get("from") == "tray" and unsaved_pages():
+            return jsonify({"error": "ERR_TRAY_UNSAVED"}), 409
         # The write guard has waited for running writes and refused this
         # while an import or restore held the config (writeguard, finding
         # 07). Held until the exit: nothing may start writing in between.

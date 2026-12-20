@@ -16,7 +16,7 @@
           pythonEnv = pkgs.python3.withPackages (ps: [
             ps.flask
             ps.tree-sitter
-            ps.jeepney    # NiCo Nano: tray over plain D-Bus, pure Python
+            ps.jeepney    # NiCo Tray: tray over plain D-Bus, pure Python
           ]);
           grammar = pkgs.tree-sitter-grammars.tree-sitter-nix;
           desktopItem = pkgs.makeDesktopItem {
@@ -68,10 +68,10 @@
                 --set PYTHONPATH "$out/lib/nico" \
                 --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
 
-              # NiCo Nano, the tray satellite: same Python, same code, so
+              # NiCo Tray, the tray satellite: same Python, same code, so
               # it can start this NiCo and never runs a different version.
-              makeWrapper ${pythonEnv}/bin/python $out/bin/nico-nano \
-                --add-flags "-m nico.nano" \
+              makeWrapper ${pythonEnv}/bin/python $out/bin/nico-tray \
+                --add-flags "-m nico.tray" \
                 --set PYTHONPATH "$out/lib/nico" \
                 --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
 

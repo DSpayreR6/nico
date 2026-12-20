@@ -1,6 +1,6 @@
 """Browser-Test: NiCo von außen beendet (VM-Test Martin, 2026-12-20).
 
-Beendet NiCo Nano NiCo, bleibt die offene Seite stehen und sieht aus, als
+Beendet NiCo Tray NiCo, bleibt die offene Seite stehen und sieht aus, als
 liefe NiCo noch. Jetzt merkt die Seite am ausbleibenden Lebenszeichen
 (core.js, reportPageState, alle 5 s), dass NiCo weg ist. Ein Beenden kündigt
 NiCo vorher an – dann dieselbe Meldung wie nach ⏻; ohne Ankündigung
@@ -65,7 +65,7 @@ try:
     time.sleep(11)
     check("keine Meldung, solange NiCo antwortet", DONE not in js("return document.body.innerText;"))
 
-    print("2. NiCo beendet (angekündigt, wie aus Nano)")
+    print("2. NiCo beendet (angekündigt, wie aus NiCo Tray)")
     nico_server._quit_at = time.monotonic()
     t0 = time.time()
     shown = wait(lambda: DONE in js("return document.body.innerText;"), 10)

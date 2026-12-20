@@ -422,8 +422,8 @@ Versuch. Scheitert auf 374e0d8 mit 6 Fehlern. Profil `standard`, Port 8818.
 ## test_nico_gone.py
 
 NiCo von außen beendet (VM-Test Martin 2026-12-20: nach „NiCo beenden“ in
-NiCo Nano blieb die Seite stehen, als liefe NiCo noch), 12 Prüfungen:
-solange NiCo antwortet, keine Meldung; angekündigtes Beenden (wie aus Nano,
+NiCo Tray blieb die Seite stehen, als liefe NiCo noch), 12 Prüfungen:
+solange NiCo antwortet, keine Meldung; angekündigtes Beenden (wie aus NiCo Tray,
 `server._quit_at`) → nach höchstens etwa 5 s dieselbe Meldung wie nach ⏻,
 auch nachdem NiCo weg ist kein Absturz-Text; NiCo ohne Ankündigung weg
 (Absturz) → nach höchstens etwa 10 s „antwortet nicht mehr“; NiCo wieder

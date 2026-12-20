@@ -382,7 +382,7 @@ def _restart_port() -> int | None:
 
 
 def _announce(port: int) -> None:
-    """Tell NiCo Nano (the tray satellite) where this NiCo runs
+    """Tell NiCo Tray (the tray satellite) where this NiCo runs
     (nico/instance.py). Removed on a normal end; quit and restart end with
     os._exit and remove it themselves (server.py)."""
     import atexit

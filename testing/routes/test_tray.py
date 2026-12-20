@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""NiCo Nano, Gerüst N1 (manifest 0.31.0, Punkt 3).
+"""NiCo Tray, Gerüst N1 (manifest 0.31.0, Punkt 3).
 
   1. Anmeldedatei (nico/instance.py): schreiben, lesen, fremde PID bleibt
      liegen, toter Prozess gilt als „läuft nicht“, Beenden und Neustart
      (server._exit_soon) räumen sie weg.
   2. Icon: das NiCo-Icon, nur das N wechselt die Farbe (Martin 2026-12-20),
      Zahnrad-Stücke und Hintergrund bleiben; „white“ ist das Original.
-  3. Texte und Menü: alle nano.*-Schlüssel in allen sieben Sprachen, Menü
+  3. Texte und Menü: alle tray.*-Schlüssel in allen sieben Sprachen, Menü
      mit Statuszeile; „NiCo beenden“ nur, wenn NiCo läuft.
   4. Über D-Bus, auf einem eigenen Bus (dbus-run-session) mit nachgebautem
-     Tray-Wächter: Nano meldet sich an, zeigt grau, wird grün, sobald NiCo
+     Tray-Wächter: NiCo Tray meldet sich an, zeigt grau, wird grün, sobald NiCo
      sich anmeldet (Farbe des N); „NiCo beenden“ bei laufendem Rebuild bringt den Grund als
-     Benachrichtigung; ein zweites Nano startet nicht; „Nano beenden“ endet.
+     Benachrichtigung; ein zweites NiCo Tray startet nicht; „NiCo Tray beenden“ endet.
      N2: Rebuild läuft → N blinkt gelb, Zeile mit Phase; Ende fehlgeschlagen
      → Benachrichtigung, rot bis „gesehen“; nixos-upgrade per nachgebautem
      systemctl.
   2b. N2 ohne Bus: Phase im Status von NiCo (rebuild._job_append), Ablauf
-     der Anzeige (nano/state.py, Watch) für Rebuild, Dry-Run, nixos-upgrade.
+     der Anzeige (tray/state.py, Watch) für Rebuild, Dry-Run, nixos-upgrade.
 
-Lauf: nix-shell shell.nix --run "python testing/routes/test_nano.py"
+Lauf: nix-shell shell.nix --run "python testing/routes/test_tray.py"
 """
 import http.server
 import json
@@ -50,7 +50,7 @@ def done():
 
 
 # ── Part 4 runs inside its own session bus ──────────────────────────────────
-if os.environ.get("NANO_TEST_BUS") == "1":
+if os.environ.get("TRAY_TEST_BUS") == "1":
     from jeepney import DBusAddress, HeaderFields, MessageType, MatchRule, new_method_call, new_method_return
     from jeepney.bus_messages import message_bus
     from jeepney.io.blocking import open_dbus_connection
@@ -87,7 +87,7 @@ if os.environ.get("NANO_TEST_BUS") == "1":
     (fakebin / "systemctl").write_text(f"#!/bin/sh\ncat {up_file}\n")
     (fakebin / "systemctl").chmod(0o755)
     env = dict(os.environ, PATH=f"{fakebin}:{os.environ['PATH']}")
-    nano = subprocess.Popen([sys.executable, "-m", "nico.nano"], cwd=ROOT, env=env)
+    trayp = subprocess.Popen([sys.executable, "-m", "nico.tray"], cwd=ROOT, env=env)
 
     state = {"bus": None, "notes": [], "sig": {}}
     def pump(seconds, until=None):
@@ -118,7 +118,7 @@ if os.environ.get("NANO_TEST_BUS") == "1":
         return state["wait"].pop(serial).body
 
     print("4. Über D-Bus")
-    check("Nano meldet sich beim Tray an", pump(10, lambda: state["bus"] is not None))
+    check("NiCo Tray meldet sich beim Tray an", pump(10, lambda: state["bus"] is not None))
     bus = state["bus"]
     ia = DBusAddress("/StatusNotifierItem", bus_name=bus, interface="org.kde.StatusNotifierItem")
     ma = DBusAddress("/MenuBar", bus_name=bus, interface="com.canonical.dbusmenu")
@@ -137,7 +137,7 @@ if os.environ.get("NANO_TEST_BUS") == "1":
 
     def near(a, b, tol=40):
         return all(abs(x - y) <= tol for x, y in zip(a, b))
-    from nico.nano.icon import COLORS
+    from nico.tray.icon import COLORS
 
     items = menu_labels()
     check("Statuszeile: läuft nicht", items[1]["label"][1] == "NiCo läuft nicht", items[1])
@@ -196,17 +196,17 @@ if os.environ.get("NANO_TEST_BUS") == "1":
     check("Fehlschlag zurückgesetzt: grün", watch_n("green"), n_color())
     JOB["job"] = None
 
-    second = subprocess.run([sys.executable, "-m", "nico.nano"], cwd=ROOT, env=env,
+    second = subprocess.run([sys.executable, "-m", "nico.tray"], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=20)
-    check("zweites Nano startet nicht", second.returncode == 0 and "läuft bereits" in second.stderr,
+    check("zweiter NiCo Tray startet nicht", second.returncode == 0 and "läuft bereits" in second.stderr,
           (second.returncode, second.stderr))
 
     call(ma, "Event", "isvu", (6, "clicked", ("i", 0), 0))
     try:
-        nano.wait(5)
+        trayp.wait(5)
     except subprocess.TimeoutExpired:
-        nano.kill()
-    check("„Nano beenden“ beendet Nano", nano.returncode == 0, nano.returncode)
+        trayp.kill()
+    check("„NiCo Tray beenden“ beendet ihn", trayp.returncode == 0, trayp.returncode)
     srv.shutdown()
     done()
 
@@ -254,7 +254,7 @@ finally:
 check("Beenden/Neustart räumt sie weg", exits == [0] and not f.exists(), (exits, f.exists()))
 
 print("\n2. Icon: das NiCo-Icon, nur das N in der Farbe des Zustands")
-from nico.nano.icon import COLORS, Icons  # noqa: E402
+from nico.tray.icon import COLORS, Icons  # noqa: E402
 ic = Icons()
 check("Icon-Datei gefunden", ic.available)
 def px48(color, x, y):
@@ -293,8 +293,8 @@ check("Status meldet die Vorab-Analyse", _c.get("/api/rebuild/status").get_json(
 rb.release()
 check("danach wieder nicht", _c.get("/api/rebuild/status").get_json().get("precheck") is False)
 
-from nico.nano.state import Watch  # noqa: E402
-from nico.nano import app as napp  # noqa: E402
+from nico.tray.state import Watch  # noqa: E402
+from nico.tray import app as napp  # noqa: E402
 txs = napp.texts()
 w = Watch(lambda k, *a: napp.t(txs, k, *a))
 J = lambda **kw: dict({"id": "a", "running": True, "success": None, "acked": False, "mode": "switch",
@@ -315,7 +315,7 @@ v = w.update(True, J(id="b", mode="dryrun", running=False, success=False), "inac
 check("Dry-Run gescheitert: meldet, aber nicht rot",
       v.color == "green" and v.notes == ["Dry-Run: Fehler gefunden"], v)
 v = w.update(True, J(id="c", running=False, success=False), "inactive")
-check("Fehlschlag vor dem Start von Nano: rot, aber keine Benachrichtigung",
+check("Fehlschlag vor dem Start des Trays: rot, aber keine Benachrichtigung",
       v.color == "red" and v.notes == [], v)
 v = w.update(False, None, "inactive")
 check("ohne NiCo: grau", v.color == "grey", v)
@@ -328,25 +328,25 @@ check("bleibt rot", v.color == "red" and v.notes == [], v)
 v = w.update(True, J(id="d", running=False, success=True), "failed")
 check("Erfolg eines Rebuilds danach: wieder grün", v.color == "green", v)
 w2 = Watch(lambda k, *a: napp.t(txs, k, *a))
-check("altes „failed“ beim Start von Nano: nicht rot", w2.update(False, None, "failed").color == "grey")
+check("altes „failed“ beim Start des Trays: nicht rot", w2.update(False, None, "failed").color == "grey")
 v = w.update(True, J(id="e", mode="generation-switch"), "")
 check("Zeitmaschine benannt", v.line == "Generation aktivieren läuft …", v.line)
 v = w.update(True, J(id="f", mode="selfupdate"), "")
 check("Aktualisieren benannt", v.line == "NiCo aktualisieren läuft …", v.line)
 
 print("\n3. Texte und Menü")
-from nico.nano import app  # noqa: E402
-keys = ["nano.title", "nano.statusRunning", "nano.statusStopped", "nano.open", "nano.quitNico",
-        "nano.quit", "nano.starting", "nano.quitRefused", "nano.noTray", "nano.alreadyRunning",
-        "errors.ERR_NANO_NO_ANSWER", "errors.ERR_NANO_UNSAVED", "nano.jobRebuild",
-        "nano.jobGeneration", "nano.jobUpgrade", "nano.running", "nano.runningPhase", "nano.done",
-        "nano.failed"]
+from nico.tray import app  # noqa: E402
+keys = ["tray.title", "tray.statusRunning", "tray.statusStopped", "tray.open", "tray.quitNico",
+        "tray.quit", "tray.starting", "tray.quitRefused", "tray.noTray", "tray.alreadyRunning",
+        "errors.ERR_TRAY_NO_ANSWER", "errors.ERR_TRAY_UNSAVED", "tray.jobRebuild",
+        "tray.jobGeneration", "tray.jobUpgrade", "tray.running", "tray.runningPhase", "tray.done",
+        "tray.failed"]
 for p in sorted(app.LANG_DIR.glob("*.json")):
     data = json.loads(p.read_text(encoding="utf-8"))
     missing = [k for k in keys if not str(data.get(k, "")).strip()]
-    check(f"{p.stem}: alle Nano-Texte", not missing, missing)
+    check(f"{p.stem}: alle Tray-Texte", not missing, missing)
 tx = app.texts()
-check("Sprache aus den NiCo-Einstellungen", tx.get("nano.open") == "NiCo öffnen", tx.get("nano.open"))
+check("Sprache aus den NiCo-Einstellungen", tx.get("tray.open") == "NiCo öffnen", tx.get("tray.open"))
 m = dict(app.menu_items(tx, None))
 check("ohne NiCo: Statuszeile + Beenden aus", m[app.M_STATUS]["label"][1] == "NiCo läuft nicht"
       and m[app.M_QUIT_NICO]["enabled"] == ("b", False))
@@ -354,14 +354,14 @@ m = dict(app.menu_items(tx, {"pid": 1, "port": 8421, "version": "0.31.0"}))
 check("mit NiCo: Version in der Statuszeile", m[app.M_STATUS]["label"][1] == "NiCo läuft (0.31.0)",
       m[app.M_STATUS])
 check("Grund einer Ablehnung eingesetzt",
-      app.t(tx, "nano.quitRefused", "X") == "NiCo bleibt offen: X")
+      app.t(tx, "tray.quitRefused", "X") == "NiCo bleibt offen: X")
 
 # Part 4 in a session bus of its own.
 dbus = shutil.which("dbus-run-session")
 if not dbus:
     check("dbus-run-session vorhanden (shell.nix: pkgs.dbus)", False)
     done()
-env = dict(os.environ, NANO_TEST_BUS="1")
+env = dict(os.environ, TRAY_TEST_BUS="1")
 for k in ("DBUS_SESSION_BUS_ADDRESS",):
     env.pop(k, None)
 print()

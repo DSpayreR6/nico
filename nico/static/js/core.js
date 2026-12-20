@@ -81,19 +81,19 @@ const _readOnce = new Set();
 // A reload is a new tab – it loads the form afresh anyway.
 const NICO_TAB = (crypto.randomUUID ? crypto.randomUUID()
                   : String(Date.now()) + Math.random().toString(16).slice(2));
-// Unsaved changes of this page, reported to NiCo (NiCo Nano, Martin
+// Unsaved changes of this page, reported to NiCo (NiCo Tray, Martin
 // 2026-12-20): quitting from the tray is refused while a page holds some,
 // because it skips this page's "save first". Sent when the state changes
 // (Sidebar.refreshUnsaved calls this) and every 5 s as a sign of life; a
 // page silent for a minute no longer counts (server.py, PAGE_STALE).
 //
 // The sign of life also tells the page that NiCo is gone (VM test
-// 2026-12-20: quit from Nano left the page looking alive). A quit is
+// 2026-12-20: quit from NiCo Tray left the page looking alive). A quit is
 // announced in the answer ("quitting", server.py) and shows the same notice
 // as the quit button; two missed answers without it mean NiCo ended
 // unexpectedly - another notice, so a crash does not look like a quit
 // (Martin 2026-12-20). Once NiCo answers again (started anew, e.g. from
-// Nano) the page reloads itself. Not while this page restarts NiCo itself
+// NiCo Tray) the page reloads itself. Not while this page restarts NiCo itself
 // (restartNico has its own wait).
 let _pageDirtySent = null, _pageSentAt = 0, _pageMissed = 0, _nicoGone = false;
 let nicoLeaving = false;

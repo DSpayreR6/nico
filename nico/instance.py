@@ -1,6 +1,6 @@
 """Where a running NiCo can be found: a small file in the runtime directory.
 
-NiCo Nano (the tray satellite, nico/nano/) has to know whether NiCo runs and
+NiCo Tray (the tray satellite, nico/tray/) has to know whether NiCo runs and
 on which port – the browser may be closed, and NiCo picks the next free port
 when 8421 is taken. NiCo writes `$XDG_RUNTIME_DIR/nico/instance.json` with
 PID, port and version once its port is fixed, and removes it when it ends.
@@ -43,7 +43,7 @@ def _alive(pid: int) -> bool:
 
 
 def write(port: int, version: str) -> None:
-    """Announce this process. Best effort: without the file Nano shows NiCo
+    """Announce this process. Best effort: without the file the tray shows NiCo
     as not running, nothing else depends on it."""
     f = instance_file()
     try:

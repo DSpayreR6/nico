@@ -1,4 +1,4 @@
-"""The tray icon of NiCo Nano: NiCo's own icon, only the N takes the colour
+"""The tray icon of NiCo Tray: NiCo's own icon, only the N takes the colour
 of the state (Martin, 2026-12-20). The two gear pieces and the blue
 background stay as they are; "white" is the icon unchanged.
 
@@ -24,7 +24,7 @@ SIZES = (16, 22, 32, 48)
 
 _HERE = Path(__file__).resolve()
 CANDIDATES = (
-    # installed package: $out/lib/nico/nico/nano/icon.py -> $out/share/icons
+    # installed package: $out/lib/nico/nico/tray/icon.py -> $out/share/icons
     _HERE.parents[4] / "share" / "icons" / "hicolor" / "256x256" / "apps" / "nico.png",
     # source tree
     _HERE.parents[2] / "assets" / "icons" / "nico-256.png",

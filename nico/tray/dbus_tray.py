@@ -1,4 +1,4 @@
-"""A tray icon spoken directly over D-Bus, without a toolkit (NiCo Nano).
+"""A tray icon spoken directly over D-Bus, without a toolkit (NiCo Tray).
 
 Decision Martin 2026-12-20: the smallest variant. Qt brought 940 MB of
 download (QtWebEngine, LLVM), GTK3 72 MB; jeepney is pure Python. Two

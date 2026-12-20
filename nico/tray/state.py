@@ -1,4 +1,4 @@
-"""What NiCo Nano shows while something builds (N2, Martin 2026-12-20).
+"""What NiCo Tray shows while something builds (N2, Martin 2026-12-20).
 
 Pure logic, testable without a session bus: Watch.update() takes what was
 read (NiCo's job from /api/rebuild/status, the state of nixos-upgrade) and
@@ -9,7 +9,7 @@ returns the icon, the status line and the notifications to send.
 - At the end a notification. A failed run leaves the N red until it was seen
   in NiCo (the monitor closed: the job's "acked") or a later run succeeds;
   the dry run never turns it red, it only reports.
-- nixos-upgrade is watched without NiCo: red after a failure Nano saw
+- nixos-upgrade is watched without NiCo: red after a failure the tray saw
   happen, until the unit leaves "failed" or a run of NiCo succeeds.
 """
 from __future__ import annotations
@@ -58,8 +58,8 @@ def job_label_key(mode: str) -> tuple[str, list]:
     if mode == "selfupdate":
         return "header.helpUpdate", []
     if mode.startswith("generation"):
-        return "nano.jobGeneration", []
-    return "nano.jobRebuild", [mode]
+        return "tray.jobGeneration", []
+    return "tray.jobRebuild", [mode]
 
 
 @dataclass
@@ -97,21 +97,21 @@ class Watch:
                 notes.append(self.t("dryrun.success" if job.get("success") else "dryrun.failed"))
                 notes[-1] = f"{label}: {notes[-1]}"
             elif job.get("success"):
-                notes.append(self.t("nano.done", label))
+                notes.append(self.t("tray.done", label))
             else:
-                notes.append(self.t("nano.failed", label))
+                notes.append(self.t("tray.failed", label))
         if job and not job.get("running") and job.get("success") and job.get("mode") != "dryrun":
             self.upgrade_failed = False
 
         # nixos-upgrade
         up_running = upgrade in _RUNNING
         if self.upgrade_was_running and not up_running:
-            label = self.t("nano.jobUpgrade")
+            label = self.t("tray.jobUpgrade")
             if upgrade == "failed":
                 self.upgrade_failed = True
-                notes.append(self.t("nano.failed", label))
+                notes.append(self.t("tray.failed", label))
             else:
-                notes.append(self.t("nano.done", label))
+                notes.append(self.t("tray.done", label))
         if upgrade and upgrade != "failed" and not up_running:
             self.upgrade_failed = False      # reset or a later run succeeded
         self.upgrade_was_running = up_running
@@ -119,19 +119,19 @@ class Watch:
         if job_running:
             phase = PHASES.get(job.get("phase") or "")
             label = self._label(job.get("mode", ""))
-            line = self.t("nano.runningPhase", label, phase) if phase else self.t("nano.running", label)
+            line = self.t("tray.runningPhase", label, phase) if phase else self.t("tray.running", label)
             return View("yellow", True, line, notes)
         if precheck:
             # The forecast before a rebuild: its first phase, as in the
             # monitor. No notification of its own - the rebuild brings one.
             return View("yellow", True,
-                        self.t("nano.runningPhase", self.t("rebuild.title"), PHASES["analysing"]), notes)
+                        self.t("tray.runningPhase", self.t("rebuild.title"), PHASES["analysing"]), notes)
         if up_running:
-            return View("yellow", True, self.t("nano.running", self.t("nano.jobUpgrade")), notes)
+            return View("yellow", True, self.t("tray.running", self.t("tray.jobUpgrade")), notes)
         job_red = bool(job and not job.get("running") and job.get("success") is False
                        and job.get("mode") != "dryrun" and not job.get("acked"))
         if job_red:
-            return View("red", False, self.t("nano.failed", self._label(job.get("mode", ""))), notes)
+            return View("red", False, self.t("tray.failed", self._label(job.get("mode", ""))), notes)
         if self.upgrade_failed:
-            return View("red", False, self.t("nano.failed", self.t("nano.jobUpgrade")), notes)
+            return View("red", False, self.t("tray.failed", self.t("tray.jobUpgrade")), notes)
         return View("green" if nico_runs else "grey", False, None, notes)
