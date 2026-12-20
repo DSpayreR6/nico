@@ -929,6 +929,36 @@
                   <option value="90d" data-i18n="gc.90d">90 Tage</option>
                 </select>
               </div>
+              <!-- Updates from the Git remote (manifest 0.31.0, part 2): NiCo
+                   Tray fetches and starts nixos-upgrade.service. -->
+              <label class="toggle-row" for="auto_upgrade">
+                <span class="settings-label">
+                  <span data-i18n="field.autoUpgrade">Updates vom Remote-Repository</span>
+                  <button type="button" class="info-tip" data-tip="field.autoUpgradeInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+                </span>
+                <span class="toggle-wrap">
+                  <input type="checkbox" id="auto_upgrade" name="auto_upgrade">
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                </span>
+              </label>
+              <div id="auto-upgrade-options" class="hidden">
+                <label for="auto_upgrade_operation" data-i18n="field.autoUpgradeOp">Neue Version aktivieren</label>
+                <select id="auto_upgrade_operation" name="auto_upgrade_operation">
+                  <option value="boot" data-i18n="autoUpgrade.boot" selected>Beim nächsten Start (boot)</option>
+                  <option value="switch" data-i18n="autoUpgrade.switch">Sofort (switch)</option>
+                </select>
+                <label class="toggle-row" for="auto_upgrade_nopass">
+                  <span class="settings-label">
+                    <span data-i18n="field.autoUpgradeNopass">Ohne Passwort starten</span>
+                    <button type="button" class="info-tip" data-tip="field.autoUpgradeNopassInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+                  </span>
+                  <span class="toggle-wrap">
+                    <input type="checkbox" id="auto_upgrade_nopass" name="auto_upgrade_nopass" checked>
+                    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  </span>
+                </label>
+                <p id="auto-upgrade-missing" class="hint hidden"></p>
+              </div>
             </div>
           </section>
 

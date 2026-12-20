@@ -453,3 +453,13 @@ Zeitmaschine (`rollback-item`); „Anzeigen“ öffnet das Log im Betrachter,
 Titel mit Datum; der Schalter „Rebuild-Log immer schreiben“ ist weg.
 `SHOT=<pfad>` speichert ein Bildschirmfoto der Liste. Standard-Profil, Port
 8863. Gegenstück ohne Browser: `testing/routes/test_rebuild_logs.py`.
+
+## test_auto_upgrade_ui.py
+
+Updates vom Remote-Repository im Panel (manifest 0.31.0 Teil 2a,
+2026-12-20), 20 Prüfungen: Nix & System – Schalter aus, Unteroptionen
+verborgen; an: Art „boot“ und „Ohne Passwort starten“ an, Hinweis auf das
+Fehlende mit dem Weg zum Symlink in den Wörtern der Sprachdatei; Speichern
+schreibt `system.autoUpgrade`, Timer-Sperre, `nico-activate` und die
+Regeldatei, `switch` ohne Passwort-Schalter lässt beide weg; nach dem Neuladen
+stehen die Werte wieder im Formular. Eigene Wegwerf-Config, Port 8864.

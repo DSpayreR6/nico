@@ -2373,6 +2373,15 @@ def register(app, ctx):
             },
         )
 
+    @app.route("/api/autoupgrade/ready")
+    def autoupgrade_ready():
+        """What this machine still lacks for updates from the Git remote."""
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        from .. import autoupgrade
+        return jsonify({"missing": autoupgrade.missing(nixos_dir)})
+
     @app.route("/api/rebuild/logs")
     def rebuild_logs():
         """The archive of rebuild logs, newest first (rebuildlog.py)."""

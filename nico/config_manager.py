@@ -242,6 +242,9 @@ DEFAULT_NIXOS_CONFIG = {
     "nix_gc":             False,
     "nix_gc_frequency":   "weekly",
     "nix_gc_age":         "30d",
+    "auto_upgrade":           False,
+    "auto_upgrade_operation": "boot",
+    "auto_upgrade_nopass":    True,
 
     # ── Schriftarten
     "fonts":       [],

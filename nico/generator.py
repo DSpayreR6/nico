@@ -701,9 +701,69 @@ def _sec_nix_system(data: dict, brix: dict) -> "list[str]":
             f'    options = "--delete-older-than {nix_esc(data.get("nix_gc_age", "30d"))}";',
             "  };",
         ]
+    if data.get("auto_upgrade"):
+        nix_lines += auto_upgrade_lines(data)
     if nix_lines or _has_section_brix(brix, "NIXS"):
         return [_section("NIXS")] + nix_lines
     return []
+
+
+# Updates from the Git remote (manifest 0.31.0, part 2, Martin 2026-12-20).
+# NiCo Tray fetches as the user, then starts nixos-upgrade.service; the
+# service builds the local config directory through /etc/nixos - without
+# "#host" nixos-rebuild takes the machine's name, so one config fits every
+# host. No timer: the update runs when NiCo Tray starts it (the nightly one
+# would build the old state, nothing is fetched there). Checked against
+# nixpkgs: timers.nixos-upgrade.enable = false keeps the service startable;
+# upgrade = false keeps "--upgrade" (a channel update) off a flake build,
+# which never touches flake.lock. Without a flake the service builds
+# /etc/nixos/configuration.nix and updates the channel (NixOS behaviour).
+AUTO_UPGRADE_ACTIVATE = "nico-activate"
+AUTO_UPGRADE_RULES = "polkit-1/rules.d/50-nico-upgrade.rules"
+_AUTO_UPGRADE_SCRIPT = "/nix/var/nix/profiles/system/bin/switch-to-configuration switch"
+
+
+def auto_upgrade_lines(data: dict) -> "list[str]":
+    """The Nix lines of "updates from the Git remote"; [] when off."""
+    if not data.get("auto_upgrade"):
+        return []
+    op = data.get("auto_upgrade_operation")
+    op = op if op in ("boot", "switch") else "boot"
+    lines = ["  system.autoUpgrade = {", "    enable = true;"]
+    if data.get("_flake_mode"):
+        lines += ['    flake = "/etc/nixos";', "    upgrade = false;"]
+    lines += [f'    operation = "{op}";', "  };",
+              "  systemd.timers.nixos-upgrade.enable = false;"]
+    if op == "boot":
+        # "Switch now" in NiCo Tray: activates the version the update left
+        # ready, nothing else - no build, no other generation.
+        lines += [
+            f"  systemd.services.{AUTO_UPGRADE_ACTIVATE} = {{",
+            '    description = "Activate the system prepared by the last update";',
+            '    serviceConfig.Type = "oneshot";',
+            "    restartIfChanged = false;",
+            "    unitConfig.X-StopOnRemoval = false;",
+            f'    script = "{_AUTO_UPGRADE_SCRIPT}";',
+            "  };",
+        ]
+    if data.get("auto_upgrade_nopass", True):
+        # Its own file, not security.polkit.extraConfig: a second definition
+        # of that one next to the user's own would not build.
+        lines += [
+            f'  environment.etc."{AUTO_UPGRADE_RULES}".text = \'\'',
+            "    // NiCo: administrators start the update and its activation without a password",
+            "    polkit.addRule(function (action, subject) {",
+            '      if (action.id == "org.freedesktop.systemd1.manage-units" &&',
+            '          action.lookup("verb") == "start" &&',
+            '          (action.lookup("unit") == "nixos-upgrade.service" ||',
+            f'           action.lookup("unit") == "{AUTO_UPGRADE_ACTIVATE}.service") &&',
+            '          subject.isInGroup("wheel") && subject.local && subject.active) {',
+            "        return polkit.Result.YES;",
+            "      }",
+            "    });",
+            "  \'\';",
+        ]
+    return lines
 
 
 def _sec_hardware(data: dict, brix: dict) -> "list[str]":

@@ -1028,6 +1028,35 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
             m = re.search(r'--delete-older-than\s+(\S+)', vt)
             if m: r['nix_gc_age'] = m.group(1); _mark('nix.gc.options')
 
+    # Updates from the Git remote: only exactly NiCo's own shape becomes the
+    # form. The timer line is part of it - a system.autoUpgrade without it
+    # updates by its schedule, and taking it over would switch that off.
+    au_vt = _vt('system.autoUpgrade')
+    timer_vt = _vt('systemd.timers.nixos-upgrade.enable')
+    if au_vt and timer_vt is not None and _np.extract_bool(timer_vt) is False:
+        inner = _np.extract_inner_block(au_vt) or ''
+        pairs = dict(re.findall(r'^\s*([A-Za-z]+)\s*=\s*([^;]+?)\s*;\s*$', inner, re.MULTILINE))
+        allowed = {'enable': {'true'}, 'operation': {'"boot"', '"switch"'},
+                   'flake': {'"/etc/nixos"'}, 'upgrade': {'false'}}
+        body = [l for l in inner.splitlines() if l.strip()]
+        if (len(body) == len(pairs) and pairs.get('enable') == 'true'
+                and 'operation' in pairs
+                and all(k in allowed and v in allowed[k] for k, v in pairs.items())
+                and (('flake' in pairs) == ('upgrade' in pairs))):
+            r['auto_upgrade'] = True
+            r['auto_upgrade_operation'] = pairs['operation'].strip('"')
+            r['auto_upgrade_nopass'] = False
+            _mark('system.autoUpgrade')
+            _mark('systemd.timers.nixos-upgrade.enable')
+            act_vt = _vt('systemd.services.nico-activate')
+            if act_vt and '/bin/switch-to-configuration switch"' in act_vt:
+                _mark('systemd.services.nico-activate')
+            rules_key = 'environment.etc."polkit-1/rules.d/50-nico-upgrade.rules".text'
+            rules_vt = kv.get(rules_key)
+            if rules_vt and '"nixos-upgrade.service"' in rules_vt:
+                r['auto_upgrade_nopass'] = True
+                consumed.add(rules_key)
+
     # ── Hardware ──────────────────────────────────────────────────────────────
     b('enable_all_firmware', 'hardware.enableAllFirmware')
     b('opengl',     'hardware.opengl.enable',        'hardware.graphics.enable')

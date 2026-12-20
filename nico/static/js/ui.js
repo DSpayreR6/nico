@@ -446,6 +446,7 @@ function bindUI() {
 
   // GC sub-options visibility
   on('nix_gc', 'change', e => toggleGcOptions(e.target.checked));
+  on('auto_upgrade', 'change', e => toggleAutoUpgradeOptions(e.target.checked));
 
   // Btrfs balance sub-options visibility
   on('btrfs_balance', 'change', e => toggleBtrfsBalanceOptions(e.target.checked));

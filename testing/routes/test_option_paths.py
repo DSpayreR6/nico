@@ -219,6 +219,7 @@ FULL_BASE = {
     "packages": [{"attr": "git"}], "fonts": ["noto-fonts"], "fonts_extra": "fira-code",
     "flakes": True, "nix_optimize_store": True,
     "nix_gc": True, "nix_gc_frequency": "weekly", "nix_gc_age": "30d",
+    "auto_upgrade": True, "auto_upgrade_operation": "boot", "auto_upgrade_nopass": True,
     "enable_all_firmware": True, "cpu_microcode": "intel",
     "opengl": True, "opengl_32bit": True, "zram_swap": True,
     "openrgb": True, "ledger": True, "ratbagd": True,

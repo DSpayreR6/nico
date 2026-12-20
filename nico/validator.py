@@ -1920,6 +1920,8 @@ _FIELD_SECTION: dict[str, str] = {
     "flakes": "NIXS", "nix_optimize_store": "NIXS",
     "nix_gc": "NIXS", "nix_gc_frequency": "NIXS",
     "nix_gc_age": "NIXS",
+    "auto_upgrade": "NIXS", "auto_upgrade_operation": "NIXS",
+    "auto_upgrade_nopass": "NIXS",
     # Hardware
     "opengl": "HDWR", "cpu_microcode": "HDWR",
     "enable_all_firmware": "HDWR", "hardware_config": "HDWR",

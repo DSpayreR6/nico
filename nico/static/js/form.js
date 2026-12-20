@@ -7,6 +7,29 @@ function toggleGcOptions(show) {
     ?.classList.toggle('hidden', !show);
 }
 
+// ── Updates from the Git remote ───────────────────────────────────────────
+// Below the switch: what is still missing on this machine for the update to
+// work (/etc/nixos, a remote). Asked only while the switch is on.
+let _autoUpgradeAsked = 0;
+function toggleAutoUpgradeOptions(show) {
+  document.getElementById('auto-upgrade-options')?.classList.toggle('hidden', !show);
+  const hint = document.getElementById('auto-upgrade-missing');
+  if (!hint) return;
+  if (!show) { hint.classList.add('hidden'); return; }
+  const ask = ++_autoUpgradeAsked;
+  fetch('/api/autoupgrade/ready').then(r => r.json()).then(d => {
+    if (ask !== _autoUpgradeAsked) return;
+    const lines = [];
+    if ((d.missing || []).includes('etc_nixos')) {
+      lines.push(t('autoUpgrade.needLink',
+        `${t('admin.title')} → ${t('admin.settings.rubrikGeneral')} → ${t('admin.adm.symlinkLabel')}`));
+    }
+    if ((d.missing || []).includes('remote')) lines.push(t('autoUpgrade.needRemote'));
+    hint.textContent = lines.join(' ');
+    hint.classList.toggle('hidden', !lines.length);
+  }).catch(() => hint.classList.add('hidden'));
+}
+
 // ── Btrfs balance options toggle ───────────────────────────────────────────
 function toggleBtrfsBalanceOptions(show) {
   document.getElementById('btrfs-balance-options')
@@ -602,6 +625,9 @@ function getFormData() {
     nix_gc:              ch('nix_gc'),
     nix_gc_frequency:    v('nix_gc_frequency'),
     nix_gc_age:          v('nix_gc_age'),
+    auto_upgrade:           ch('auto_upgrade'),
+    auto_upgrade_operation: v('auto_upgrade_operation'),
+    auto_upgrade_nopass:    ch('auto_upgrade_nopass'),
 
     // Home Manager NixOS-Modul
     hm_use_global_pkgs:      ch('hm_use_global_pkgs'),
@@ -717,6 +743,7 @@ function populateFormFromData(data) {
   // nicht mehr.
   if ('nix_gc_frequency'   in data) v('nix_gc_frequency',    data.nix_gc_frequency);
   if ('nix_gc_age'         in data) v('nix_gc_age',          data.nix_gc_age);
+  if ('auto_upgrade_operation' in data) v('auto_upgrade_operation', data.auto_upgrade_operation);
   if ('fonts_extra'        in data) v('fonts_extra',         data.fonts_extra);
   if ('firewall_tcp_ports' in data) v('firewall_tcp_ports',  data.firewall_tcp_ports);
   if ('firewall_udp_ports' in data) v('firewall_udp_ports',  data.firewall_udp_ports);
@@ -778,6 +805,8 @@ function populateFormFromData(data) {
   if ('flakes'             in data) ch('flakes',              data.flakes);
   if ('nix_optimize_store' in data) ch('nix_optimize_store',  data.nix_optimize_store);
   if ('nix_gc'             in data) ch('nix_gc',              data.nix_gc);
+  if ('auto_upgrade'       in data) ch('auto_upgrade',        data.auto_upgrade);
+  if ('auto_upgrade_nopass' in data) ch('auto_upgrade_nopass', data.auto_upgrade_nopass);
   if ('enable_all_firmware' in data) ch('enable_all_firmware', data.enable_all_firmware);
   if ('opengl'             in data) ch('opengl',              data.opengl);
   if ('opengl_32bit'       in data) ch('opengl_32bit',        data.opengl_32bit);
@@ -847,6 +876,7 @@ function populateFormFromData(data) {
   setKernelLock(!!data.boot_kernel_in_brick);
   togglePipewireOptions(!!document.getElementById('pipewire')?.checked);
   toggleGcOptions(!!document.getElementById('nix_gc')?.checked);
+  toggleAutoUpgradeOptions(!!document.getElementById('auto_upgrade')?.checked);
   toggleBtrfsBalanceOptions(!!document.getElementById('btrfs_balance')?.checked);
   toggleOpenglOptions(!!document.getElementById('opengl')?.checked);
   toggleDockerOptions(!!document.getElementById('docker')?.checked);
@@ -887,6 +917,8 @@ function clearCoForm() {
   setField('plymouth_theme', '');
   setField('nix_gc_frequency', 'weekly');
   setField('nix_gc_age', '30d');
+  setField('auto_upgrade_operation', 'boot');
+  setCheck('auto_upgrade_nopass', true);
   setField('tmp_tmpfs_size', '50%');
   setField('btrfs_balance_frequency', 'weekly');
   setField('btrfs_balance_dusage', 20);
@@ -902,6 +934,7 @@ function clearCoForm() {
   togglePlymouthOptions(false);
   togglePipewireOptions(false);
   toggleGcOptions(false);
+  toggleAutoUpgradeOptions(false);
   toggleBtrfsBalanceOptions(false);
   syncTmpfsRows();
   toggleOpenglOptions(false);
