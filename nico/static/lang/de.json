@@ -1908,5 +1908,6 @@
   "nano.done": "{0}: erfolgreich",
   "nano.failed": "{0}: fehlgeschlagen",
   "errors.ERR_NANO_NO_ANSWER": "NiCo antwortet nicht.",
+  "errors.ERR_FORM_NOT_LOADED": "Das Formular von configuration.nix ist nicht geladen (Textmodus) – bitte zuerst ins Panel wechseln.",
   "errors.ERR_NANO_UNSAVED": "In NiCo ist noch etwas nicht gespeichert."
 }

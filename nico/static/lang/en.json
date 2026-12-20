@@ -1840,5 +1840,6 @@
   "nano.done": "{0}: succeeded",
   "nano.failed": "{0}: failed",
   "errors.ERR_NANO_NO_ANSWER": "NiCo does not answer.",
+  "errors.ERR_FORM_NOT_LOADED": "The form of configuration.nix is not loaded (text mode) – please switch to the panel first.",
   "errors.ERR_NANO_UNSAVED": "Something in NiCo is not saved yet."
 }

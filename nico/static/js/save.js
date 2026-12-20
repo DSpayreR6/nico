@@ -135,7 +135,7 @@ async function createFlake() {
   }
   // The route reads the files, so what is in the form has to be on disk
   // first – otherwise the reload afterwards would drop it.
-  if (!await _autoSave()) return;
+  if (!await _autoSave({ required: true })) return;
   if (!await _writeNix()) return;
 
   const res  = await csrfFetch('/api/flake/create', {
@@ -465,9 +465,20 @@ async function saveConfig() {
   return data.success ?? false;
 }
 
-// Silent auto-save: saves to JSON, no success toast, only error toast
-async function _autoSave() {
-  if (!_canSaveCurrentCoForm()) return false;
+// Silent auto-save: saves to JSON, no success toast, only error toast.
+//
+// No form loaded (configuration.nix opened in the text mode, VM test Martin
+// 2026-12-20): nothing in it to save - true, the file on disk is what
+// counts. It used to answer false without a word, and every chain behind it
+// stopped silently: rebuild, flake update, dry run, validator. `required`:
+// the caller needs the form itself (createFlake writes the host name into
+// it) - then, and when the form holds changes it cannot save, it says why.
+async function _autoSave({ required = false } = {}) {
+  if (!_canSaveCurrentCoForm()) {
+    if (!required && !Sidebar.formDirty?.()) return true;
+    showToast(tErr('ERR_FORM_NOT_LOADED'), 'error');
+    return false;
+  }
   const payload = getFormData();
   const isHostMode = !!_activeHost;
   if (isHostMode) delete payload._host;
@@ -574,7 +585,8 @@ async function _writeFilesRun() {
   closeWriteConfirm();
   if (!await Sidebar.saveActive({ toast: false })) return;
   await Sidebar.flakeSave();
-  if (!await saveConfig()) return;
+  // Without a loaded form (text mode) there is nothing of it to save.
+  if (_canSaveCurrentCoForm() ? !await saveConfig() : !await _autoSave()) return;
   const writeUrl = _activeHost
     ? `/api/host/${encodeURIComponent(_activeHost)}/write`
     : '/api/write';

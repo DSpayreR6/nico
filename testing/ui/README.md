@@ -431,3 +431,14 @@ gestartet → die Seite lädt sich selbst neu; beim Neustart aus der Seite
 (`nicoLeaving`) keine der beiden Meldungen. NiCo läuft als anhaltbarer
 Server (`werkzeug.serving.make_server`). Standard-Profil, Port 8861.
 Gegenstück ohne Browser: `testing/routes/test_shutdown_guard.py`, Gruppen 6–7.
+
+## test_textmode_rebuild.py
+
+Rebuild und Dry-Run mit `configuration.nix` im Textmodus (VM-Test Martin
+2026-12-20: Formular beim Laden nicht geladen, `_autoSave` antwortete „nicht
+gespeichert“, Rebuild und Flake-Update endeten still nach „Datei
+gespeichert.“; seit Juli im Code), 7 Prüfungen: Textmodus nach Neuladen,
+Formular nicht geladen; Rebuild und Dry-Run kommen bis zum Validator-Fenster
+ohne Fehlermeldung; „Flake anlegen“ braucht das Formular und sagt
+`ERR_FORM_NOT_LOADED`. Scheitert auf 94b48ee mit 3 Fehlern. Standard-Profil,
+Port 8862.

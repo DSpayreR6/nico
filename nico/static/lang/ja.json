@@ -1840,5 +1840,6 @@
   "nano.done": "{0}：成功",
   "nano.failed": "{0}：失敗",
   "errors.ERR_NANO_NO_ANSWER": "NiCo が応答しません。",
+  "errors.ERR_FORM_NOT_LOADED": "configuration.nix のフォームが読み込まれていません（テキストモード）。先にパネルに切り替えてください。",
   "errors.ERR_NANO_UNSAVED": "NiCo に保存されていない変更があります。"
 }

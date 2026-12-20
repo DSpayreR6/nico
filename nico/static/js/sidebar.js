@@ -2272,6 +2272,8 @@ const Sidebar = (() => {
     refreshPanelToggle: _refreshPanelToggle,
     showIfUnmappable: _showIfUnmappable,
     hasUnsaved,
+    /** The config form holds changes not saved yet (save.js _autoSave). */
+    formDirty: () => _formDirty,
     refreshUnsaved,
     saveActive,
     // The config default for files without a #p/#r flag. Private here and

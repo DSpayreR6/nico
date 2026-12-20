@@ -1840,5 +1840,6 @@
   "nano.done": "{0}: успешно",
   "nano.failed": "{0}: ошибка",
   "errors.ERR_NANO_NO_ANSWER": "NiCo не отвечает.",
+  "errors.ERR_FORM_NOT_LOADED": "Форма configuration.nix не загружена (текстовый режим) – сначала переключитесь на панель.",
   "errors.ERR_NANO_UNSAVED": "В NiCo есть несохранённые изменения."
 }
