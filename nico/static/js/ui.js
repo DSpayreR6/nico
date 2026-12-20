@@ -739,6 +739,8 @@ function bindUI() {
   });
   on('about-btn', 'click', () => {
     document.getElementById('help-dropdown').classList.add('hidden');
+    // The third-party list starts folded on every opening, like the settings.
+    document.getElementById('about-third-party')?.classList.add('collapsed');
     document.getElementById('about-overlay').classList.remove('hidden');
   });
   // Keyboard shortcuts (Martin, 2026-12-18): one look instead of searching

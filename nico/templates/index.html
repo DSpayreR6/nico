@@ -1634,11 +1634,37 @@
           <td data-i18n="about.github">Quellcode auf GitHub</td>
           <td><a href="https://github.com/DSpayreR6/nico" target="_blank" rel="noopener">github.com/DSpayreR6/nico</a></td>
         </tr>
-        <tr>
-          <td data-i18n="about.thirdParty">Drittanbieter</td>
-          <td data-i18n="about.thirdPartyVal">Prism.js für Syntax-Highlighting (MIT) · siehe THIRD_PARTY_LICENSES.md</td>
-        </tr>
       </table>
+      <!-- Third-party components (Martin, 2026-12-20): folded, opened on
+           demand, like the settings groups. Every component vendored in the
+           repo or taken over (palette) is listed here and in
+           THIRD_PARTY_LICENSES.md; testing/routes/test_third_party.py
+           checks both lists against nico/static/vendor/. -->
+      <div class="settings-group collapsed about-third-party" id="about-third-party">
+        <div class="settings-rubrik settings-group-toggle" role="button" tabindex="0">
+          <span data-i18n="about.thirdParty">Drittanbieter</span>
+        </div>
+        <div class="settings-group-body">
+          <table class="about-table">
+            <tr data-third-party="Prism.js">
+              <td><a href="https://prismjs.com" target="_blank" rel="noopener">Prism.js</a></td>
+              <td><span data-i18n="about.tpPrism">Syntax-Hervorhebung</span> · MIT</td>
+            </tr>
+            <tr data-third-party="Lucide">
+              <td><a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a></td>
+              <td><span data-i18n="about.tpLucide">Icons</span> · ISC</td>
+            </tr>
+            <tr data-third-party="Catppuccin">
+              <td><a href="https://github.com/catppuccin/catppuccin" target="_blank" rel="noopener">Catppuccin</a></td>
+              <td><span data-i18n="about.tpCatppuccin">Farbpalette des Themes „Catppuccin Mocha“</span> · MIT</td>
+            </tr>
+            <tr>
+              <td data-i18n="about.tpFull">Vollständige Lizenztexte</td>
+              <td><a href="https://github.com/DSpayreR6/nico/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">THIRD_PARTY_LICENSES.md</a></td>
+            </tr>
+          </table>
+        </div>
+      </div>
       <div class="confirm-buttons" style="margin-top:20px">
         <button id="about-close-btn" data-i18n="about.close">Schließen</button>
       </div>

@@ -828,7 +828,10 @@
   "about.licenseVal": "MIT",
   "about.github":     "Quellcode auf GitHub",
   "about.thirdParty": "Drittanbieter",
-  "about.thirdPartyVal": "Prism.js für Syntax-Highlighting (MIT) · siehe THIRD_PARTY_LICENSES.md",
+  "about.tpPrism": "Syntax-Hervorhebung",
+  "about.tpLucide": "Icons",
+  "about.tpCatppuccin": "Farbpalette des Themes „Catppuccin Mocha“",
+  "about.tpFull": "Vollständige Lizenztexte",
   "about.close":      "Schlie\u00DFen",
 
   "help.title": "Hilfe &amp; Dokumentation",

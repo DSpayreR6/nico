@@ -1120,6 +1120,10 @@ button:active { transform: scale(.97); }
   border-bottom: none;
 }
 
+/* Third-party list in the About dialog: a folded settings group under the
+   table (2026-12-20). */
+.about-third-party { margin-top: 14px; }
+
 /* Keyboard shortcuts window (help menu): the About look, wider for the
    longer descriptions. */
 .keys-modal { max-width: 520px; }

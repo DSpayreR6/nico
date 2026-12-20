@@ -6,6 +6,7 @@
 
 ### Bug Fixes
 
+- The About dialog names every third-party component in a folded list – Prism.js, Lucide (was missing) and the Catppuccin color palette – with purpose, license and a link to the full license texts
 - Setting up Git no longer takes private files into the first checkpoint: with the foreign-file guard on, only config files go in, the rest waits for the foreign-file question
 - A checkpoint that fails is now reported with its reason, for every way of saving. The file is still saved, but nothing is uploaded and the old checkpoint is no longer called "unchanged"
 - A checkpoint that leaves out a file too large for version control is called incomplete and names the file, in text mode too; it is not uploaded automatically – after a rebuild neither – and no longer reported as "unchanged". Uploading by hand stays possible and says the file is missing
