@@ -82,12 +82,26 @@
         }
       );
 
-      apps = forAllSystems (system: {
-        default = {
-          type = "app";
-          program = "${self.packages.${system}.default}/bin/nico";
-        };
-      });
+      apps = forAllSystems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          # NiCo Nano, step N0 (manifest 0.31.0): a tray prototype over plain
+          # D-Bus, for testing on real desktops only. Not part of the package;
+          # removed again once N1 builds the real thing.
+          nanoProto = pkgs.writeShellScript "nano-proto" ''
+            exec ${pkgs.python3.withPackages (ps: [ ps.jeepney ])}/bin/python3 \
+              ${./testing/nano/proto_tray.py} "$@"
+          '';
+        in {
+          default = {
+            type = "app";
+            program = "${self.packages.${system}.default}/bin/nico";
+          };
+          nano-proto = {
+            type = "app";
+            program = "${nanoProto}";
+          };
+        });
 
       devShells = forAllSystems (system:
         let
