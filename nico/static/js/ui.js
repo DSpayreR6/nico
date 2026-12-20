@@ -347,6 +347,7 @@ async function restartNico() {
   const show = text => {
     document.body.innerHTML = `<p style="font-family:monospace;padding:2rem;color:#cdd6f4">${escHtml(text)}</p>`;
   };
+  nicoLeaving = true;     // core.js: no "NiCo was quit" while this waits
   show(t('restart.waiting'));
   const until = Date.now() + 60000;
   const poll = async () => {
@@ -877,7 +878,7 @@ function bindUI() {
       return;
     }
     window.close();
-    document.body.innerHTML = `<p style="font-family:monospace;padding:2rem;color:#cdd6f4">${escHtml(t('quit.done'))}</p>`;
+    showNicoGone();       // core.js: reloads by itself once NiCo runs again
   });
 
   // Tabs

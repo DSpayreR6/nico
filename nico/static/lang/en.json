@@ -658,6 +658,7 @@
   "toast.error": "Error.",
   "quit.confirm": "Quit or restart NiCo?",
   "quit.done": "NiCo has been stopped. You can close this tab.",
+  "quit.lost": "NiCo is not answering any more – it probably ended unexpectedly. Once NiCo runs again, this page reloads.",
   "quit.quit": "Quit",
   "quit.restart": "Restart",
   "restart.button": "Restart NiCo",

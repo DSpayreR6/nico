@@ -84,18 +84,46 @@ const NICO_TAB = (crypto.randomUUID ? crypto.randomUUID()
 // Unsaved changes of this page, reported to NiCo (NiCo Nano, Martin
 // 2026-12-20): quitting from the tray is refused while a page holds some,
 // because it skips this page's "save first". Sent when the state changes
-// (Sidebar.refreshUnsaved calls this) and every 20 s as a sign of life; a
+// (Sidebar.refreshUnsaved calls this) and every 5 s as a sign of life; a
 // page silent for a minute no longer counts (server.py, PAGE_STALE).
-let _pageDirtySent = null, _pageSentAt = 0;
+//
+// The sign of life also tells the page that NiCo is gone (VM test
+// 2026-12-20: quit from Nano left the page looking alive). A quit is
+// announced in the answer ("quitting", server.py) and shows the same notice
+// as the quit button; two missed answers without it mean NiCo ended
+// unexpectedly - another notice, so a crash does not look like a quit
+// (Martin 2026-12-20). Once NiCo answers again (started anew, e.g. from
+// Nano) the page reloads itself. Not while this page restarts NiCo itself
+// (restartNico has its own wait).
+let _pageDirtySent = null, _pageSentAt = 0, _pageMissed = 0, _nicoGone = false;
+let nicoLeaving = false;
+function showNicoGone(key = 'quit.done') {
+  if (_nicoGone) return;
+  _nicoGone = true;
+  document.body.innerHTML = `<p style="font-family:monospace;padding:2rem;color:#cdd6f4">${escHtml(t(key))}</p>`;
+}
 function reportPageState(closed = false) {
+  if (_nicoGone) {
+    // Waiting for NiCo to come back: any answer at all means it runs again.
+    fetch('/api/status', { cache: 'no-store' }).then(r => { if (r.ok) location.reload(); }).catch(() => {});
+    return;
+  }
   const dirty = typeof Sidebar !== 'undefined' && !!Sidebar.hasUnsaved?.();
-  if (!closed && dirty === _pageDirtySent && Date.now() - _pageSentAt < 20000) return;
+  // 4 s, not 5: with the 5 s timer a hair early, 5 would skip every other beat.
+  if (!closed && dirty === _pageDirtySent && Date.now() - _pageSentAt < 4000) return;
   _pageDirtySent = dirty; _pageSentAt = Date.now();
   csrfFetch('/api/page/state', {
     method: 'POST', keepalive: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ dirty, closed }),
-  }).catch(() => {});
+  }).then(async r => {
+    _pageMissed = 0;
+    const d = await r.json().catch(() => null);
+    if (d?.quitting && !closed && !nicoLeaving) showNicoGone();
+  }).catch(() => {
+    if (closed || nicoLeaving) return;
+    if (++_pageMissed >= 2) showNicoGone('quit.lost');
+  });
 }
 setInterval(() => reportPageState(), 5000);
 window.addEventListener('pagehide', () => reportPageState(true));

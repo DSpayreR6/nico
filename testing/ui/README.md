@@ -418,3 +418,16 @@ mit langsamem `nix eval` – kein Wartefenster, Fokus und Getipptes bleiben,
 „wird erstellt“ und „bereit“ je einmal unten rechts, nix einmal, danach
 Vorschläge; gescheiterte Erstellung: Fehlermeldung einmal, kein neuer
 Versuch. Scheitert auf 374e0d8 mit 6 Fehlern. Profil `standard`, Port 8818.
+
+## test_nico_gone.py
+
+NiCo von außen beendet (VM-Test Martin 2026-12-20: nach „NiCo beenden“ in
+NiCo Nano blieb die Seite stehen, als liefe NiCo noch), 12 Prüfungen:
+solange NiCo antwortet, keine Meldung; angekündigtes Beenden (wie aus Nano,
+`server._quit_at`) → nach höchstens etwa 5 s dieselbe Meldung wie nach ⏻,
+auch nachdem NiCo weg ist kein Absturz-Text; NiCo ohne Ankündigung weg
+(Absturz) → nach höchstens etwa 10 s „antwortet nicht mehr“; NiCo wieder
+gestartet → die Seite lädt sich selbst neu; beim Neustart aus der Seite
+(`nicoLeaving`) keine der beiden Meldungen. NiCo läuft als anhaltbarer
+Server (`werkzeug.serving.make_server`). Standard-Profil, Port 8861.
+Gegenstück ohne Browser: `testing/routes/test_shutdown_guard.py`, Gruppen 6–7.

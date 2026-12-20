@@ -658,6 +658,7 @@
   "toast.error": "エラー。",
   "quit.confirm": "NiCo を終了または再起動しますか？",
   "quit.done": "NiCoが停止しました。このタブを閉じることができます。",
+  "quit.lost": "NiCo が応答しません。予期せず終了した可能性があります。NiCo が再び起動すると、このページは再読み込みされます。",
   "quit.quit": "終了",
   "quit.restart": "再起動",
   "restart.button": "NiCo を再起動",

@@ -658,6 +658,7 @@
   "toast.error": "错误。",
   "quit.confirm": "退出还是重新启动 NiCo？",
   "quit.done": "NiCo 已停止。您可以关闭此标签页。",
+  "quit.lost": "NiCo 不再响应——可能意外退出了。NiCo 再次运行后，此页面会自动重新加载。",
   "quit.quit": "退出",
   "quit.restart": "重新启动",
   "restart.button": "重新启动 NiCo",

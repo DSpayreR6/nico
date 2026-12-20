@@ -153,6 +153,35 @@ try:
     check("ohne Token abgelehnt", r.status_code == 403, r.status_code)
     from nico import writeguard as wg
     check("schreibt nichts an der Config (writeguard)", wg.classify("/api/page/state", "POST", True) is None)
+
+    print("\n7. Beenden sagt es den offenen Seiten zuerst (Beendet ≠ Absturz)")
+    exits.clear()
+    with server._pages_lock:
+        server._pages.clear()
+    server._quit_at = None
+    r = client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": False}))
+    check("ohne Beenden: quitting false", (r.get_json() or {}).get("quitting") is False, r.get_json())
+    server._quit_at = time.monotonic() + 0.01
+    th = threading.Thread(target=server._quit_after_pages, daemon=True); th.start()
+    time.sleep(0.8)
+    check("wartet, bis die Seite es abgeholt hat", exits == [], exits)
+    r = client.post("/api/page/state", headers=TA, data=json.dumps({"dirty": False}))
+    check("Seite bekommt quitting true", (r.get_json() or {}).get("quitting") is True, r.get_json())
+    th.join(2); time.sleep(0.5)
+    check("danach endet NiCo", exits == [0], exits)
+    exits.clear()
+    real_wait = server.QUIT_WAIT
+    server.QUIT_WAIT = 1.0
+    server._quit_at = time.monotonic() + 0.01
+    t0 = time.time()
+    th = threading.Thread(target=server._quit_after_pages, daemon=True); th.start()
+    th.join(3); time.sleep(0.5)
+    check("eine Seite, die sich nicht meldet, hält das Ende nicht auf",
+          exits == [0] and time.time() - t0 < 2.5, (exits, round(time.time() - t0, 1)))
+    server.QUIT_WAIT = real_wait
+    server._quit_at = None
+    with server._pages_lock:
+        server._pages.clear()
 finally:
     os._exit = real_exit
 

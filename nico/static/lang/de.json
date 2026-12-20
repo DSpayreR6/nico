@@ -779,6 +779,7 @@
 
   "quit.confirm": "NiCo beenden oder neu starten?",
   "quit.done":    "NiCo wurde beendet. Diesen Tab kannst du schließen.",
+  "quit.lost": "NiCo antwortet nicht mehr – vermutlich wurde es unerwartet beendet. Sobald NiCo wieder läuft, lädt diese Seite neu.",
   "quit.quit": "Beenden",
   "quit.restart": "Neu starten",
   "restart.button": "NiCo neu starten",

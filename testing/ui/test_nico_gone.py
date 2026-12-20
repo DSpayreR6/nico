@@ -1,0 +1,113 @@
+"""Browser-Test: NiCo von außen beendet (VM-Test Martin, 2026-12-20).
+
+Beendet NiCo Nano NiCo, bleibt die offene Seite stehen und sieht aus, als
+liefe NiCo noch. Jetzt merkt die Seite am ausbleibenden Lebenszeichen
+(core.js, reportPageState, alle 5 s), dass NiCo weg ist. Ein Beenden kündigt
+NiCo vorher an – dann dieselbe Meldung wie nach ⏻; ohne Ankündigung
+(Absturz) eine andere (Martin 2026-12-20). Läuft NiCo wieder, lädt sich die
+Seite selbst neu.
+
+NiCo läuft hier als Server, der sich anhalten und neu starten lässt.
+Port 8861.
+"""
+import json, os, pathlib, sys, threading, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT))
+from nico import server as nico_server
+from nico.server import create_app
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from werkzeug.serving import make_server
+
+PORT = 8861
+DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
+DONE, LOST = DE["quit.done"], DE["quit.lost"]
+
+def start():
+    srv = make_server("127.0.0.1", PORT, create_app(), threaded=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+srv = start()
+time.sleep(1)
+opts = webdriver.ChromeOptions()
+for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
+    opts.add_argument(f)
+opts.binary_location = os.environ["CHROME_BIN"]
+d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+
+fails = []
+def check(label, cond, got=None):
+    print(("  OK   " if cond else "  FAIL ") + label + ("" if cond or got is None else f"  (war: {got})"))
+    if not cond: fails.append(label)
+
+def js(code, *args):
+    return d.execute_script(code, *args)
+
+def wait(cond, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            if cond():
+                return True
+        except Exception:
+            pass
+        time.sleep(0.25)
+    return False
+
+try:
+    d.get(f"http://127.0.0.1:{PORT}/")
+    time.sleep(4)
+    js("window._marker = 1;")
+
+    print("1. NiCo läuft: die Seite bleibt")
+    time.sleep(11)
+    check("keine Meldung, solange NiCo antwortet", DONE not in js("return document.body.innerText;"))
+
+    print("2. NiCo beendet (angekündigt, wie aus Nano)")
+    nico_server._quit_at = time.monotonic()
+    t0 = time.time()
+    shown = wait(lambda: DONE in js("return document.body.innerText;"), 10)
+    check("Meldung „NiCo wurde beendet“", shown, js("return document.body.innerText.slice(0, 200);"))
+    check("nach höchstens etwa 5 s", time.time() - t0 <= 7, round(time.time() - t0, 1))
+    srv.shutdown(); srv.server_close()
+    nico_server._quit_at = None
+    time.sleep(11)
+    check("bleibt bei „beendet“ (kein Absturz-Text)",
+          DONE in js("return document.body.innerText;") and LOST not in js("return document.body.innerText;"))
+
+    print("3. NiCo wieder gestartet")
+    srv = start()
+    reloaded = wait(lambda: js("return window._marker === undefined && !!document.getElementById('sidebar');"), 15)
+    check("Seite lädt sich selbst neu", reloaded)
+    check("Meldung weg", DONE not in js("return document.body.innerText;"))
+    time.sleep(3)
+    js("window._marker = 1;")
+
+    print("3b. NiCo ohne Ankündigung weg (Absturz)")
+    srv.shutdown(); srv.server_close()
+    t0 = time.time()
+    shown = wait(lambda: LOST in js("return document.body.innerText;"), 20)
+    check("Meldung „antwortet nicht mehr“", shown, js("return document.body.innerText.slice(0, 200);"))
+    check("nach höchstens etwa 10 s", time.time() - t0 <= 12, round(time.time() - t0, 1))
+    check("nicht „wurde beendet“", DONE not in js("return document.body.innerText;"))
+    srv = start()
+    check("lädt nach dem Neustart neu",
+          wait(lambda: js("return window._marker === undefined && !!document.getElementById('sidebar');"), 15))
+
+    print("4. Neustart aus der Seite: keine Beendet-Meldung dazwischen")
+    js("nicoLeaving = true;")
+    srv.shutdown(); srv.server_close()
+    time.sleep(12)
+    check("keine Meldung beim eigenen Neustart",
+          DONE not in js("return document.body.innerText;") and LOST not in js("return document.body.innerText;"))
+    srv = start()
+finally:
+    d.quit()
+    srv.shutdown()
+
+print()
+if fails:
+    print(f"{len(fails)} FEHLER"); sys.exit(1)
+print("ALLE PRÜFUNGEN BESTANDEN")

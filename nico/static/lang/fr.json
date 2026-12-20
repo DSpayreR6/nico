@@ -658,6 +658,7 @@
   "toast.error": "Erreur.",
   "quit.confirm": "Quitter ou redémarrer NiCo ?",
   "quit.done": "NiCo a été arrêté. Vous pouvez fermer cet onglet.",
+  "quit.lost": "NiCo ne répond plus – il s’est probablement arrêté de manière inattendue. Dès que NiCo tourne à nouveau, cette page se recharge.",
   "quit.quit": "Quitter",
   "quit.restart": "Redémarrer",
   "restart.button": "Redémarrer NiCo",

@@ -43,6 +43,29 @@ def unsaved_pages() -> int:
     with _pages_lock:
         return sum(1 for dirty, seen in _pages.values() if dirty and now - seen < PAGE_STALE)
 
+
+# Quitting tells the open pages first (Martin 2026-12-20): a page that only
+# notices missing answers cannot tell a quit from a crash. Set on quit; each
+# page's next sign of life gets "quitting" back and shows "NiCo was quit".
+# The exit waits until every live page has had it, at most QUIT_WAIT seconds.
+QUIT_WAIT = 6.0
+_quit_at: float | None = None
+
+
+def _pages_told(since: float) -> bool:
+    import time
+    now = time.monotonic()
+    with _pages_lock:
+        return all(seen >= since for _d, seen in _pages.values() if now - seen < PAGE_STALE)
+
+
+def _quit_after_pages() -> None:
+    import time
+    end = time.monotonic() + QUIT_WAIT
+    while time.monotonic() < end and not _pages_told(_quit_at):
+        time.sleep(0.1)
+    _exit_soon()
+
 _THEMES_DIR = Path(__file__).parent / "static" / "themes"
 _DEFAULT_THEME = "catppuccin-mocha"
 _NIXOS_CHANNELS_URL = "https://nix-channels.s3.amazonaws.com?delimiter=/"
@@ -646,7 +669,7 @@ def create_app() -> Flask:
                     _pages.pop(tab, None)
                 else:
                     _pages[tab] = (bool(data.get("dirty")), time.monotonic())
-        return jsonify({"ok": True})
+        return jsonify({"ok": True, "quitting": _quit_at is not None})
 
     @app.route("/api/shutdown", methods=["POST"])
     def shutdown():
@@ -667,8 +690,14 @@ def create_app() -> Flask:
         busy = reserve("shutdown")
         if busy:
             return jsonify({"error": busy}), 409
-        # Delay exit slightly so the HTTP response can be sent back first
-        threading.Thread(target=_exit_soon, daemon=True).start()
+        # Tell the open pages first (_quit_after_pages); the page that asked
+        # shows its own notice and is not waited for.
+        global _quit_at
+        import time
+        with _pages_lock:
+            _pages.pop(request.headers.get("X-NiCo-Tab", ""), None)
+        _quit_at = time.monotonic()
+        threading.Thread(target=_quit_after_pages, daemon=True).start()
         g.write_keep = True
         return jsonify({"ok": True})
 
