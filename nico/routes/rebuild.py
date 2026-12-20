@@ -261,6 +261,7 @@ def _start_job(generate, *, mode: str, hostname: str = "", verbose: bool = False
             "verbose":  verbose,
             "started":  time.time(),
             "finished": None,
+            "phase":    None,       # last phase that went active (NiCo Nano, N2)
         }
         _job_cv.notify_all()
 
@@ -781,6 +782,7 @@ def _job_public(job):
         "started":  job["started"],
         "finished": job["finished"],
         "events":   job["dropped"] + len(job["events"]),
+        "phase":    job.get("phase"),
     }
 
 
@@ -805,6 +807,14 @@ def _job_append(job_id, event):
                     _dry_results.pop(next(iter(_dry_results)))
         elif event.startswith('data: {"type": "error"'):
             _job["success"] = False
+        elif event.startswith('data: {"type": "phase"'):
+            # The phase for /status (NiCo Nano shows it in its tooltip, N2).
+            try:
+                ph = json.loads(event[6:])
+            except ValueError:
+                ph = {}
+            if ph.get("active") and ph.get("phase"):
+                _job["phase"] = ph["phase"]
         _job_cv.notify_all()
 
 

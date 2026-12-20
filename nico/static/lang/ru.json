@@ -1832,6 +1832,13 @@
   "nano.quitRefused": "NiCo остаётся открытым: {0}",
   "nano.noTray": "Системный трей не найден – NiCo Nano завершается. Для GNOME нужно расширение AppIndicator.",
   "nano.alreadyRunning": "NiCo Nano уже запущен.",
+  "nano.jobRebuild": "NixOS Rebuild ({0})",
+  "nano.jobGeneration": "Активация Generation",
+  "nano.jobUpgrade": "Автоматическое обновление (nixos-upgrade)",
+  "nano.running": "{0} выполняется …",
+  "nano.runningPhase": "{0} выполняется: {1}",
+  "nano.done": "{0}: успешно",
+  "nano.failed": "{0}: ошибка",
   "errors.ERR_NANO_NO_ANSWER": "NiCo не отвечает.",
   "errors.ERR_NANO_UNSAVED": "В NiCo есть несохранённые изменения."
 }

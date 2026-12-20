@@ -1832,6 +1832,13 @@
   "nano.quitRefused": "NiCo は開いたままです: {0}",
   "nano.noTray": "トレイが見つかりません。NiCo Nano を終了します。GNOME では AppIndicator 拡張機能が必要です。",
   "nano.alreadyRunning": "NiCo Nano はすでに実行中です。",
+  "nano.jobRebuild": "NixOS Rebuild（{0}）",
+  "nano.jobGeneration": "generation の有効化",
+  "nano.jobUpgrade": "自動更新（nixos-upgrade）",
+  "nano.running": "{0} 実行中 …",
+  "nano.runningPhase": "{0} 実行中：{1}",
+  "nano.done": "{0}：成功",
+  "nano.failed": "{0}：失敗",
   "errors.ERR_NANO_NO_ANSWER": "NiCo が応答しません。",
   "errors.ERR_NANO_UNSAVED": "NiCo に保存されていない変更があります。"
 }

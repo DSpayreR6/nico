@@ -12,6 +12,11 @@
      Tray-Wächter: Nano meldet sich an, zeigt grau, wird grün, sobald NiCo
      sich anmeldet (Farbe des N); „NiCo beenden“ bei laufendem Rebuild bringt den Grund als
      Benachrichtigung; ein zweites Nano startet nicht; „Nano beenden“ endet.
+     N2: Rebuild läuft → N blinkt gelb, Zeile mit Phase; Ende fehlgeschlagen
+     → Benachrichtigung, rot bis „gesehen“; nixos-upgrade per nachgebautem
+     systemctl.
+  2b. N2 ohne Bus: Phase im Status von NiCo (rebuild._job_append), Ablauf
+     der Anzeige (nano/state.py, Watch) für Rebuild, Dry-Run, nixos-upgrade.
 
 Lauf: nix-shell shell.nix --run "python testing/routes/test_nano.py"
 """
@@ -52,11 +57,15 @@ if os.environ.get("NANO_TEST_BUS") == "1":
 
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
 
-    # A fake NiCo: the page with a token, and /api/shutdown refusing like
-    # during a rebuild.
+    # A fake NiCo: the page with a token, /api/rebuild/status from JOB, and
+    # /api/shutdown refusing like during a rebuild.
+    JOB = {"job": None}
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            body = b'<meta name="csrf-token" content="tok">'
+            if self.path == "/api/rebuild/status":
+                body = json.dumps(JOB).encode()
+            else:
+                body = b'<meta name="csrf-token" content="tok">'
             self.send_response(200); self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
         def do_POST(self):
@@ -72,7 +81,12 @@ if os.environ.get("NANO_TEST_BUS") == "1":
     conn.send_and_get_reply(message_bus.RequestName("org.kde.StatusNotifierWatcher"))
     conn.send_and_get_reply(message_bus.RequestName("org.freedesktop.Notifications"))
     conn.send_and_get_reply(message_bus.AddMatch(MatchRule(type="signal")))
-    env = dict(os.environ)
+    # A fake systemctl: nixos-upgrade's state from a file.
+    fakebin = runtime / "fakebin"; fakebin.mkdir()
+    up_file = runtime / "upgrade-state"; up_file.write_text("inactive")
+    (fakebin / "systemctl").write_text(f"#!/bin/sh\ncat {up_file}\n")
+    (fakebin / "systemctl").chmod(0o755)
+    env = dict(os.environ, PATH=f"{fakebin}:{os.environ['PATH']}")
     nano = subprocess.Popen([sys.executable, "-m", "nico.nano"], cwd=ROOT, env=env)
 
     state = {"bus": None, "notes": [], "sig": {}}
@@ -145,6 +159,38 @@ if os.environ.get("NANO_TEST_BUS") == "1":
     pump(3, lambda: state["notes"])
     check("Beenden abgelehnt → Grund als Benachrichtigung",
           any("NiCo bleibt offen" in n and "Rebuild" in n for n in state["notes"]), state["notes"])
+
+    print("   N2: Bau anzeigen")
+    def watch_n(color, seconds=4):
+        """True when the N showed this colour within the time."""
+        return pump(seconds, lambda: near(n_color(), COLORS[color]))
+    JOB["job"] = {"id": "j1", "running": True, "success": None, "acked": False,
+                  "mode": "switch", "phase": "building"}
+    check("Rebuild läuft: N gelb", watch_n("yellow"), n_color())
+    check("… und blinkt (zwischendurch weiß)", pump(3, lambda: min(n_color()) > 200), n_color())
+    items = menu_labels()
+    check("Zeile mit Phase", items.get(7, {}).get("label", ("", ""))[1] == "NixOS-Rebuild (switch) läuft: Building",
+          items.get(7))
+    state["notes"].clear()
+    JOB["job"] = dict(JOB["job"], running=False, success=False)
+    check("Ende: Benachrichtigung „fehlgeschlagen“",
+          pump(5, lambda: "NixOS-Rebuild (switch): fehlgeschlagen" in state["notes"]), state["notes"])
+    check("N rot", watch_n("red"), n_color())
+    JOB["job"] = dict(JOB["job"], acked=True)
+    check("im Monitor gesehen: wieder grün", watch_n("green"), n_color())
+    check("Zeile weg", 7 not in menu_labels())
+
+    state["notes"].clear()
+    up_file.write_text("active")
+    check("nixos-upgrade läuft: N gelb", watch_n("yellow"), n_color())
+    up_file.write_text("failed")
+    check("nixos-upgrade gescheitert: Benachrichtigung",
+          pump(5, lambda: "Automatisches Update (nixos-upgrade): fehlgeschlagen" in state["notes"]),
+          state["notes"])
+    check("N rot", watch_n("red"), n_color())
+    up_file.write_text("inactive")
+    check("Fehlschlag zurückgesetzt: grün", watch_n("green"), n_color())
+    JOB["job"] = None
 
     second = subprocess.run([sys.executable, "-m", "nico.nano"], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=20)
@@ -223,11 +269,64 @@ top = px48("white", 30, 4)
 check("Zahnrad-Stück oben bleibt weiß", min(top[0]) > 200 and px48("green", 30, 4) == top,
       (top, px48("green", 30, 4)))
 
+print("\n2b. N2 ohne Bus: Phase im Status, Ablauf der Anzeige")
+from nico.routes import rebuild as rb  # noqa: E402
+rb._job = {"id": "x", "running": True, "events": [], "dropped": 0, "success": None, "acked": False,
+           "mode": "switch", "hostname": "", "verbose": False, "started": 0, "finished": None, "phase": None}
+for ev in ({"type": "phase", "phase": "evaluating", "active": True, "pkg": ""},
+           {"type": "phase", "phase": "building", "active": True, "pkg": "hello"},
+           {"type": "phase", "phase": "building", "active": False, "pkg": ""}):
+    rb._job_append("x", f"data: {json.dumps(ev)}\n\n")
+with rb._job_cv:
+    pub = rb._job_public(rb._job)
+check("Status nennt die zuletzt begonnene Phase", pub.get("phase") == "building", pub)
+rb._job = None
+
+from nico.nano.state import Watch  # noqa: E402
+from nico.nano import app as napp  # noqa: E402
+txs = napp.texts()
+w = Watch(lambda k, *a: napp.t(txs, k, *a))
+J = lambda **kw: dict({"id": "a", "running": True, "success": None, "acked": False, "mode": "switch",
+                       "phase": None}, **kw)
+v = w.update(True, J(), "inactive")
+check("läuft ohne Phase: gelb, blinkt", (v.color, v.blink, v.line) == ("yellow", True, "NixOS-Rebuild (switch) läuft …"), v)
+v = w.update(True, J(phase="fetching"), "inactive")
+check("mit Phase", v.line == "NixOS-Rebuild (switch) läuft: Fetching", v.line)
+v = w.update(True, J(running=False, success=True), "inactive")
+check("Erfolg: grün + Benachrichtigung", v.color == "green" and v.notes == ["NixOS-Rebuild (switch): erfolgreich"], v)
+v = w.update(True, J(running=False, success=True), "inactive")
+check("Benachrichtigung nur einmal", v.notes == [], v.notes)
+w.update(True, J(id="b", mode="dryrun"), "inactive")
+v = w.update(True, J(id="b", mode="dryrun", running=False, success=False), "inactive")
+check("Dry-Run gescheitert: meldet, aber nicht rot",
+      v.color == "green" and v.notes == ["Dry-Run: Fehler gefunden"], v)
+v = w.update(True, J(id="c", running=False, success=False), "inactive")
+check("Fehlschlag vor dem Start von Nano: rot, aber keine Benachrichtigung",
+      v.color == "red" and v.notes == [], v)
+v = w.update(False, None, "inactive")
+check("ohne NiCo: grau", v.color == "grey", v)
+w.update(False, None, "activating")
+v = w.update(False, None, "failed")
+check("nixos-upgrade ohne NiCo: rot + Benachrichtigung",
+      v.color == "red" and v.notes == ["Automatisches Update (nixos-upgrade): fehlgeschlagen"], v)
+v = w.update(False, None, "failed")
+check("bleibt rot", v.color == "red" and v.notes == [], v)
+v = w.update(True, J(id="d", running=False, success=True), "failed")
+check("Erfolg eines Rebuilds danach: wieder grün", v.color == "green", v)
+w2 = Watch(lambda k, *a: napp.t(txs, k, *a))
+check("altes „failed“ beim Start von Nano: nicht rot", w2.update(False, None, "failed").color == "grey")
+v = w.update(True, J(id="e", mode="generation-switch"), "")
+check("Zeitmaschine benannt", v.line == "Generation aktivieren läuft …", v.line)
+v = w.update(True, J(id="f", mode="selfupdate"), "")
+check("Aktualisieren benannt", v.line == "NiCo aktualisieren läuft …", v.line)
+
 print("\n3. Texte und Menü")
 from nico.nano import app  # noqa: E402
 keys = ["nano.title", "nano.statusRunning", "nano.statusStopped", "nano.open", "nano.quitNico",
         "nano.quit", "nano.starting", "nano.quitRefused", "nano.noTray", "nano.alreadyRunning",
-        "errors.ERR_NANO_NO_ANSWER", "errors.ERR_NANO_UNSAVED"]
+        "errors.ERR_NANO_NO_ANSWER", "errors.ERR_NANO_UNSAVED", "nano.jobRebuild",
+        "nano.jobGeneration", "nano.jobUpgrade", "nano.running", "nano.runningPhase", "nano.done",
+        "nano.failed"]
 for p in sorted(app.LANG_DIR.glob("*.json")):
     data = json.loads(p.read_text(encoding="utf-8"))
     missing = [k for k in keys if not str(data.get(k, "")).strip()]

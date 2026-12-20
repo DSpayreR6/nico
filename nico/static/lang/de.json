@@ -1900,6 +1900,13 @@
   "nano.quitRefused": "NiCo bleibt offen: {0}",
   "nano.noTray": "Kein Tray gefunden – NiCo Nano beendet sich. Unter GNOME braucht es die Erweiterung AppIndicator.",
   "nano.alreadyRunning": "NiCo Nano läuft bereits.",
+  "nano.jobRebuild": "NixOS-Rebuild ({0})",
+  "nano.jobGeneration": "Generation aktivieren",
+  "nano.jobUpgrade": "Automatisches Update (nixos-upgrade)",
+  "nano.running": "{0} läuft …",
+  "nano.runningPhase": "{0} läuft: {1}",
+  "nano.done": "{0}: erfolgreich",
+  "nano.failed": "{0}: fehlgeschlagen",
   "errors.ERR_NANO_NO_ANSWER": "NiCo antwortet nicht.",
   "errors.ERR_NANO_UNSAVED": "In NiCo ist noch etwas nicht gespeichert."
 }

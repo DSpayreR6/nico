@@ -25,8 +25,9 @@ HOST = "127.0.0.1"
 BUS_NAME = "io.github.dspayrer6.NiCoNano"   # one Nano per session
 POLL_SECONDS = 2.0
 
-# Menu item ids (dbusmenu); 0 is the root.
-M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT = 1, 2, 3, 4, 5, 6
+# Menu item ids (dbusmenu); 0 is the root. M_JOB: the running or failed run
+# (N2), shown only then.
+M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT, M_JOB = 1, 2, 3, 4, 5, 6, 7
 
 LANG_DIR = Path(__file__).resolve().parent.parent / "static" / "lang"
 
@@ -52,11 +53,16 @@ def status() -> dict | None:
     return instance.read()
 
 
-def menu_items(tx: dict, st: dict | None) -> list[tuple[int, dict]]:
-    line = (t(tx, "nano.statusRunning", st["version"]) if st
+def status_line(tx: dict, st: dict | None) -> str:
+    return (t(tx, "nano.statusRunning", st["version"]) if st
             else t(tx, "nano.statusStopped"))
-    return [
-        (M_STATUS, {"label": ("s", line), "enabled": ("b", False)}),
+
+
+def menu_items(tx: dict, st: dict | None, job_line: str | None = None) -> list[tuple[int, dict]]:
+    items = [(M_STATUS, {"label": ("s", status_line(tx, st)), "enabled": ("b", False)})]
+    if job_line:
+        items.append((M_JOB, {"label": ("s", job_line), "enabled": ("b", False)}))
+    return items + [
         (M_SEP1, {"type": ("s", "separator")}),
         (M_OPEN, {"label": ("s", t(tx, "nano.open"))}),
         (M_QUIT_NICO, {"label": ("s", t(tx, "nano.quitNico")), "enabled": ("b", st is not None)}),
@@ -120,23 +126,37 @@ class Nano:
                          on_no_tray=self.no_tray, icons=Icons())
         self.st: dict | None = None
         self._since_poll = POLL_SECONDS
+        from .state import Watch
+        self.watch = Watch(lambda key, *a: t(self.tx, key, *a))
+        self.view = None
+        self._blink_on = False
 
     def refresh(self) -> None:
+        from .state import fetch_job, upgrade_state
         self.st = status()
+        job = fetch_job(self.st["port"]) if self.st else None
+        self.view = self.watch.update(self.st is not None, job, upgrade_state())
         title = t(self.tx, "nano.title")
-        if self.st:
-            self.tray.set_icon("green")
-            self.tray.set_tooltip(title, t(self.tx, "nano.statusRunning", self.st["version"]))
-        else:
-            self.tray.set_icon("grey")
-            self.tray.set_tooltip(title, t(self.tx, "nano.statusStopped"))
-        self.tray.set_menu(menu_items(self.tx, self.st))
+        for note in self.view.notes:
+            self.tray.notify(title, note)
+        lines = [status_line(self.tx, self.st)] + ([self.view.line] if self.view.line else [])
+        self.tray.set_tooltip(title, "\n".join(lines))
+        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line))
+        self._show_icon()
+
+    def _show_icon(self) -> None:
+        # Blinking: the N yellow and unchanged in turn ("dot" = original).
+        v = self.view
+        self.tray.set_icon(v.color, dot=v.blink and self._blink_on)
 
     def tick(self) -> None:
         self._since_poll += 0.7
+        self._blink_on = not self._blink_on
         if self._since_poll >= POLL_SECONDS:
             self._since_poll = 0.0
             self.refresh()
+        elif self.view and self.view.blink:
+            self._show_icon()
 
     def show(self) -> None:
         if open_nico(status()):

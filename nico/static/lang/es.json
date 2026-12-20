@@ -1832,6 +1832,13 @@
   "nano.quitRefused": "NiCo sigue abierto: {0}",
   "nano.noTray": "No se encontró la bandeja del sistema: NiCo Nano se cierra. GNOME necesita la extensión AppIndicator.",
   "nano.alreadyRunning": "NiCo Nano ya está en marcha.",
+  "nano.jobRebuild": "Rebuild de NixOS ({0})",
+  "nano.jobGeneration": "Activar una Generation",
+  "nano.jobUpgrade": "Actualización automática (nixos-upgrade)",
+  "nano.running": "{0} en curso …",
+  "nano.runningPhase": "{0} en curso: {1}",
+  "nano.done": "{0}: correcto",
+  "nano.failed": "{0}: ha fallado",
   "errors.ERR_NANO_NO_ANSWER": "NiCo no responde.",
   "errors.ERR_NANO_UNSAVED": "Hay cambios sin guardar en NiCo."
 }

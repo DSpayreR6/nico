@@ -1832,6 +1832,13 @@
   "nano.quitRefused": "NiCo 保持打开：{0}",
   "nano.noTray": "未找到系统托盘，NiCo Nano 将退出。GNOME 需要 AppIndicator 扩展。",
   "nano.alreadyRunning": "NiCo Nano 已在运行。",
+  "nano.jobRebuild": "NixOS Rebuild（{0}）",
+  "nano.jobGeneration": "激活 generation",
+  "nano.jobUpgrade": "自动更新（nixos-upgrade）",
+  "nano.running": "{0} 正在运行 …",
+  "nano.runningPhase": "{0} 正在运行：{1}",
+  "nano.done": "{0}：成功",
+  "nano.failed": "{0}：失败",
   "errors.ERR_NANO_NO_ANSWER": "NiCo 没有响应。",
   "errors.ERR_NANO_UNSAVED": "NiCo 中还有未保存的更改。"
 }

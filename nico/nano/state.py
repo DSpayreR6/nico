@@ -1,0 +1,129 @@
+"""What NiCo Nano shows while something builds (N2, Martin 2026-12-20).
+
+Pure logic, testable without a session bus: Watch.update() takes what was
+read (NiCo's job from /api/rebuild/status, the state of nixos-upgrade) and
+returns the icon, the status line and the notifications to send.
+
+- A running job of NiCo or a running nixos-upgrade (system.autoUpgrade):
+  the N blinks yellow, the status line names the run and its phase.
+- At the end a notification. A failed run leaves the N red until it was seen
+  in NiCo (the monitor closed: the job's "acked") or a later run succeeds;
+  the dry run never turns it red, it only reports.
+- nixos-upgrade is watched without NiCo: red after a failure Nano saw
+  happen, until the unit leaves "failed" or a run of NiCo succeeds.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+
+UPGRADE_UNIT = "nixos-upgrade.service"
+_RUNNING = {"active", "activating", "reloading", "deactivating"}
+
+# Phase names as the monitor of NiCo shows them (index.html, rph-*): kept in
+# English there too.
+PHASES = {"evaluating": "Evaluating", "fetching": "Fetching",
+          "building": "Building", "activating": "Activating"}
+
+
+def fetch_job(port: int) -> dict | None:
+    """NiCo's current or last job, None without one or without an answer."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/rebuild/status", timeout=3) as r:
+            return json.loads(r.read().decode("utf-8")).get("job")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def upgrade_state() -> str:
+    """systemctl is-active for nixos-upgrade: active, inactive, failed …;
+    "" when systemd cannot be asked."""
+    try:
+        res = subprocess.run(["systemctl", "is-active", UPGRADE_UNIT],
+                             capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return res.stdout.strip()
+
+
+def job_label_key(mode: str) -> tuple[str, list]:
+    """The text key (and its argument) naming a job of NiCo."""
+    if mode == "dryrun":
+        return "dryrun.title", []
+    if mode == "selfupdate":
+        return "header.helpUpdate", []
+    if mode.startswith("generation"):
+        return "nano.jobGeneration", []
+    return "nano.jobRebuild", [mode]
+
+
+@dataclass
+class View:
+    color: str                      # grey, green, yellow, red
+    blink: bool = False
+    line: str | None = None         # status line while running / after a failure
+    notes: list = field(default_factory=list)
+
+
+class Watch:
+    def __init__(self, t):
+        """t(key, *args) -> text in NiCo's language."""
+        self.t = t
+        self.seen_running: str | None = None   # id of the job last seen running
+        self.upgrade_was_running = False
+        self.upgrade_failed = False
+
+    def _label(self, mode: str) -> str:
+        key, args = job_label_key(mode)
+        return self.t(key, *args)
+
+    def update(self, nico_runs: bool, job: dict | None, upgrade: str) -> View:
+        notes: list = []
+
+        # NiCo's job
+        job_running = bool(job and job.get("running"))
+        if job_running:
+            self.seen_running = job["id"]
+        elif job and self.seen_running == job.get("id"):
+            self.seen_running = None
+            label = self._label(job.get("mode", ""))
+            if job.get("mode") == "dryrun":
+                notes.append(self.t("dryrun.success" if job.get("success") else "dryrun.failed"))
+                notes[-1] = f"{label}: {notes[-1]}"
+            elif job.get("success"):
+                notes.append(self.t("nano.done", label))
+            else:
+                notes.append(self.t("nano.failed", label))
+        if job and not job.get("running") and job.get("success") and job.get("mode") != "dryrun":
+            self.upgrade_failed = False
+
+        # nixos-upgrade
+        up_running = upgrade in _RUNNING
+        if self.upgrade_was_running and not up_running:
+            label = self.t("nano.jobUpgrade")
+            if upgrade == "failed":
+                self.upgrade_failed = True
+                notes.append(self.t("nano.failed", label))
+            else:
+                notes.append(self.t("nano.done", label))
+        if upgrade and upgrade != "failed" and not up_running:
+            self.upgrade_failed = False      # reset or a later run succeeded
+        self.upgrade_was_running = up_running
+
+        if job_running:
+            phase = PHASES.get(job.get("phase") or "")
+            label = self._label(job.get("mode", ""))
+            line = self.t("nano.runningPhase", label, phase) if phase else self.t("nano.running", label)
+            return View("yellow", True, line, notes)
+        if up_running:
+            return View("yellow", True, self.t("nano.running", self.t("nano.jobUpgrade")), notes)
+        job_red = bool(job and not job.get("running") and job.get("success") is False
+                       and job.get("mode") != "dryrun" and not job.get("acked"))
+        if job_red:
+            return View("red", False, self.t("nano.failed", self._label(job.get("mode", ""))), notes)
+        if self.upgrade_failed:
+            return View("red", False, self.t("nano.failed", self.t("nano.jobUpgrade")), notes)
+        return View("green" if nico_runs else "grey", False, None, notes)
