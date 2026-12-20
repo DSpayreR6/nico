@@ -11,9 +11,12 @@ without a session bus: status(), menu_items(), texts().
 from __future__ import annotations
 
 import json
+import queue
 import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -26,8 +29,19 @@ BUS_NAME = "io.github.dspayrer6.NiCoTray"   # one tray per session
 POLL_SECONDS = 2.0
 
 # Menu item ids (dbusmenu); 0 is the root. M_JOB: the running or failed run
-# (N2), shown only then.
+# (N2), shown only then. M_UPD_*: updates from the remote repository (2b),
+# only on a machine that has the service.
 M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT, M_JOB = 1, 2, 3, 4, 5, 6, 7
+M_UPD_LINE, M_UPD_CHECK, M_UPD_INSTALL, M_SEP3 = 8, 9, 10, 11
+UNIT_RECHECK = 60.0       # seconds between "is the service there?"
+
+# Why an update did not happen: result kind -> text key (update.ABORTS).
+WHY = {"missing_link": "tray.updWhyLink", "missing_remote": "tray.updWhyRemote",
+       "no_upstream": "tray.updWhyUpstream", "unreachable": "tray.updWhyUnreachable",
+       "diverged": "tray.updWhyDiverged", "local": "tray.updWhyLocal",
+       "unsaved": "tray.updWhyUnsaved", "busy": "tray.updWhyBusy",
+       "running": "tray.updWhyRunning", "merge": "tray.updWhyMerge",
+       "validator": "tray.updWhyValidator", "start": "tray.updWhyStart"}
 
 LANG_DIR = Path(__file__).resolve().parent.parent / "static" / "lang"
 
@@ -58,17 +72,42 @@ def status_line(tx: dict, st: dict | None) -> str:
             else t(tx, "tray.statusStopped"))
 
 
-def menu_items(tx: dict, st: dict | None, job_line: str | None = None) -> list[tuple[int, dict]]:
+def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
+               upd: dict | None = None) -> list[tuple[int, dict]]:
+    """upd: {"line", "busy", "available"} on a machine with updates from the
+    remote repository, None elsewhere."""
     items = [(M_STATUS, {"label": ("s", status_line(tx, st)), "enabled": ("b", False)})]
     if job_line:
         items.append((M_JOB, {"label": ("s", job_line), "enabled": ("b", False)}))
-    return items + [
+    if upd and upd.get("line"):
+        items.append((M_UPD_LINE, {"label": ("s", upd["line"]), "enabled": ("b", False)}))
+    items += [
         (M_SEP1, {"type": ("s", "separator")}),
         (M_OPEN, {"label": ("s", t(tx, "tray.open"))}),
         (M_QUIT_NICO, {"label": ("s", t(tx, "tray.quitNico")), "enabled": ("b", st is not None)}),
         (M_SEP2, {"type": ("s", "separator")}),
-        (M_QUIT, {"label": ("s", t(tx, "tray.quit"))}),
     ]
+    if upd is not None:
+        if upd.get("available"):
+            items.append((M_UPD_INSTALL, {"label": ("s", t(tx, "tray.updInstall", upd["available"])),
+                                          "enabled": ("b", not upd.get("busy"))}))
+        items += [(M_UPD_CHECK, {"label": ("s", t(tx, "tray.updCheck")),
+                                 "enabled": ("b", not upd.get("busy"))}),
+                  (M_SEP3, {"type": ("s", "separator")})]
+    return items + [(M_QUIT, {"label": ("s", t(tx, "tray.quit"))})]
+
+
+def nico_blocks(port: int) -> str | None:
+    """"busy" while NiCo builds or analyses, "unsaved" while a page of it
+    has unsaved changes, None otherwise (also when NiCo does not answer)."""
+    try:
+        with urllib.request.urlopen(f"http://{HOST}:{port}/api/rebuild/status", timeout=3) as r:
+            d = json.loads(r.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    if (d.get("job") or {}).get("running") or d.get("precheck"):
+        return "busy"
+    return "unsaved" if d.get("unsaved") else None
 
 
 def _csrf_token(port: int) -> str | None:
@@ -130,6 +169,16 @@ class TrayApp:
         self.watch = Watch(lambda key, *a: t(self.tx, key, *a))
         self.view = None
         self._blink_on = False
+        # Updates from the remote repository (2b). Checks and installs run in
+        # a thread - fetching may wait two minutes for the network; their
+        # results come back through _todo and are shown in tick().
+        self.upd_known = False
+        self._since_unit = UNIT_RECHECK
+        self.upd_busy: str | None = None          # "check" / "install"
+        self.upd_line: str | None = None
+        self.upd_available = 0
+        self._todo: queue.Queue = queue.Queue()
+        self._upgrade_since: float | None = None  # nixos-upgrade seen running since
 
     def refresh(self) -> None:
         from .state import fetch_status, upgrade_state
@@ -139,10 +188,111 @@ class TrayApp:
         title = t(self.tx, "tray.title")
         for note in self.view.notes:
             self.tray.notify(title, note)
+        self._log_upgrade()
         lines = [status_line(self.tx, self.st)] + ([self.view.line] if self.view.line else [])
+        if self.upd_known and self.upd_line:
+            lines.append(self.upd_line)
         self.tray.set_tooltip(title, "\n".join(lines))
-        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line))
+        upd = ({"line": self.upd_line, "busy": self.upd_busy, "available": self.upd_available}
+               if self.upd_known else None)
+        self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd))
         self._show_icon()
+
+    # ── updates from the remote repository (2b) ─────────────────────────────
+    def _why(self, res) -> str:
+        key = WHY.get(res.kind, "tray.updWhyStart")
+        return t(self.tx, key, res.count) if res.kind == "validator" else t(self.tx, key)
+
+    def _abort(self, res) -> None:
+        """Martin: every abort is told, the line stays until the next look."""
+        self.upd_available = 0
+        self.upd_line = t(self.tx, "tray.updNo", self._why(res))
+        self.tray.notify(t(self.tx, "tray.title"), self.upd_line)
+
+    def start_check(self, manual: bool) -> None:
+        if self.upd_busy:
+            return
+        from . import update as upd
+        nixos_dir = upd.config_dir()
+        self.upd_busy = "check"
+        self.upd_line = t(self.tx, "tray.updChecking")
+        def work():
+            res = upd.check(nixos_dir)
+            self._todo.put(lambda: self._checked(res, manual))
+        threading.Thread(target=work, daemon=True).start()
+        self._since_poll = POLL_SECONDS
+
+    def _checked(self, res, manual: bool) -> None:
+        self.upd_busy = None
+        stamp = time.strftime("%H:%M")
+        if res.kind == "none":
+            # Martin: silent at login, told when asked; the line always says it.
+            self.upd_available = 0
+            self.upd_line = t(self.tx, "tray.updLast", stamp, t(self.tx, "tray.updLastNone"))
+            if manual:
+                self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.updNone"))
+        elif res.kind == "available":
+            self.upd_available = res.count
+            self.upd_line = t(self.tx, "tray.updLast", stamp,
+                              t(self.tx, "tray.updAvailable", res.count))
+            # Until N5 it always asks (Martin: an interim solution).
+            self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.updAvailable", res.count),
+                             actions=[("install", t(self.tx, "tray.updInstallBtn")),
+                                      ("later", t(self.tx, "tray.updLaterBtn"))],
+                             on_action=lambda key: key == "install" and self.start_install())
+        else:
+            self._abort(res)
+
+    def start_install(self) -> None:
+        if self.upd_busy:
+            return
+        from . import update as upd
+        st = status()
+        block = nico_blocks(st["port"]) if st else None
+        if block:
+            # NiCo builds, or something is unsaved there: tell it, keep the
+            # offer - "install" in the menu tries again.
+            available = self.upd_available
+            self._abort(upd.Result(block))
+            self.upd_available = available
+            return
+        nixos_dir = upd.config_dir()
+        self.upd_busy = "install"
+        self.upd_line = t(self.tx, "tray.updInstalling")
+        def work():
+            res = upd.install(nixos_dir)
+            self._todo.put(lambda: self._installed(res))
+        threading.Thread(target=work, daemon=True).start()
+        self._since_poll = POLL_SECONDS
+
+    def _installed(self, res) -> None:
+        self.upd_busy = None
+        if res.kind == "started":
+            self.upd_available = 0
+            self.upd_line = None             # the run itself shows from now on
+        else:
+            self._abort(res)
+
+    def _log_upgrade(self) -> None:
+        """A finished nixos-upgrade gets its log in the archive, as a rebuild
+        does: what the service wrote to the journal while it ran."""
+        from .state import upgrade_state
+        state = upgrade_state()
+        running = state in ("active", "activating", "reloading", "deactivating")
+        if running and self._upgrade_since is None:
+            self._upgrade_since = time.time() - 5
+        elif not running and self._upgrade_since is not None:
+            since, self._upgrade_since = self._upgrade_since, None
+            from .. import atomic, rebuildlog, validator
+            from . import update as upd
+            try:
+                rebuildlog.log_dir().mkdir(parents=True, exist_ok=True)
+                atomic.write_text(rebuildlog.new_path("upgrade", validator.running_host(),
+                                                      state != "failed"),
+                                  upd.journal_since(since) + "\n")
+                rebuildlog.prune()
+            except OSError:
+                pass
 
     def _show_icon(self) -> None:
         # Blinking: the N in its colour and in blink_color in turn - "white"
@@ -157,6 +307,20 @@ class TrayApp:
             self.tray.set_icon(v.color)
 
     def tick(self) -> None:
+        while True:                              # results of the update thread
+            try:
+                self._todo.get_nowait()()
+            except queue.Empty:
+                break
+        self._since_unit += 0.7
+        if self._since_unit >= UNIT_RECHECK:
+            self._since_unit = 0.0
+            from . import update as upd
+            known = upd.unit_known()
+            if known and not self.upd_known:
+                self.upd_known = True
+                self.start_check(manual=False)   # at start, and once switched on
+            self.upd_known = known
         self._since_poll += 0.7
         self._blink_on = not self._blink_on
         if self._since_poll >= POLL_SECONDS:
@@ -181,6 +345,10 @@ class TrayApp:
                 reason = t(self.tx, "errors." + err) if ("errors." + err) in self.tx else err
                 self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.quitRefused", reason))
             self._since_poll = POLL_SECONDS          # show the new state soon
+        elif item == M_UPD_CHECK:
+            self.start_check(manual=True)
+        elif item == M_UPD_INSTALL:
+            self.start_install()
         elif item == M_QUIT:
             self.tray.stop()
 

@@ -119,6 +119,21 @@ _BUSY_CODES = {
     "shutdown":   "ERR_BUSY_SHUTDOWN",   # quitting: the process ends next
 }
 
+# While nixos-upgrade builds (started by NiCo Tray or by hand), NiCo starts
+# nothing that changes the system - the two would race for the next boot
+# entry (Martin 2026-12-20: "running, please wait" instead of a lock file).
+_CHANGES_SYSTEM = {"rebuild", "generation", "precheck"}
+UPGRADE_UNIT = "nixos-upgrade.service"
+
+
+def upgrade_running() -> bool:
+    try:
+        r = subprocess.run(["systemctl", "is-active", UPGRADE_UNIT],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.stdout.strip() in ("active", "activating", "reloading", "deactivating")
+
 # How long a start waits for a forecast it cancelled to give the
 # reservation back: killing it takes up to six seconds (prebuild._kill),
 # the request then still has to return.
@@ -164,6 +179,8 @@ def reserve(kind: str) -> str | None:
     """Take the reservation for `kind`. None when taken - the caller must
     release() it - otherwise the error code naming what is running."""
     global _holder
+    if kind in _CHANGES_SYSTEM and upgrade_running():
+        return "ERR_BUSY_UPGRADE"
     if not _acquire_preempting(kind):
         return _BUSY_CODES.get(_holder or "rebuild", "ERR_REBUILD_RUNNING")
     if kind in _READS_CONFIG and _config_action is not None:
@@ -2244,7 +2261,9 @@ def register(app, ctx):
         waiting = _server.waiting_for_user()
         with _job_cv:
             job = _job_public(_job) if _job is not None else None
-        return jsonify({"job": job, "precheck": precheck, "waiting": waiting})
+        # unsaved: NiCo Tray installs no update over unsaved changes (2b).
+        return jsonify({"job": job, "precheck": precheck, "waiting": waiting,
+                        "unsaved": _server.unsaved_pages()})
 
     @app.route("/api/rebuild/verbose", methods=["POST"])
     def rebuild_verbose():

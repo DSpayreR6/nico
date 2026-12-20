@@ -24,7 +24,7 @@ from typing import Callable
 
 from jeepney import (DBusAddress, HeaderFields, MessageType, new_error,
                      new_method_call, new_method_return, new_signal)
-from jeepney.bus_messages import message_bus
+from jeepney.bus_messages import MatchRule, message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 ITEM_PATH = "/StatusNotifierItem"
@@ -34,6 +34,7 @@ MENU = "com.canonical.dbusmenu"
 PROPS = "org.freedesktop.DBus.Properties"
 INTRO = "org.freedesktop.DBus.Introspectable"
 NAME_TAKEN = 3            # RequestName: already owned by someone else
+NOTIFY = "org.freedesktop.Notifications"
 
 COLORS = {                 # calm colours; Catppuccin-like, as the default theme
     "grey":   (0x88, 0x92, 0xa6),
@@ -84,6 +85,10 @@ class Tray:
         self._icon_cache: dict = {}
         self._register_serial = -1
         self.icons = icons          # icon.Icons: the NiCo icon with a coloured N
+        # Notifications with buttons: serial of the Notify call -> callback,
+        # then (once the server answered with its id) id -> callback.
+        self._notify_by_serial: dict = {}
+        self._notify_by_id: dict = {}
 
     # ── owner API ───────────────────────────────────────────────────────────
     def claim(self, name: str) -> bool:
@@ -108,13 +113,21 @@ class Tray:
             self.revision += 1
             self.conn.send(new_signal(self._menu, "LayoutUpdated", "ui", (self.revision, 0)))
 
-    def notify(self, title: str, body: str) -> None:
-        addr = DBusAddress("/org/freedesktop/Notifications",
-                           bus_name="org.freedesktop.Notifications",
-                           interface="org.freedesktop.Notifications")
+    def notify(self, title: str, body: str, actions: list[tuple[str, str]] | None = None,
+               on_action: Callable[[str], None] | None = None) -> None:
+        """A desktop notification. With actions [(key, label), …] it carries
+        buttons and stays until answered; on_action(key) is called for the
+        one clicked (update available: Install / Later)."""
+        addr = DBusAddress("/org/freedesktop/Notifications", bus_name=NOTIFY, interface=NOTIFY)
+        flat = [x for pair in (actions or []) for x in pair]
+        timeout = 0 if actions else 6000
         # Not waiting for the reply: it comes back through run().
+        serial = next(self.conn.outgoing_serial)
+        if on_action:
+            self._notify_by_serial[serial] = on_action
         self.conn.send(new_method_call(addr, "Notify", "susssasa{sv}i",
-                                       (self.title, 0, "", title, body, [], {}, 6000)))
+                                       (self.title, 0, "", title, body, flat, {}, timeout)),
+                       serial=serial)
 
     def stop(self) -> None:
         self.running = False
@@ -163,6 +176,21 @@ class Tray:
     # ── dispatch ────────────────────────────────────────────────────────────
     def _handle(self, msg) -> None:
         h = msg.header
+        if h.message_type == MessageType.method_return:
+            cb = self._notify_by_serial.pop(h.fields.get(HeaderFields.reply_serial), None)
+            if cb and msg.body:
+                self._notify_by_id[msg.body[0]] = cb
+            return
+        if h.message_type == MessageType.signal:
+            if h.fields.get(HeaderFields.interface) == NOTIFY:
+                member = h.fields.get(HeaderFields.member)
+                if member == "ActionInvoked":
+                    cb = self._notify_by_id.pop(msg.body[0], None)
+                    if cb:
+                        cb(msg.body[1])
+                elif member == "NotificationClosed":
+                    self._notify_by_id.pop(msg.body[0], None)
+            return
         if h.message_type == MessageType.error:
             # Only the answer to the registration means "no tray"; a missing
             # notification service answers the same way and is no reason.
@@ -229,6 +257,9 @@ class Tray:
     # ── run ─────────────────────────────────────────────────────────────────
     def run(self, tick: Callable[[], None], tick_seconds: float = 0.7) -> None:
         self.conn.send_and_get_reply(message_bus.RequestName(self.bus_name))
+        # The answers to notifications with buttons arrive as signals.
+        self.conn.send_and_get_reply(message_bus.AddMatch(
+            MatchRule(type="signal", interface=NOTIFY)))
         watcher = DBusAddress("/StatusNotifierWatcher",
                               bus_name="org.kde.StatusNotifierWatcher",
                               interface="org.kde.StatusNotifierWatcher")

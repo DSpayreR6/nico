@@ -2127,7 +2127,7 @@ async function openRebuildLogs() {
   const rows = logs.map(l => {
     const ok = l.result === 'ok', legacy = l.result === 'legacy';
     const what = legacy ? t('logs.legacy')
-      : [l.mode, l.host].filter(Boolean).join(' · ') + ' · ' + t(ok ? 'logs.ok' : 'logs.failed');
+      : [l.mode === 'upgrade' ? t('tray.jobUpgrade') : l.mode, l.host].filter(Boolean).join(' · ') + ' · ' + t(ok ? 'logs.ok' : 'logs.failed');
     const cls = legacy ? '' : (ok ? ' log-ok' : ' log-failed');
     return `<div class="rollback-item">
       <span class="rollback-hash${cls}">${legacy ? '–' : (ok ? '✓' : '✗')}</span>
