@@ -164,13 +164,17 @@ if os.environ.get("NANO_TEST_BUS") == "1":
     def watch_n(color, seconds=4):
         """True when the N showed this colour within the time."""
         return pump(seconds, lambda: near(n_color(), COLORS[color]))
+    JOB["precheck"] = True
+    check("Vorab-Analyse: N gelb", watch_n("yellow"), n_color())
+    check("Zeile „Analysing“", pump(4, lambda: menu_labels().get(7, {}).get("label", ("", ""))[1]
+                                    == "NixOS-Rebuild läuft: Analysing"), menu_labels().get(7))
+    JOB["precheck"] = False
     JOB["job"] = {"id": "j1", "running": True, "success": None, "acked": False,
                   "mode": "switch", "phase": "building"}
     check("Rebuild läuft: N gelb", watch_n("yellow"), n_color())
     check("… und blinkt (zwischendurch weiß)", pump(3, lambda: min(n_color()) > 200), n_color())
-    items = menu_labels()
-    check("Zeile mit Phase", items.get(7, {}).get("label", ("", ""))[1] == "NixOS-Rebuild (switch) läuft: Building",
-          items.get(7))
+    check("Zeile mit Phase", pump(4, lambda: menu_labels().get(7, {}).get("label", ("", ""))[1]
+                                  == "NixOS-Rebuild (switch) läuft: Building"), menu_labels().get(7))
     state["notes"].clear()
     JOB["job"] = dict(JOB["job"], running=False, success=False)
     check("Ende: Benachrichtigung „fehlgeschlagen“",
@@ -281,6 +285,13 @@ with rb._job_cv:
     pub = rb._job_public(rb._job)
 check("Status nennt die zuletzt begonnene Phase", pub.get("phase") == "building", pub)
 rb._job = None
+from nico.server import create_app  # noqa: E402
+_c = create_app().test_client()
+check("Status: keine Vorab-Analyse", _c.get("/api/rebuild/status").get_json().get("precheck") is False)
+check("Vorab-Analyse reserviert", rb.reserve("precheck") is None)
+check("Status meldet die Vorab-Analyse", _c.get("/api/rebuild/status").get_json().get("precheck") is True)
+rb.release()
+check("danach wieder nicht", _c.get("/api/rebuild/status").get_json().get("precheck") is False)
 
 from nico.nano.state import Watch  # noqa: E402
 from nico.nano import app as napp  # noqa: E402
@@ -290,6 +301,9 @@ J = lambda **kw: dict({"id": "a", "running": True, "success": None, "acked": Fal
                        "phase": None}, **kw)
 v = w.update(True, J(), "inactive")
 check("läuft ohne Phase: gelb, blinkt", (v.color, v.blink, v.line) == ("yellow", True, "NixOS-Rebuild (switch) läuft …"), v)
+v = w.update(True, None, "inactive", precheck=True)
+check("Vorab-Analyse: gelb, blinkt, Analysing",
+      (v.color, v.blink, v.line, v.notes) == ("yellow", True, "NixOS-Rebuild läuft: Analysing", []), v)
 v = w.update(True, J(phase="fetching"), "inactive")
 check("mit Phase", v.line == "NixOS-Rebuild (switch) läuft: Fetching", v.line)
 v = w.update(True, J(running=False, success=True), "inactive")

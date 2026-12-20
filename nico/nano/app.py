@@ -132,10 +132,10 @@ class Nano:
         self._blink_on = False
 
     def refresh(self) -> None:
-        from .state import fetch_job, upgrade_state
+        from .state import fetch_status, upgrade_state
         self.st = status()
-        job = fetch_job(self.st["port"]) if self.st else None
-        self.view = self.watch.update(self.st is not None, job, upgrade_state())
+        job, precheck = fetch_status(self.st["port"]) if self.st else (None, False)
+        self.view = self.watch.update(self.st is not None, job, upgrade_state(), precheck)
         title = t(self.tx, "nano.title")
         for note in self.view.notes:
             self.tray.notify(title, note)

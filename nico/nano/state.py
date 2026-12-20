@@ -25,17 +25,19 @@ _RUNNING = {"active", "activating", "reloading", "deactivating"}
 
 # Phase names as the monitor of NiCo shows them (index.html, rph-*): kept in
 # English there too.
-PHASES = {"evaluating": "Evaluating", "fetching": "Fetching",
+PHASES = {"analysing": "Analysing", "evaluating": "Evaluating", "fetching": "Fetching",
           "building": "Building", "activating": "Activating"}
 
 
-def fetch_job(port: int) -> dict | None:
-    """NiCo's current or last job, None without one or without an answer."""
+def fetch_status(port: int) -> tuple[dict | None, bool]:
+    """NiCo's current or last job (None without one or without an answer)
+    and whether the forecast before a rebuild runs."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/rebuild/status", timeout=3) as r:
-            return json.loads(r.read().decode("utf-8")).get("job")
+            d = json.loads(r.read().decode("utf-8"))
     except (urllib.error.URLError, OSError, ValueError):
-        return None
+        return None, False
+    return d.get("job"), bool(d.get("precheck"))
 
 
 def upgrade_state() -> str:
@@ -80,7 +82,8 @@ class Watch:
         key, args = job_label_key(mode)
         return self.t(key, *args)
 
-    def update(self, nico_runs: bool, job: dict | None, upgrade: str) -> View:
+    def update(self, nico_runs: bool, job: dict | None, upgrade: str,
+               precheck: bool = False) -> View:
         notes: list = []
 
         # NiCo's job
@@ -118,6 +121,11 @@ class Watch:
             label = self._label(job.get("mode", ""))
             line = self.t("nano.runningPhase", label, phase) if phase else self.t("nano.running", label)
             return View("yellow", True, line, notes)
+        if precheck:
+            # The forecast before a rebuild: its first phase, as in the
+            # monitor. No notification of its own - the rebuild brings one.
+            return View("yellow", True,
+                        self.t("nano.runningPhase", self.t("rebuild.title"), PHASES["analysing"]), notes)
         if up_running:
             return View("yellow", True, self.t("nano.running", self.t("nano.jobUpgrade")), notes)
         job_red = bool(job and not job.get("running") and job.get("success") is False

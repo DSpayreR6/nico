@@ -2232,11 +2232,14 @@ def register(app, ctx):
 
     @app.route("/api/rebuild/status")
     def rebuild_status():
-        """Report the current (or last finished) rebuild job, if any."""
+        """Report the current (or last finished) rebuild job, if any, and
+        whether the forecast before a rebuild runs ("precheck": NiCo Nano
+        shows it as the rebuild's first phase, VM test 2026-12-20)."""
+        precheck = _holder == "precheck" and _start_lock.locked()
         with _job_cv:
             if _job is None:
-                return jsonify({"job": None})
-            return jsonify({"job": _job_public(_job)})
+                return jsonify({"job": None, "precheck": precheck})
+            return jsonify({"job": _job_public(_job), "precheck": precheck})
 
     @app.route("/api/rebuild/verbose", methods=["POST"])
     def rebuild_verbose():
