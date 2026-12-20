@@ -64,6 +64,7 @@ NiCo edits real files, so it is built to never lose what is in them.
 - **All or nothing** – every file is written to a temporary file and renamed into place, so a power cut leaves the complete old or new file; when one of several files fails, the others are put back
 - **Nothing deleted unasked** – discarding local changes keeps files Git does not know; uploading forcibly stops if another machine uploaded meanwhile
 - **Reads only your config directory** – anything else on this machine (users, disks, generations, free memory, the nixpkgs in the Nix store for option info) only after you allow it, under *Settings → NiCo → Read this machine* or with *Allow once* / *Always allow* where it is needed; all off by default
+- **Links out of the config stay untouched** – a file linked into the config directory from somewhere else (secrets, shared modules, a hardware file kept apart) is never read or written; every action names it instead, and the ZIP export leaves it out
 
 **True for every NixOS rebuild, with or without NiCo:** a config that builds but locks you out is not undone by going back to an older generation. User accounts and passwords live in `/etc/passwd` and `/etc/shadow`, not in a generation, so a deleted user or a lost password stays lost. NiCo's Validator warns about the usual causes before the build – a user without a password or SSH key, uid collisions. Keep at least one older boot entry, and use `test` mode for risky changes.
 
