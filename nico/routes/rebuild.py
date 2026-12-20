@@ -116,6 +116,7 @@ _BUSY_CODES = {
     "move":       "ERR_BUSY_MOVE",
     "restart":    "ERR_BUSY_RESTART",
     "precheck":   "ERR_BUSY_PRECHECK",
+    "shutdown":   "ERR_BUSY_SHUTDOWN",   # quitting: the process ends next
 }
 
 # How long a start waits for a forecast it cancelled to give the
@@ -177,6 +178,21 @@ def reserve(kind: str) -> str | None:
         # Before _holder names it: from then on a cancel may come.
         prebuild.arm()
     _holder = kind
+    return None
+
+
+def busy_code() -> str | None:
+    """Read-only: the code reserve() would refuse with for an action that
+    ends the process, or None. A forecast (precheck) does not count - such
+    an action stops it anyway. Takes nothing and stops nothing: the quit
+    button asks before it saves (server.py /api/shutdown/check)."""
+    with _job_cv:
+        running = _job.get("mode", "") if _job is not None and _job["running"] else None
+    if running is not None:
+        return _BUSY_CODES[_job_kind(running)]
+    holder = _holder
+    if holder and holder != "precheck" and _start_lock.locked():
+        return _BUSY_CODES.get(holder, "ERR_REBUILD_RUNNING")
     return None
 
 

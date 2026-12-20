@@ -599,12 +599,28 @@ def create_app() -> Flask:
         "csrf_token":          _csrf_token,
     })
 
+    @app.route("/api/shutdown/check")
+    def shutdown_check():
+        """Would quitting be refused for a running job? Asked by the page
+        before it saves and offers the upload, so it does not do both and
+        then stay open. Only looks: takes and stops nothing."""
+        from .routes.rebuild import busy_code
+        return jsonify({"busy": busy_code()})
+
     @app.route("/api/shutdown", methods=["POST"])
     def shutdown():
         if err := _check_csrf(): return err
         # The write guard has waited for running writes and refused this
         # while an import or restore held the config (writeguard, finding
         # 07). Held until the exit: nothing may start writing in between.
+        # A running job is refused too, like the restart does: quitting cut
+        # the pipe to a running nixos-rebuild, which may stop it half way
+        # (VM test 2026-12-20 - the changelog promised this, the code did
+        # not check). Not given back on success: this process ends.
+        from .routes.rebuild import reserve
+        busy = reserve("shutdown")
+        if busy:
+            return jsonify({"error": busy}), 409
         # Delay exit slightly so the HTTP response can be sent back first
         threading.Thread(target=lambda: (threading.Event().wait(0.3), os._exit(0)), daemon=True).start()
         g.write_keep = True

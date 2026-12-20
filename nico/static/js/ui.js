@@ -838,6 +838,11 @@ function bindUI() {
                                     { okLabel: t('quit.quit'), altLabel: t('quit.restart') });
     if (!choice) return;
     if (choice === 'alt') { await restartNico(); return; }
+    // A running rebuild, dry run or update refuses quitting (server.py,
+    // VM test 2026-12-20). Asked first, so NiCo does not save and offer the
+    // upload only to stay open afterwards.
+    const chk = await fetch('/api/shutdown/check').then(r => r.json()).catch(() => null);
+    if (chk?.busy) { await nicoAlert(tErr(chk.busy)); return; }
     // Until 2026-11-25 only the form and flake.nix were saved here: unsaved
     // text mode edits were lost without a word.
     if (!(await saveBeforeLeave())) return;

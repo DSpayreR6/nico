@@ -18,7 +18,7 @@
 - Settings for hosts and Home Manager in a folder several levels deep (e.g. `nix/hosts`) are recognised everywhere – files there were treated as plain modules in some places
 - The time machine no longer overwrites files it cannot back up first: it stops and names them. If restoring fails halfway, everything is put back as it was before, with each file's permissions
 - Files linked in from outside the config directory are neither read nor written any more, in every place – the message names the file; links inside the config keep working
-- Quitting NiCo waits for running saves and is refused during a rebuild or move, with the reason; it could cut a save in half
+- Quitting NiCo waits for running saves and is refused during a rebuild, dry run, update or move, with the reason – asked before saving; it could cut a save or a running rebuild in half
 - A save that writes several files at once (text mode, configuration.nix with flake.nix) is all or nothing: if one file fails, the others are put back
 - Importing, creating the flake and copying /etc/nixos stop when the checkpoint before them cannot be made – they used to go ahead without a way back
 - Two tabs or windows saving the same form at the same moment: the second one is asked as for a change from outside, it used to overwrite the first in silence. The flake form now asks too. Settings changed at the same time no longer lose one of the changes

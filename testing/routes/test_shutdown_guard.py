@@ -92,6 +92,40 @@ try:
     check("Prozess läuft weiter", exits == [], exits)
     check("Config danach frei", writeguard.state()["exclusive"] is None, writeguard.state())
     writeguard.leave_shared()
+
+    print("\n4. Ein Rebuild läuft: Beenden abgelehnt (VM-Test 2026-12-20)")
+    from nico.routes import rebuild as rb
+    # Group 2 quit for real: in the app the process ends there, holding the
+    # reservation. Give it back to go on.
+    check("Beenden aus 2 hält die Reservierung", rb.busy_code() == "ERR_BUSY_SHUTDOWN", rb.busy_code())
+    rb.release()
+    exits.clear()
+    with rb._job_cv:
+        rb._job = {"mode": "switch", "running": True}
+    r = client.get("/api/shutdown/check")
+    check("Vorabfrage meldet den Rebuild",
+          (r.get_json() or {}).get("busy") == "ERR_REBUILD_RUNNING", r.get_json())
+    r = client.post("/api/shutdown", headers=H)
+    check("409 ERR_REBUILD_RUNNING", r.status_code == 409
+          and (r.get_json() or {}).get("error") == "ERR_REBUILD_RUNNING",
+          (r.status_code, r.get_json()))
+    time.sleep(0.5)
+    check("Prozess läuft weiter", exits == [], exits)
+    check("Config danach frei", writeguard.state()["exclusive"] is None, writeguard.state())
+    with rb._job_cv:
+        rb._job["mode"] = "dryrun"
+    check("Dry-Run ebenso", (client.get("/api/shutdown/check").get_json() or {}).get("busy")
+          == "ERR_BUSY_DRYRUN")
+    with rb._job_cv:
+        rb._job = None
+    check("ohne Job: Vorabfrage frei",
+          (client.get("/api/shutdown/check").get_json() or {}).get("busy") is None)
+
+    print("\n5. Vorabfrage hält und stoppt nichts")
+    check("Reservierung frei nach der Vorabfrage", rb.reserve("rebuild") is None)
+    check("… und belegt sie jetzt", rb.busy_code() == "ERR_REBUILD_RUNNING", rb.busy_code())
+    rb.release()
+    check("wieder frei", rb.busy_code() is None, rb.busy_code())
 finally:
     os._exit = real_exit
 
