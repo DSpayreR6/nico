@@ -34,11 +34,6 @@ data["_flake_mode"] = False
 
 asked = []
 rebuild._poweroff.power_off = lambda: asked.append(1) or None
-class NoInh:
-    held = False
-    def acquire(self, why): return True
-    def release(self): pass
-rebuild._inhibitor = NoInh()
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service

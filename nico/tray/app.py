@@ -222,10 +222,8 @@ class TrayApp:
         self._todo: queue.Queue = queue.Queue()
         self._upgrade_since: float | None = None  # nixos-upgrade seen running since
         self._switching = False                   # "switch now" started, not yet over
-        # N5b: a lock against shutting down while nixos-upgrade runs, and
-        # "shut down after" for it; NiCo's own job carries its own flag.
-        from .. import poweroff
-        self._inhibitor = poweroff.Inhibitor("NiCo Tray")
+        # N5b: "shut down after" for nixos-upgrade; NiCo's own job carries
+        # its own flag. No lock against shutting down - see nico/poweroff.py.
         self.poweroff_after = False
         self._nico_job: dict | None = None
         self.upd_interrupted = False
@@ -384,11 +382,12 @@ class TrayApp:
         running = state in ("active", "activating", "reloading", "deactivating")
         if running and self._upgrade_since is None:
             self._upgrade_since = time.time() - 5
-            from .. import poweroff
-            self._inhibitor.acquire(t(self.tx, "poweroff.inhibitWhy"))
+            # Martin 2026-12-21: short, with the one thing to do.
+            self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.updRunning"),
+                             actions=[("poweroff", t(self.tx, "tray.poweroffAfterBtn"))],
+                             on_action=self._poweroff_after_clicked)
         elif not running and self._upgrade_since is not None:
             since, self._upgrade_since = self._upgrade_since, None
-            self._inhibitor.release()
             from . import update as upd
             upd.clear_mark()
             if self.poweroff_after:
@@ -411,9 +410,14 @@ class TrayApp:
         if self._upgrade_since is not None:
             return self.poweroff_after
         job = self._nico_job or {}
-        if job.get("running") and job.get("inhibits"):
+        if job.get("running") and job.get("can_poweroff"):
             return bool(job.get("poweroff_after"))
         return None
+
+    def _poweroff_after_clicked(self, key: str) -> None:
+        if key == "poweroff" and self._upgrade_since is not None:
+            self.poweroff_after = True
+            self._since_poll = POLL_SECONDS          # the tick shows soon
 
     def toggle_poweroff(self) -> None:
         if self._upgrade_since is not None:

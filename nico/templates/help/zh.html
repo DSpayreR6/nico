@@ -158,7 +158,7 @@
             <li><strong>更新 flake</strong>（<code>nix flake update</code>），仅适用于 flake。</li>
             <li><strong>安全 rebuild（限制并行构建）</strong>限制同时构建的包数（<code>--max-jobs</code>）和每个包使用的核心数（<code>--cores</code>）。这样可节省内存，但耗时更长。留空时 NiCo 按本机可用内存估算，某些包可能需要更多内存。</li>
             <li><strong>显示 Nix 的全部消息</strong>默认关闭。监视器显示阶段、进度、警告和错误，省略逐项列出的文件和存储路径，以免淹没警告。<strong>rebuild 监视器内</strong>的同一开关可立即用于正在运行的 rebuild。已省略的行不会补回，日志文件也不包含它们。选择按设备保存。</li>
-            <li>可选择<strong>在终端窗口中运行</strong>，并在 rebuild 完成后关机，也可先上传配置再关机。rebuild 运行时，rebuild 窗口和 NiCo Tray 菜单中提供 <strong>rebuild 后关机</strong>。NiCo 只在 rebuild 成功后关机，并通过桌面进行：有未保存数据的程序会像手动关机时一样询问。rebuild 期间 NiCo 持有阻止关机的锁，桌面会显示原因。如果你的桌面不支持（例如 Sway、i3、Hyprland），NiCo 会提示，请自行关机。</li>
+            <li>可选择<strong>在终端窗口中运行</strong>，并在 rebuild 完成后关机，也可先上传配置再关机。rebuild 运行时，rebuild 窗口和 NiCo Tray 菜单中提供 <strong>rebuild 后关机</strong>。NiCo 只在 rebuild 成功后关机，并通过桌面进行：有未保存数据的程序会像手动关机时一样询问。rebuild 期间手动关机会中断 rebuild，之后重新运行即可。如果你的桌面不支持（例如 Sway、i3、Hyprland），NiCo 会提示，请自行关机。</li>
           </ul>
           <p>如果在管理区启用<strong>Rebuild 前分析</strong>，NiCo 会先检查需要下载和编译的内容，监视器从一开始就会显示下载大小。若有软件包需要在本机从源码构建，会先询问并提供安全 rebuild。开始前会多花几秒。</p>
           <p>每次 Rebuild 都会留下<strong>日志</strong>，成功的也一样。最近十个位于 <strong>NixOS 操作 → Rebuild 日志</strong>，显示日期、模式和结果；更早的由 NiCo 删除。每个日志最多 5 MB，解释错误的行总是在最上面。文件位于 <code>~/.cache/nico/logs/</code>。</p>
@@ -218,7 +218,7 @@
             <li><strong>登录时检查并询问</strong>——带有 <strong>安装</strong> 和 <strong>稍后</strong> 的通知</li>
             <li><strong>登录时自动安装</strong>——不询问，会有通知</li>
           </ul>
-          <p>如果 NiCo Tray 无法安装，通知会说明原因，例如有未保存的更改或 Validator 的发现。如果更新期间电脑被关闭，NiCo Tray 会在下次登录时提示，并提供 <strong>重新安装更新</strong>。</p>
+          <p>更新开始时，NiCo Tray 会提示 <strong>正在更新——图标黄色闪烁时请勿关机</strong>，并提供 <strong>完成后关机</strong> 按钮。如果 NiCo Tray 无法安装，通知会说明原因，例如有未保存的更改或 Validator 的发现。如果更新期间电脑被关闭，NiCo Tray 会在下次登录时提示，并提供 <strong>重新安装更新</strong>。</p>
           <div class="note">
             <p>GNOME 只有安装 AppIndicator 扩展后才会在面板上显示图标。没有它，通知可以到达，菜单却不行。此时面板的桌面部分会显示 <strong>添加 AppIndicator</strong> 按钮。</p>
           </div>

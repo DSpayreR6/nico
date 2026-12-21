@@ -46,13 +46,11 @@ _SWITCH_BUSY_STATES = {"active", "activating", "reloading", "deactivating"}
 _job_cv = threading.Condition()
 _job = None
 
-# Shutting down during a build (manifest N5b, Martin 2026-12-21): a rebuild
-# or a generation switch holds a lock against shutting down at logind; the
-# desktop shows why. "Shut down after the rebuild" (button in the monitor,
-# entry in NiCo Tray) sets poweroff_after on the job.
+# "Shut down after the rebuild" (manifest N5b, Martin 2026-12-21): switch in
+# the monitor and entry in NiCo Tray, for a rebuild or a generation switch.
+# No lock against shutting down - see nico/poweroff.py.
 from .. import poweroff as _poweroff
-_inhibitor = _poweroff.Inhibitor("NiCo")
-_INHIBIT_KINDS = {"rebuild", "generation"}
+_POWEROFF_KINDS = {"rebuild", "generation"}
 # The last successful rebuild, for the summary window (rebuildsummary.py,
 # Martin 2026-12-06): what was downloaded and built, and the system paths
 # before and after when the release allowed reading them. One per process.
@@ -292,27 +290,19 @@ def _start_job(generate, *, mode: str, hostname: str = "", verbose: bool = False
             "poweroff_after": False,
         }
         _job_cv.notify_all()
-    if _job_kind(mode) in _INHIBIT_KINDS:
-        try:
-            _inhibitor.acquire(_poweroff.why_text())
-        except Exception:
-            pass
 
     def _run():
         try:
             for event in generate():
                 # Before the outcome, so the page still reads it (it closes
-                # the stream on "done"); the lock goes first - our own block
-                # lock would stop the shutdown asked for.
+                # the stream on "done").
                 if event.startswith('data: {"type": "done"'):
-                    _inhibitor.release()
                     _poweroff_if_asked(job_id, '"success": true' in event)
                 _job_append(job_id, event)
         except Exception as exc:  # never let the thread die silently
             _job_append(job_id,
                         f"data: {_json.dumps({'type': 'error', 'message': str(exc)})}\n\n")
         finally:
-            _inhibitor.release()
             _job_finish(job_id)
 
     threading.Thread(target=_run, name=f"{_job_kind(mode)}-{job_id[:8]}", daemon=True).start()
@@ -824,7 +814,7 @@ def _job_public(job):
         "events":   job["dropped"] + len(job["events"]),
         "phase":    job.get("phase"),
         "poweroff_after": bool(job.get("poweroff_after")),
-        "inhibits": _job_kind(job["mode"]) in _INHIBIT_KINDS,
+        "can_poweroff": _job_kind(job["mode"]) in _POWEROFF_KINDS,
     }
 
 
@@ -2341,7 +2331,7 @@ def register(app, ctx):
             return jsonify({"success": False}), 400
         with _job_cv:
             if (_job is None or not _job["running"]
-                    or _job_kind(_job["mode"]) not in _INHIBIT_KINDS):
+                    or _job_kind(_job["mode"]) not in _POWEROFF_KINDS):
                 return jsonify({"success": False, "error": "ERR_NO_REBUILD_RUNNING"}), 409
             _job["poweroff_after"] = on
         return jsonify({"success": True, "on": on})

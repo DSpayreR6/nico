@@ -3,14 +3,15 @@
 
   1. Befehl je Desktop (XDG_CURRENT_DESKTOP), über die Sitzungsverwaltung;
      unbekannter Desktop oder fehlendes Werkzeug → keiner
-  2. Sperre ohne Systembus: nichts gehalten, kein Fehler
-  3. NiCo: Rebuild hält die Sperre, Dry-Run nicht; „danach herunterfahren“
-     nur bei laufendem Rebuild; Erfolg → Herunterfahren angefragt, die
-     Meldung kommt vor „done“ und nach dem Freigeben der Sperre;
+  2. Keine Sperre gegen das Herunterfahren mehr (KDE meldet erst ab und
+     prüft sie danach → schwarzer Bildschirm; Martin 2026-12-21)
+  3. NiCo: „danach herunterfahren“ nur bei laufendem Rebuild; Erfolg →
+     Herunterfahren angefragt, die Meldung kommt vor „done“;
      Fehlschlag → nicht heruntergefahren, Meldung; unbekannter Desktop → Meldung
   4. Rebuild im Terminal fährt über denselben Weg herunter, nicht mit sudo shutdown
   5. NiCo Tray: Menüeintrag mit Häkchen nur während eines Baus, „erneut
-     installieren“; Merkdatei für ein abgebrochenes Update
+     installieren“; Meldung beim Start eines Updates mit „Danach
+     herunterfahren“; Merkdatei für ein abgebrochenes Update
 
 Lauf: nix-shell shell.nix --run "python testing/routes/test_poweroff.py"
 """
@@ -61,11 +62,12 @@ os.environ["XDG_CURRENT_DESKTOP"] = "sway"
 check("power_off bei unbekanntem Desktop: Code", poweroff.power_off() == "ERR_POWEROFF_DESKTOP")
 os.environ["PATH"] = old_path
 
-print("\n2. Sperre ohne Systembus")
-os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={home}/kein-bus"
-inh = poweroff.Inhibitor("Test")
-check("acquire ohne Bus: False, kein Fehler", inh.acquire("x") is False and not inh.held)
-inh.release()
+print("\n2. Keine Sperre")
+check("poweroff.py ohne Inhibitor", not hasattr(poweroff, "Inhibitor"))
+src_all = "".join((ROOT / f).read_text(encoding="utf-8") for f in
+                  ("nico/routes/rebuild.py", "nico/tray/app.py", "nico/poweroff.py"))
+check("kein Inhibit-Aufruf bei logind", '"Inhibit"' not in src_all and "Inhibitor(" not in src_all)
+check("Sperr-Text entfernt", "poweroff.inhibitWhy" not in DE)
 
 print("\n3. NiCo: Rebuild-Job")
 from nico import server  # noqa: E402
@@ -75,15 +77,6 @@ client = app.test_client()
 token = re.search(r'<meta name="csrf-token" content="([^"]+)"', client.get("/").get_data(as_text=True)).group(1)
 H = {"X-CSRF-Token": token}
 
-calls = []
-class FakeInh:
-    held = False
-    def acquire(self, why):
-        calls.append(("acquire", why)); self.held = True; return True
-    def release(self):
-        if self.held: calls.append(("release",))
-        self.held = False
-rebuild._inhibitor = FakeInh()
 asked = []
 rebuild._poweroff.power_off = lambda: asked.append(1) or None
 
@@ -93,7 +86,7 @@ def run_job(mode, success, set_flag=None):
         yield 'data: {"type": "output", "line": "x"}\n\n'
         gate.wait(5)
         yield f'data: {{"type": "done", "success": {"true" if success else "false"}}}\n\n'
-    calls.clear(); asked.clear()
+    asked.clear()
     rebuild._start_job(gen, mode=mode, hostname="h")
     time.sleep(0.2)
     r = client.post("/api/rebuild/poweroff-after", json={"on": True}, headers=H) if set_flag else None
@@ -113,11 +106,9 @@ check("ohne Token: abgelehnt", r.status_code in (400, 403))
 
 r, ev = run_job("switch", True, set_flag=True)
 check("Rebuild: „danach herunterfahren“ angenommen", r.status_code == 200, r.get_json())
-check("Rebuild hält die Sperre mit Grund", calls[:1] == [("acquire", DE["poweroff.inhibitWhy"])], calls)
 check("Erfolg: Herunterfahren angefragt", asked == [1])
 kinds = [json.loads(e[6:]).get("type") for e in ev]
 check("Meldung kommt vor „done“", "poweroff" in kinds and kinds.index("poweroff") < kinds.index("done"), kinds)
-check("Sperre vor dem Herunterfahren frei", ("release",) in calls)
 note = json.loads(ev[kinds.index("poweroff")][6:])
 check("Meldung: wird heruntergefahren", note.get("ok") is True and note.get("message_key") == "poweroff.started", note)
 
@@ -132,7 +123,6 @@ check("ohne Wunsch: kein Herunterfahren, keine Meldung",
       asked == [] and not any('"type": "poweroff"' in e for e in ev))
 
 r, ev = run_job("dryrun", True, set_flag=True)
-check("Dry-Run: keine Sperre", not any(c[0] == "acquire" for c in calls), calls)
 check("Dry-Run: „danach herunterfahren“ abgelehnt", r.status_code == 409, r.status_code)
 
 rebuild._poweroff.power_off = lambda: "ERR_POWEROFF_DESKTOP"
@@ -143,7 +133,7 @@ check("unbekannter Desktop: Meldung mit Namen",
       note.get("message_key") == "poweroff.unknownDesktop" and note.get("params"), note)
 with rebuild._job_cv:
     pub = rebuild._job_public(rebuild._job)
-check("Status nennt Sperre und Wunsch", "inhibits" in pub and "poweroff_after" in pub, pub)
+check("Status nennt Möglichkeit und Wunsch", "can_poweroff" in pub and "poweroff_after" in pub, pub)
 
 print("\n4. Rebuild im Terminal")
 src = (ROOT / "nico/routes/rebuild.py").read_text(encoding="utf-8")
@@ -165,6 +155,33 @@ m = dict(tapp.menu_items(tx, None, poweroff=False))
 check("… ohne Häkchen", m[tapp.M_POWEROFF]["toggle-state"][1] == 0)
 m = dict(tapp.menu_items(tx, None, retry=True))
 check("abgebrochenes Update: „erneut installieren“", m[tapp.M_UPD_RETRY]["label"][1] == DE["tray.updRetryBtn"])
+
+class FakeTray:
+    def __init__(self): self.notes = []
+    def notify(self, title, body, actions=None, on_action=None):
+        self.notes.append((body, actions, on_action))
+    def set_menu(self, *a, **k): pass
+    def set_icon(self, *a, **k): pass
+    def set_tooltip(self, *a, **k): pass
+ta = tapp.TrayApp.__new__(tapp.TrayApp)
+ta.tx, ta.tray = tx, FakeTray()
+ta._upgrade_since, ta.poweroff_after, ta._since_poll = None, False, 0.0
+import nico.tray.state as tstate
+tstate.upgrade_state = lambda: "activating"
+ta._log_upgrade()
+body, actions, on_action = ta.tray.notes[-1] if ta.tray.notes else ("", None, None)
+check("Update startet: kurze Meldung", body == DE["tray.updRunning"], body)
+check("… mit Knopf „Danach herunterfahren“", actions == [("poweroff", DE["tray.poweroffAfterBtn"])], actions)
+on_action("poweroff")
+check("Knopf setzt den Wunsch", ta.poweroff_after is True)
+off = []
+ta._poweroff = lambda ok: off.append(ok)
+upd.clear_mark = lambda: None
+tstate.upgrade_state = lambda: "inactive"
+ta._log_upgrade()
+check("Update fertig: herunterfahren angefragt", off == [True], off)
+check("… Wunsch zurückgesetzt", ta.poweroff_after is False)
+import importlib; importlib.reload(upd)
 
 upd.mark_started(next_system="/nix/store/alt-system")
 check("Merkdatei angelegt", upd.marker_file().exists())

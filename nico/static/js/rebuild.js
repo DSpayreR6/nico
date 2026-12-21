@@ -952,7 +952,7 @@ function attachRebuildMonitor(fromIndex = 0) {
     if (spinner !== _rebuildSpinner) return;  // a newer monitor took over
     _setMonitorKind(d.job?.mode === 'selfupdate');
     if (d.job && d.job.running && d.job.started) spinner.setStart(d.job.started * 1000);
-    if (d.job && d.job.running && d.job.inhibits) {
+    if (d.job && d.job.running && d.job.can_poweroff) {
       poweroffRow.classList.remove('hidden');
       poweroffEl.checked = !!d.job.poweroff_after;
     }
