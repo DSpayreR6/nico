@@ -97,6 +97,12 @@ const NICO_TAB = (crypto.randomUUID ? crypto.randomUUID()
 // (restartNico has its own wait).
 let _pageDirtySent = null, _pageSentAt = 0, _pageMissed = 0, _nicoGone = false;
 let nicoLeaving = false;
+// Which NiCo this page belongs to (/api/status "instance", new on every
+// start). While quitting, NiCo still answers for up to QUIT_WAIT seconds;
+// "any answer" took that for a new start, reloaded, and the reload met no
+// NiCo - the start of the page then fell into the setup wizard (laptop test
+// 2026-12-21). Only another instance means NiCo runs again.
+let _pageInstance = '';
 // What this page waits for from the user (NiCo Tray shows it, Martin
 // 2026-12-20): "sudo" while the password is asked, "question" while the
 // build-from-source question is open. Set by rebuild.js, sent at once.
@@ -112,8 +118,10 @@ function showNicoGone(key = 'quit.done') {
 }
 function reportPageState(closed = false) {
   if (_nicoGone) {
-    // Waiting for NiCo to come back: any answer at all means it runs again.
-    fetch('/api/status', { cache: 'no-store' }).then(r => { if (r.ok) location.reload(); }).catch(() => {});
+    // Waiting for NiCo to come back: an answer from another instance.
+    fetch('/api/status', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(s => {
+      if (s?.instance && s.instance !== _pageInstance) location.reload();
+    }).catch(() => {});
     return;
   }
   const dirty = typeof Sidebar !== 'undefined' && !!Sidebar.hasUnsaved?.();

@@ -5,12 +5,15 @@ liefe NiCo noch. Jetzt merkt die Seite am ausbleibenden Lebenszeichen
 (core.js, reportPageState, alle 5 s), dass NiCo weg ist. Ein Beenden kündigt
 NiCo vorher an – dann dieselbe Meldung wie nach ⏻; ohne Ankündigung
 (Absturz) eine andere (Martin 2026-12-20). Läuft NiCo wieder, lädt sich die
-Seite selbst neu.
+Seite selbst neu – nur bei einem anderen NiCo: Beim Beenden antwortet das
+alte noch einige Sekunden, das hielt die Seite für einen Neustart, lud neu
+und landete im Einrichtungsassistenten (Laptop-Test 2026-12-21, Teil 2b);
+ebenso wenig führt ein NiCo, das beim Laden der Seite fehlt, dorthin (Teil 5).
 
 NiCo läuft hier als Server, der sich anhalten und neu starten lässt.
 Port 8861.
 """
-import json, os, pathlib, sys, threading, time
+import json, os, pathlib, secrets, sys, threading, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -24,7 +27,10 @@ PORT = 8861
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 DONE, LOST = DE["quit.done"], DE["quit.lost"]
 
-def start():
+def start(new_instance=True):
+    # A new NiCo process has a new instance id; the page reloads only then.
+    if new_instance:
+        nico_server._INSTANCE = secrets.token_hex(8)
     srv = make_server("127.0.0.1", PORT, create_app(), threaded=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
@@ -77,6 +83,11 @@ try:
     shown = wait(lambda: DONE in js("return document.body.innerText;"), 10)
     check("Meldung „NiCo wurde beendet“", shown, js("return document.body.innerText.slice(0, 200);"))
     check("nach höchstens etwa 5 s", time.time() - t0 <= 7, round(time.time() - t0, 1))
+    print("2b. Das alte NiCo antwortet beim Beenden noch: kein Neuladen")
+    time.sleep(8)
+    check("Seite nicht neu geladen", js("return window._marker === 1;"))
+    check("kein Einrichtungsassistent", not js(
+        "const e = document.getElementById('setup-overlay'); return !!e && !e.classList.contains('hidden');"))
     srv.shutdown(); srv.server_close()
     nico_server._quit_at = None
     time.sleep(11)
@@ -108,6 +119,16 @@ try:
     time.sleep(12)
     check("keine Meldung beim eigenen Neustart",
           DONE not in js("return document.body.innerText;") and LOST not in js("return document.body.innerText;"))
+    srv = start(new_instance=False)
+
+    print("5. NiCo fehlt beim Start der Seite: Meldung statt Einrichtungsassistent")
+    time.sleep(3)
+    js("nicoLeaving = false;")
+    srv.shutdown(); srv.server_close()
+    js("checkStatus();")
+    shown = wait(lambda: LOST in js("return document.body.innerText;"), 4)
+    check("Meldung „antwortet nicht mehr“", shown, js("return document.body.innerText.slice(0, 200);"))
+    check("kein Einrichtungsassistent", not js("return !!document.getElementById('setup-overlay');"))
     srv = start()
 finally:
     d.quit()

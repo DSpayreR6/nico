@@ -77,9 +77,20 @@ function closeDirBrowser() {
 
 // ── Status / setup ─────────────────────────────────────────────────────────
 async function checkStatus() {
+  // No answer at all is not "nothing set up": NiCo is gone (quit while this
+  // page loaded). The setup wizard only when NiCo says so (laptop test
+  // 2026-12-21: it came up on closing NiCo).
+  let data;
   try {
-    const res  = await csrfFetch('/api/status');
-    const data = await res.json();
+    const res = await csrfFetch('/api/status');
+    data = await res.json();
+  } catch (e) {
+    console.error('checkStatus:', e);
+    showNicoGone('quit.lost');
+    return;
+  }
+  _pageInstance = data.instance || '';
+  try {
     // Version comes from the server (flake.nix / stamped VERSION), never from
     // the language files – it is a number, not a translation
     const verEl = document.getElementById('about-version');
