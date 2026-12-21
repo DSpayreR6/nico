@@ -26,6 +26,7 @@
             <a href="#k3-4">3.4 Read this machine</a>
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 Option info and suggestions</a>
+            <a href="#k3-7">3.7 NiCo Tray and updates from the remote repository</a>
           </div>
         </li>
         <li>
@@ -160,7 +161,7 @@
             <li><strong>Update flake</strong> (<code>nix flake update</code>) – flakes only</li>
             <li><strong>Safe rebuild:</strong> limits how many packages are built at once (<code>--max-jobs</code>) and with how many cores each (<code>--cores</code>). Needs less memory but takes longer. Left empty, NiCo suggests values from this machine's free memory – an estimate, some packages need more</li>
             <li><strong>Show all Nix messages:</strong> off by default. The monitor then shows phases, progress, warnings and errors, but not every file and store path Nix reports – warnings got lost in them. The same switch is also <strong>in the rebuild monitor</strong>; there it takes effect on the running rebuild at once, but lines already dropped do not come back. Hidden messages are missing from the log file too. NiCo remembers the choice per machine</li>
-            <li><strong>Run in a terminal window</strong>, and shutting down after the rebuild (optionally after uploading the configuration)</li>
+            <li><strong>Run in a terminal window</strong>, and shutting down after the rebuild (optionally after uploading the configuration). Once the rebuild runs, the rebuild window and the NiCo Tray menu offer <strong>Shut down after the rebuild</strong>. NiCo shuts down only after a successful rebuild, and through the desktop: programs with unsaved data ask, as when you shut down by hand. During a rebuild NiCo holds a lock against shutting down, and the desktop names the reason. Where your desktop does not allow this (e.g. Sway, i3, Hyprland), NiCo says so and you shut down yourself</li>
           </ul>
           <p>If <strong>analysis before the rebuild</strong> is switched on in the admin area, NiCo first checks what has to be downloaded and what compiled. The monitor then shows the download size from the start. If a package has to be built from source on this machine, NiCo asks first and offers the safe rebuild. Starting takes a few seconds longer.</p>
           <p>Every rebuild leaves its <strong>log</strong>, a successful one too. The last ten are under <strong>NixOS actions → Rebuild logs</strong>, with date, mode and result; NiCo deletes older ones. A log is at most 5 MB, and the lines that explain an error are always at the top. The files are in <code>~/.cache/nico/logs/</code>.</p>
@@ -202,6 +203,27 @@
           <p>NiCo builds the list of options in the background the first time an editor opens – you can keep typing undisturbed, suggestions and info come once it is ready. If it takes longer, the bottom right says <em>Building the option list …</em> and then <em>Option list ready</em>; if it fails, the reason is shown there once. The list is kept in memory only and renewed in the background after a <code>.nix</code> file or <code>flake.lock</code> changed.</p>
           <div class="note">
             <p>All keyboard shortcuts at a glance: <strong>Help → Keyboard shortcuts</strong>.</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-7">
+          <h3><span class="sub-num">3.7</span><span>NiCo Tray and updates from the remote repository</span></h3>
+          <p><strong>NiCo Tray</strong> is a small icon in the panel. It shows whether NiCo runs and whether something is being built, opens and quits NiCo, and checks for updates from the remote repository. Switch it on under <strong>Settings → NiCo settings → Use NiCo Tray</strong>; it then starts at every login. The setting applies to this computer only. If NiCo is not installed with <code>nix profile</code>, NiCo Tray starts only now, not at login.</p>
+          <ul class="help-list">
+            <li><strong>Grey:</strong> NiCo is not running. <strong>Green:</strong> NiCo is running</li>
+            <li><strong>Yellow, blinking:</strong> a rebuild or an update is running. <strong>Yellow and red in turn:</strong> NiCo is waiting for you (password or a question)</li>
+            <li><strong>Yellow, steady:</strong> a new version is built and becomes active at the next start. <strong>Switch now</strong> in the menu activates it right away</li>
+            <li><strong>Red:</strong> the last rebuild or update failed</li>
+          </ul>
+          <p>Switch on <strong>Updates from the remote repository</strong> in the panel under <strong>Nix &amp; System</strong>. A computer then builds what another one uploaded: NiCo Tray fetches the new state, has the Validator check it and starts the update service. <strong>Activate the new version</strong> chooses whether it applies right away or at the next start; with <strong>Start without a password</strong> the computer does not ask for the password. When to check is set by each computer itself, under <strong>Settings → NiCo settings</strong>:</p>
+          <ul class="help-list">
+            <li><strong>Check only on click</strong> – only through <strong>Check for updates now</strong> in the menu</li>
+            <li><strong>Check at login and ask</strong> – a notification with <strong>Install</strong> and <strong>Later</strong></li>
+            <li><strong>Install automatically at login</strong> – without asking, with a notification</li>
+          </ul>
+          <p>If NiCo Tray cannot install, the notification gives the reason, e.g. unsaved changes or a Validator finding. If the computer was switched off during an update, NiCo Tray says so at the next login and offers <strong>Install the update again</strong>.</p>
+          <div class="note">
+            <p>GNOME shows panel icons only with the AppIndicator extension. Without it the notifications arrive, the menu does not. The panel then shows the button <strong>Add AppIndicator</strong> in the desktop section.</p>
           </div>
         </div>
       </section>

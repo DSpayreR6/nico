@@ -26,6 +26,7 @@
             <a href="#k3-4">3.4 Lire cette machine</a>
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 Informations et suggestions sur les options</a>
+            <a href="#k3-7">3.7 NiCo Tray et mises à jour depuis le dépôt distant</a>
           </div>
         </li>
         <li>
@@ -157,7 +158,7 @@
             <li><strong>Mettre à jour le flake</strong> (<code>nix flake update</code>), uniquement pour les flakes.</li>
             <li><strong>Rebuild sécurisé (limite les compilations parallèles)</strong> limite les paquets construits en parallèle (<code>--max-jobs</code>) et les cœurs par paquet (<code>--cores</code>). La construction prend plus de temps mais utilise moins de mémoire. À défaut de valeurs, NiCo les estime d’après la mémoire libre. Certains paquets en demandent davantage.</li>
             <li><strong>Afficher tous les messages de Nix</strong> est désactivé par défaut. Le moniteur affiche phases, progression, avertissements et erreurs. Il masque les fichiers et chemins du store pour rendre les avertissements lisibles. Le même bouton <strong>dans le moniteur de rebuild</strong> agit immédiatement sur le rebuild en cours. Les lignes écartées ne réapparaissent pas et sont absentes du journal. Le choix est mémorisé par machine.</li>
-            <li><strong>Exécuter dans une fenêtre de terminal</strong> et éteindre après le rebuild, éventuellement après avoir envoyé la configuration.</li>
+            <li><strong>Exécuter dans une fenêtre de terminal</strong> et éteindre après le rebuild, éventuellement après avoir envoyé la configuration. Une fois le rebuild lancé, la fenêtre du rebuild et le menu de NiCo Tray proposent <strong>Éteindre après le rebuild</strong>. NiCo n’éteint qu’après un rebuild réussi, et passe par le bureau : les programmes avec des données non enregistrées demandent, comme lors d’un arrêt manuel. Pendant un rebuild, NiCo tient un verrou contre l’arrêt et le bureau en indique la raison. Si votre bureau ne le permet pas (p.&nbsp;ex. Sway, i3, Hyprland), NiCo le dit et vous éteignez vous-même.</li>
           </ul>
           <p>Si tu actives <strong>Analyse avant le rebuild</strong> dans l’administration, NiCo vérifie ce qui doit être téléchargé et compilé. Le moniteur indique dès le début la taille du téléchargement. Si un paquet doit être compilé sur cette machine, NiCo demande confirmation et propose le rebuild sécurisé. Le démarrage prend quelques secondes de plus.</p>
           <p>Chaque Rebuild laisse son <strong>log</strong>, même réussi. Les dix derniers se trouvent sous <strong>Actions NixOS → Logs de Rebuild</strong>, avec date, mode et résultat ; NiCo supprime les plus anciens. Un log fait au plus 5 Mo, et les lignes qui expliquent une erreur sont toujours en haut. Les fichiers sont dans <code>~/.cache/nico/logs/</code>.</p>
@@ -199,6 +200,27 @@
           <p>À la première ouverture d’un éditeur, NiCo prépare la liste en arrière-plan. Tu peux continuer à écrire. Les suggestions et les informations apparaissent dès qu’elle est prête. Si cela prend du temps, tu verras en bas à droite <em>Création de la liste des options …</em> puis <em>Liste des options prête – suggestions et infos disponibles.</em>. En cas d’échec, la cause y apparaît une fois. La liste reste en mémoire et se renouvelle en arrière-plan après la modification d’un fichier <code>.nix</code> ou de <code>flake.lock</code>.</p>
           <div class="note">
             <p>Tous les raccourcis dans <strong>Aide → Raccourcis clavier</strong>.</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-7">
+          <h3><span class="sub-num">3.7</span><span>NiCo Tray et mises à jour depuis le dépôt distant</span></h3>
+          <p><strong>NiCo Tray</strong> est une petite icône dans la barre. Elle montre si NiCo tourne et si une construction est en cours, ouvre et quitte NiCo et recherche les mises à jour du dépôt distant. On l’active sous <strong>Paramètres → Paramètres NiCo → Utiliser NiCo Tray</strong> ; elle démarre ensuite à chaque connexion. Le réglage ne vaut que pour cet ordinateur. Si NiCo n’est pas installé avec <code>nix profile</code>, NiCo Tray ne démarre que maintenant, pas à la connexion.</p>
+          <ul class="help-list">
+            <li><strong>Gris :</strong> NiCo ne tourne pas. <strong>Vert :</strong> NiCo tourne</li>
+            <li><strong>Jaune clignotant :</strong> un rebuild ou une mise à jour est en cours. <strong>Jaune et rouge en alternance :</strong> NiCo vous attend (mot de passe ou question)</li>
+            <li><strong>Jaune fixe :</strong> une nouvelle version est construite et devient active au prochain démarrage. <strong>Basculer maintenant</strong> dans le menu l’active tout de suite</li>
+            <li><strong>Rouge :</strong> le dernier rebuild ou la dernière mise à jour a échoué</li>
+          </ul>
+          <p>Les <strong>Mises à jour depuis le dépôt distant</strong> s’activent dans le panneau, sous <strong>Nix &amp; Système</strong>. Un ordinateur construit alors ce qu’un autre a envoyé : NiCo Tray récupère le nouvel état, le fait vérifier par le Validator et lance le service de mise à jour. <strong>Activer la nouvelle version</strong> choisit si elle s’applique tout de suite ou au prochain démarrage ; avec <strong>Démarrer sans mot de passe</strong>, l’ordinateur ne demande pas le mot de passe. Le moment de la recherche se règle sur chaque ordinateur, sous <strong>Paramètres → Paramètres NiCo</strong> :</p>
+          <ul class="help-list">
+            <li><strong>Rechercher seulement sur clic</strong> – uniquement via <strong>Rechercher des mises à jour maintenant</strong> dans le menu</li>
+            <li><strong>Rechercher à la connexion et demander</strong> – une notification avec <strong>Installer</strong> et <strong>Plus tard</strong></li>
+            <li><strong>Installer automatiquement à la connexion</strong> – sans demander, avec une notification</li>
+          </ul>
+          <p>Si NiCo Tray ne peut pas installer, la notification en donne la raison, p.&nbsp;ex. des modifications non enregistrées ou une remarque du Validator. Si l’ordinateur a été éteint pendant une mise à jour, NiCo Tray le signale à la connexion suivante et propose <strong>Réinstaller la mise à jour</strong>.</p>
+          <div class="note">
+            <p>GNOME n’affiche les icônes de la barre qu’avec l’extension AppIndicator. Sans elle, les notifications arrivent, mais pas le menu. Le panneau affiche alors le bouton <strong>Ajouter AppIndicator</strong> dans la section du bureau.</p>
           </div>
         </div>
       </section>

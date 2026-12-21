@@ -26,6 +26,7 @@
             <a href="#k3-4">3.4 このコンピューターを読み取る</a>
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 オプション情報と候補</a>
+            <a href="#k3-7">3.7 NiCo Tray とリモートリポジトリからの更新</a>
           </div>
         </li>
         <li>
@@ -157,7 +158,7 @@
             <li><strong>flakeを更新</strong>（<code>nix flake update</code>）。flake の場合のみ。</li>
             <li><strong>セーフリビルド（並列ビルドを制限）</strong> は同時にビルドするパッケージ数（<code>--max-jobs</code>）と各パッケージのコア数（<code>--cores</code>）を制限します。メモリーを節約する分、時間がかかります。空欄なら空きメモリーから推定しますが、さらにメモリーが必要なパッケージもあります。</li>
             <li><strong>Nix のメッセージをすべて表示</strong> は既定でオフです。モニターは段階、進捗、警告、エラーを表示し、警告が埋もれないよう各ファイルやストアパスを省きます。<strong>rebuild モニター内</strong>の同じスイッチは実行中の rebuild にすぐ反映されます。省略した行は復元されず、ログにも残りません。設定は端末ごとに保存されます。</li>
-            <li><strong>ターミナルウィンドウで実行</strong>する設定と、rebuild 後にシャットダウンする設定があります。設定をアップロードしてから終了することもできます。</li>
+            <li><strong>ターミナルウィンドウで実行</strong>する設定と、rebuild 後にシャットダウンする設定があります。設定をアップロードしてから終了することもできます。rebuild の実行中は、rebuild ウィンドウと NiCo Tray のメニューに <strong>rebuild の後にシャットダウン</strong> が表示されます。NiCo がシャットダウンするのは rebuild が成功したときだけで、デスクトップを通じて行います。未保存のデータがあるプログラムは、手動でシャットダウンするときと同じように確認します。rebuild 中は NiCo がシャットダウンを防ぐロックを保持し、デスクトップがその理由を表示します。デスクトップが対応していない場合（Sway、i3、Hyprland など）は NiCo がそう伝えるので、ご自身でシャットダウンしてください。</li>
           </ul>
           <p>管理画面で <strong>リビルド前の分析</strong> を有効にすると、ダウンロードとコンパイルの対象を事前に調べ、最初からダウンロード量を表示します。本機でソースからビルドするパッケージがあれば確認し、安全な rebuild を提案します。開始まで数秒長くかかります。</p>
           <p>Rebuild のたびに、成功した場合も含めて<strong>ログ</strong>が残ります。最新の 10 件は <strong>NixOS アクション → Rebuild ログ</strong> に日時・モード・結果とともに表示され、それより古いものは NiCo が削除します。ログは最大 5 MB で、エラーの原因を示す行は常に先頭にあります。ファイルは <code>~/.cache/nico/logs/</code> にあります。</p>
@@ -199,6 +200,27 @@
           <p>初めてエディターを開くとバックグラウンドで一覧を作成します。その間も入力でき、準備ができ次第、候補や情報が表示されます。時間がかかると右下に <em>オプション一覧を作成中 …</em>、続いて <em>オプション一覧の準備ができました。これから候補と情報を表示します。</em> と表示します。失敗時は理由を一度表示します。一覧はメモリー内のみで、<code>.nix</code> ファイルや <code>flake.lock</code> の変更後にバックグラウンドで更新します。</p>
           <div class="note">
             <p>ショートカットの一覧は <strong>ヘルプ → キーボードショートカット</strong> にあります。</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-7">
+          <h3><span class="sub-num">3.7</span><span>NiCo Tray とリモートリポジトリからの更新</span></h3>
+          <p><strong>NiCo Tray</strong> はパネルの小さなアイコンです。NiCo が動いているか、ビルド中かを示し、NiCo を開いたり終了したりし、リモートリポジトリの更新を確認します。<strong>設定 → NiCo 設定 → NiCo Tray を使う</strong> でオンにすると、ログインのたびに起動します。この設定はこのコンピューターだけに有効です。NiCo が <code>nix profile</code> でインストールされていない場合、NiCo Tray は今回だけ起動し、ログイン時には起動しません。</p>
+          <ul class="help-list">
+            <li><strong>灰色：</strong>NiCo は動いていません。<strong>緑：</strong>NiCo が動いています</li>
+            <li><strong>黄色の点滅：</strong>rebuild または更新の実行中です。<strong>黄色と赤の交互：</strong>NiCo があなたを待っています（パスワードまたは確認）</li>
+            <li><strong>黄色の点灯：</strong>新しいバージョンがビルド済みで、次回起動時に有効になります。メニューの <strong>今すぐ切り替え</strong> ですぐに有効にできます</li>
+            <li><strong>赤：</strong>最後の rebuild または更新が失敗しました</li>
+          </ul>
+          <p><strong>リモートリポジトリからの更新</strong> はパネルの <strong>Nix &amp; システム</strong> でオンにします。すると、あるコンピューターが別のコンピューターからアップロードされた内容をビルドします。NiCo Tray が新しい状態を取得し、Validator で確認してから更新サービスを開始します。<strong>新しいバージョンを有効にする</strong> で、すぐに有効にするか次回起動時にするかを選びます。<strong>パスワードなしで開始</strong> をオンにすると、パスワードを尋ねません。いつ確認するかはコンピューターごとに <strong>設定 → NiCo 設定</strong> で決めます。</p>
+          <ul class="help-list">
+            <li><strong>クリックしたときだけ確認</strong> – メニューの <strong>今すぐ更新を確認</strong> からのみ</li>
+            <li><strong>ログイン時に確認して尋ねる</strong> – <strong>インストール</strong> と <strong>後で</strong> のある通知</li>
+            <li><strong>ログイン時に自動でインストール</strong> – 確認なしで、通知あり</li>
+          </ul>
+          <p>NiCo Tray がインストールできない場合は、通知が理由（未保存の変更や Validator の指摘など）を示します。更新中にコンピューターの電源が切られた場合は、次のログイン時に NiCo Tray がそれを伝え、<strong>アップデートを再インストール</strong> を提案します。</p>
+          <div class="note">
+            <p>GNOME は AppIndicator 拡張機能がないとパネルにアイコンを表示しません。拡張機能がなくても通知は届きますが、メニューは使えません。その場合、パネルのデスクトップのセクションに <strong>AppIndicator を追加</strong> ボタンが表示されます。</p>
           </div>
         </div>
       </section>

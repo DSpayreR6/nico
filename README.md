@@ -25,7 +25,7 @@ Feedback and discussion: https://discourse.nixos.org/t/nico-nixos-configurator/7
 <details>
 <summary>Three more screenshots: the Validator, a rebuild and its summary</summary>
 
-![The Validator result dialog with two notes: allowUnfree missing in the Home Manager configuration, and machine-dependent checks pending for two other hosts](docs/images/validator.png)
+![The Validator result dialog with two notes: allowUnfree missing in the Home Manager configuration](docs/images/validator.png)
 
 *The Validator runs before every build. Here: Home Manager lacks `allowUnfree`, and the checks that depend on the machine are still pending for two other hosts — they only run on those machines.*
 
@@ -81,6 +81,8 @@ NiCo edits real files, so it is built to never lose what is in them.
   - **Safe rebuild** limits parallel builds (`--max-jobs`, `--cores`) to save memory. Off by default; switched on, NiCo suggests values from this machine's free memory. With *analysis before the rebuild* switched on, NiCo shows the download size from the start and asks before a package is compiled from source, offering the safe rebuild
   - **Plain-language errors** – a failed build or dry run explains what happened (syntax error, unknown option, unfree or broken package, failed package build with its last lines) and links to the file and line; after a failed update NiCo offers to put the previous `flake.lock` back
   - **Summary** – after a successful rebuild a window shows how long it took, what was downloaded and built, and kernel, NixOS and your programs with their version before and after
+  - **Rebuild logs** – every rebuild keeps its log, a successful one too; the last ten are listed under *NixOS actions → Rebuild logs* with date, mode, host and result
+  - **Shut down after the rebuild** – switch it on in the running rebuild or in the NiCo Tray menu: the machine shuts down only when the build succeeded, through the desktop, so programs with unsaved work ask first. While a rebuild runs, NiCo holds a lock against shutting down and the desktop names the reason
   - **Show all Nix messages** – off by default: the monitor shows phases, progress, warnings and errors instead of every file and store path Nix reports. The switch sits in the rebuild options and in the monitor itself, where it takes effect on the running build
 - **Time machine** – two sides. *Config*: restore any checkpoint – set whenever you like, before every import and restructure, when saving in text mode, and after a successful rebuild with one click (needs Git). *System*: this machine's generations – green runs, yellow comes at the next start; *Use this generation* switches to any of them, now or only from the next start, while your config files stay as they are (needs the permission to read generations)
 - **Kernel** – LTS (the NixOS default), the latest series, or one you pin by hand, in the Boot section; the Validator warns when the latest kernel meets NVIDIA, VirtualBox or ZFS
@@ -100,6 +102,8 @@ NiCo edits real files, so it is built to never lose what is in them.
 **Program**
 
 - **Version control** – remote upload and download, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them
+- **NiCo Tray** – a small icon in the panel: grey when NiCo is not running, green when it is, yellow blinking while a rebuild or update runs, red when one failed. It opens and quits NiCo and starts with your login if you like (a setting per machine)
+- **Updates from the remote repository** – a machine builds what another one uploaded: NiCo Tray fetches the new state, lets the Validator check it and starts the update service – on click, at login with a question, or automatically. *Switch now* activates a version waiting for the next start; an update cut off by switching off is noticed and offered again
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
 - **Help** – built-in help in all seven languages, ⓘ tips, and wiki links
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH

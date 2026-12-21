@@ -6,7 +6,9 @@
 
 - Rebuild logs are kept: every rebuild – a successful one too – leaves its own log, the last ten are listed under NixOS actions → Rebuild logs with date, mode, host and result. The setting "Always write the rebuild log" is gone
 - The checkpoint window offers "Create checkpoint & upload" when the config has a remote and nothing uploads automatically after saving
-- Shutting down during a rebuild: a rebuild or a switch of the system state – and an update started by NiCo Tray – holds a lock against shutting down, and the desktop names the reason. *Shut down after the rebuild* (rebuild window and NiCo Tray menu) shuts the machine down only when the rebuild succeeded, through the desktop, so programs with unsaved data ask first; *Rebuild + shut down* in the terminal goes the same way. Supported: KDE Plasma, GNOME, Xfce, Cinnamon, MATE and LXQt; other desktops say so and leave shutting down to you
+- NiCo Tray: a small icon in the panel shows whether NiCo runs, a rebuild or update in progress (yellow, blinking), NiCo waiting for you (yellow and red in turn), a version waiting for the next start (steady yellow, *Switch now* in the menu) and a failed build (red); it opens and quits NiCo. Switched on per machine under Settings → NiCo settings, it starts at every login
+- Updates from the remote repository (Nix & System): a machine builds what another one uploaded – NiCo Tray fetches the new state, lets the Validator check it and starts the update service. Each machine chooses: check only on click, check at login and ask, or install automatically. Optionally without a password for administrators (only these two services). An update that is not installed always says why (unsaved or local changes, Validator findings, remote unreachable …). Under GNOME the desktop section offers *Add AppIndicator*, which the panel icon needs there
+- Shutting down during a rebuild: a rebuild or a switch of the system state – and an update started by NiCo Tray – holds a lock against shutting down, and the desktop names the reason. *Shut down after the rebuild* (rebuild window and NiCo Tray menu) shuts the machine down only when the rebuild succeeded, through the desktop, so programs with unsaved data ask first; shutting down after a rebuild in a terminal window goes the same way. Supported: KDE Plasma, GNOME, Xfce, Cinnamon, MATE and LXQt; other desktops say so and leave shutting down to you
 - NiCo Tray notices an update that was cut off, for example because the machine was switched off while it was building, and offers *Install the update again*
 
 ### Bug Fixes
@@ -14,6 +16,7 @@
 - Rebuild, flake update and dry run no longer stop without a word when configuration.nix was opened in text mode
 - With several machines, every fetch no longer leaves a change to upload: config.json kept a per-machine record of the machine-dependent Validator checks, so each machine had to upload and the other one fetch after every change. The record and the rule "Unchecked hosts" are gone – every machine checks itself before each build anyway; the entries leave config.json with the next save
 - Closing NiCo no longer brings up the first-run setup in the open page; the page now shows that NiCo has been quit
+- An open page notices when NiCo was quit or crashed and says which, instead of staying as if nothing had happened
 
 ## 0.30.0 (2026-12-20)
 

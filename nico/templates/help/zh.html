@@ -26,6 +26,7 @@
             <a href="#k3-4">3.4 读取本机</a>
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 选项信息和建议</a>
+            <a href="#k3-7">3.7 NiCo Tray 与从远程仓库更新</a>
           </div>
         </li>
         <li>
@@ -157,7 +158,7 @@
             <li><strong>更新 flake</strong>（<code>nix flake update</code>），仅适用于 flake。</li>
             <li><strong>安全 rebuild（限制并行构建）</strong>限制同时构建的包数（<code>--max-jobs</code>）和每个包使用的核心数（<code>--cores</code>）。这样可节省内存，但耗时更长。留空时 NiCo 按本机可用内存估算，某些包可能需要更多内存。</li>
             <li><strong>显示 Nix 的全部消息</strong>默认关闭。监视器显示阶段、进度、警告和错误，省略逐项列出的文件和存储路径，以免淹没警告。<strong>rebuild 监视器内</strong>的同一开关可立即用于正在运行的 rebuild。已省略的行不会补回，日志文件也不包含它们。选择按设备保存。</li>
-            <li>可选择<strong>在终端窗口中运行</strong>，并在 rebuild 完成后关机，也可先上传配置再关机。</li>
+            <li>可选择<strong>在终端窗口中运行</strong>，并在 rebuild 完成后关机，也可先上传配置再关机。rebuild 运行时，rebuild 窗口和 NiCo Tray 菜单中提供 <strong>rebuild 后关机</strong>。NiCo 只在 rebuild 成功后关机，并通过桌面进行：有未保存数据的程序会像手动关机时一样询问。rebuild 期间 NiCo 持有阻止关机的锁，桌面会显示原因。如果你的桌面不支持（例如 Sway、i3、Hyprland），NiCo 会提示，请自行关机。</li>
           </ul>
           <p>如果在管理区启用<strong>Rebuild 前分析</strong>，NiCo 会先检查需要下载和编译的内容，监视器从一开始就会显示下载大小。若有软件包需要在本机从源码构建，会先询问并提供安全 rebuild。开始前会多花几秒。</p>
           <p>每次 Rebuild 都会留下<strong>日志</strong>，成功的也一样。最近十个位于 <strong>NixOS 操作 → Rebuild 日志</strong>，显示日期、模式和结果；更早的由 NiCo 删除。每个日志最多 5 MB，解释错误的行总是在最上面。文件位于 <code>~/.cache/nico/logs/</code>。</p>
@@ -199,6 +200,27 @@
           <p>首次打开编辑器时，NiCo 会在后台生成选项列表，期间可以继续输入。准备好后即可使用信息和建议。用时较长时，右下角会先显示 <em>正在生成选项列表 …</em>，然后显示 <em>选项列表已就绪——现在起提供建议和信息。</em>；如果失败，会在此显示一次原因。列表仅驻留内存，修改 <code>.nix</code> 文件或 <code>flake.lock</code> 后会在后台更新。</p>
           <div class="note">
             <p>完整快捷键列表见<strong>帮助 → 键盘快捷键</strong>。</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-7">
+          <h3><span class="sub-num">3.7</span><span>NiCo Tray 与从远程仓库更新</span></h3>
+          <p><strong>NiCo Tray</strong> 是面板上的一个小图标。它显示 NiCo 是否在运行、是否正在构建，可以打开和退出 NiCo，并检查远程仓库的更新。在 <strong>设置 → NiCo 设置 → 使用 NiCo Tray</strong> 中开启后，它会在每次登录时启动。该设置只对这台电脑有效。如果 NiCo 不是通过 <code>nix profile</code> 安装的，NiCo Tray 只在本次启动，登录时不会启动。</p>
+          <ul class="help-list">
+            <li><strong>灰色：</strong>NiCo 未运行。<strong>绿色：</strong>NiCo 正在运行</li>
+            <li><strong>黄色闪烁：</strong>正在进行 rebuild 或更新。<strong>黄红交替：</strong>NiCo 在等你（密码或询问）</li>
+            <li><strong>黄色常亮：</strong>新版本已构建，下次启动时生效。菜单中的 <strong>立即切换</strong> 可立即启用</li>
+            <li><strong>红色：</strong>上次 rebuild 或更新失败</li>
+          </ul>
+          <p>在面板的 <strong>Nix 与系统</strong> 中开启 <strong>从远程仓库更新</strong>。这样一台电脑会构建另一台电脑上传的内容：NiCo Tray 获取新状态，交由 Validator 检查，然后启动更新服务。<strong>启用新版本</strong> 决定立即生效还是下次启动时生效；开启 <strong>无需密码启动</strong> 后，电脑不会询问密码。何时检查由每台电脑自己在 <strong>设置 → NiCo 设置</strong> 中设定：</p>
+          <ul class="help-list">
+            <li><strong>仅在点击时检查</strong>——只通过菜单中的 <strong>立即检查更新</strong></li>
+            <li><strong>登录时检查并询问</strong>——带有 <strong>安装</strong> 和 <strong>稍后</strong> 的通知</li>
+            <li><strong>登录时自动安装</strong>——不询问，会有通知</li>
+          </ul>
+          <p>如果 NiCo Tray 无法安装，通知会说明原因，例如有未保存的更改或 Validator 的发现。如果更新期间电脑被关闭，NiCo Tray 会在下次登录时提示，并提供 <strong>重新安装更新</strong>。</p>
+          <div class="note">
+            <p>GNOME 只有安装 AppIndicator 扩展后才会在面板上显示图标。没有它，通知可以到达，菜单却不行。此时面板的桌面部分会显示 <strong>添加 AppIndicator</strong> 按钮。</p>
           </div>
         </div>
       </section>

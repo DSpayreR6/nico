@@ -26,6 +26,7 @@
             <a href="#k3-4">3.4 Diesen Rechner lesen</a>
             <a href="#k3-5">3.5 Generationen</a>
             <a href="#k3-6">3.6 Infos und Vorschläge zu Optionen</a>
+            <a href="#k3-7">3.7 NiCo Tray und Updates vom Remote-Repository</a>
           </div>
         </li>
         <li>
@@ -160,7 +161,7 @@
             <li><strong>Flake aktualisieren</strong> (<code>nix flake update</code>) – nur mit Flakes</li>
             <li><strong>Abgesicherter Rebuild:</strong> begrenzt, wie viele Pakete gleichzeitig (<code>--max-jobs</code>) und mit wie vielen Kernen je Paket (<code>--cores</code>) gebaut werden. Braucht weniger Arbeitsspeicher, dauert aber länger. Leer gelassen, schlägt NiCo Werte aus dem freien Arbeitsspeicher dieses Rechners vor – eine Schätzung, einzelne Pakete brauchen mehr</li>
             <li><strong>Alle Meldungen von Nix anzeigen:</strong> standardmäßig aus. Dann zeigt der Monitor Phasen, Fortschritt, Warnungen und Fehler, aber nicht jede Datei und jeden Store-Pfad, die Nix meldet – darin gingen Warnungen unter. Dieselbe Schaltfläche steht auch <strong>im Rebuild-Monitor</strong>; dort wirkt sie sofort auf den laufenden Rebuild, schon verworfene Zeilen kommen aber nicht zurück. Ausgeblendete Meldungen fehlen auch in der Logdatei. NiCo merkt sich die Wahl pro Rechner</li>
-            <li><strong>In Terminal-Fenster ausführen</strong> sowie Herunterfahren nach dem Rebuild (auf Wunsch nach dem Hochladen der Konfiguration)</li>
+            <li><strong>In Terminal-Fenster ausführen</strong> sowie Herunterfahren nach dem Rebuild (auf Wunsch nach dem Hochladen der Konfiguration). Läuft der Rebuild schon, steht im Rebuild-Fenster und im Menü von NiCo Tray <strong>Nach dem Rebuild herunterfahren</strong>. NiCo fährt nur nach einem erfolgreichen Rebuild herunter, und zwar über den Desktop: Programme mit ungespeicherten Daten fragen wie beim Herunterfahren von Hand. Während eines Rebuilds hält NiCo eine Sperre gegen das Herunterfahren, der Desktop nennt dann den Grund. Geht das bei deinem Desktop nicht (z.&nbsp;B. Sway, i3, Hyprland), sagt NiCo das, und du fährst selbst herunter</li>
           </ul>
           <p>Ist im Admin-Bereich die <strong>Analyse vor dem Rebuild</strong> eingeschaltet, prüft NiCo vorher, was geladen und was kompiliert werden muss. Der Monitor zeigt dann die Download-Größe von Anfang an. Muss ein Paket auf diesem Rechner aus dem Quelltext gebaut werden, fragt NiCo vorher nach und bietet den abgesicherten Rebuild an. Der Start dauert dadurch einige Sekunden länger.</p>
           <p>Jeder Rebuild hinterlässt sein <strong>Log</strong>, auch ein erfolgreicher. Die letzten zehn stehen unter <strong>NixOS-Aktionen → Rebuild-Logs</strong>, mit Datum, Modus und Ergebnis; ältere löscht NiCo. Ein Log ist höchstens 5 MB groß, die Zeilen, die einen Fehler erklären, stehen immer oben. Die Dateien liegen in <code>~/.cache/nico/logs/</code>.</p>
@@ -202,6 +203,27 @@
           <p>Die Liste der Optionen erstellt NiCo beim ersten Öffnen eines Editors im Hintergrund – du kannst dabei ungestört weitertippen, Vorschläge und Infos kommen, sobald sie fertig ist. Dauert es länger, steht unten rechts <em>Optionsliste wird erstellt …</em> und danach <em>Optionsliste bereit</em>; scheitert es, steht dort einmal der Grund. Die Liste liegt nur im Arbeitsspeicher und wird nach Änderungen an einer <code>.nix</code>-Datei oder <code>flake.lock</code> im Hintergrund erneuert.</p>
           <div class="note">
             <p>Alle Tastenkürzel auf einen Blick: <strong>Hilfe → Tastenkürzel</strong>.</p>
+          </div>
+        </div>
+
+        <div class="subchapter" id="k3-7">
+          <h3><span class="sub-num">3.7</span><span>NiCo Tray und Updates vom Remote-Repository</span></h3>
+          <p><strong>NiCo Tray</strong> ist ein kleines Symbol in der Leiste. Es zeigt, ob NiCo läuft und ob gerade gebaut wird, öffnet und beendet NiCo und sucht Updates vom Remote-Repository. Eingeschaltet wird es unter <strong>Einstellungen → NiCo-Einstellungen → NiCo Tray verwenden</strong>; es startet dann bei jeder Anmeldung. Die Einstellung gilt nur für diesen Rechner. Ist NiCo nicht mit <code>nix profile</code> installiert, startet NiCo Tray nur jetzt, nicht bei der Anmeldung.</p>
+          <ul class="help-list">
+            <li><strong>Grau:</strong> NiCo läuft nicht. <strong>Grün:</strong> NiCo läuft</li>
+            <li><strong>Gelb blinkend:</strong> ein Rebuild oder ein Update läuft. <strong>Gelb und Rot im Wechsel:</strong> NiCo wartet auf dich (Passwort oder Rückfrage)</li>
+            <li><strong>Gelb ruhig:</strong> eine neue Version ist gebaut und wird mit dem nächsten Start aktiv. <strong>Jetzt umstellen</strong> im Menü aktiviert sie sofort</li>
+            <li><strong>Rot:</strong> der letzte Rebuild oder das letzte Update ist fehlgeschlagen</li>
+          </ul>
+          <p><strong>Updates vom Remote-Repository</strong> schaltest du im Panel unter <strong>Nix &amp; System</strong> ein. Ein Rechner baut dann, was ein anderer Rechner hochgeladen hat: NiCo Tray holt den neuen Stand, lässt den Validator prüfen und startet den Update-Dienst. <strong>Neue Version aktivieren</strong> wählt, ob sie sofort oder erst beim nächsten Start gilt; mit <strong>Ohne Passwort starten</strong> fragt der Rechner dabei nicht nach dem Passwort. Wann gesucht wird, stellt jeder Rechner selbst ein, unter <strong>Einstellungen → NiCo-Einstellungen</strong>:</p>
+          <ul class="help-list">
+            <li><strong>Nur auf Klick suchen</strong> – nur über <strong>Jetzt nach Updates suchen</strong> im Menü</li>
+            <li><strong>Bei der Anmeldung suchen und fragen</strong> – eine Meldung mit <strong>Installieren</strong> und <strong>Später</strong></li>
+            <li><strong>Bei der Anmeldung automatisch installieren</strong> – ohne Frage, mit einer Meldung</li>
+          </ul>
+          <p>Kann NiCo Tray nicht installieren, nennt die Meldung den Grund, z.&nbsp;B. ungespeicherte Änderungen oder ein Fund des Validators. Wurde der Rechner während eines Updates ausgeschaltet, sagt NiCo Tray das bei der nächsten Anmeldung und bietet <strong>Update erneut installieren</strong> an.</p>
+          <div class="note">
+            <p>GNOME zeigt Symbole in der Leiste nur mit der Erweiterung AppIndicator. Ohne sie kommen die Meldungen an, das Menü aber nicht. Im Panel steht dann im Desktop-Abschnitt der Knopf <strong>AppIndicator hinzufügen</strong>.</p>
           </div>
         </div>
       </section>
