@@ -712,6 +712,7 @@ function renderPackageList(packages) {
     list.appendChild(item);
   });
   updateSectionVisibility();
+  syncGnomeIndicatorHint();
 }
 
 function getPackageListData() {
@@ -736,6 +737,7 @@ function togglePackage(itemEl) {
 
 async function removePackage(attr, itemEl) {
   itemEl.remove();
+  syncGnomeIndicatorHint();
   markConfigDirty();
   schedulePreviewUpdate();
 }

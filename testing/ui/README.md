@@ -463,3 +463,13 @@ Fehlende mit dem Weg zum Symlink in den Wörtern der Sprachdatei; Speichern
 schreibt `system.autoUpgrade`, Timer-Sperre, `nico-activate` und die
 Regeldatei, `switch` ohne Passwort-Schalter lässt beide weg; nach dem Neuladen
 stehen die Werte wieder im Formular. Eigene Wegwerf-Config, Port 8864.
+
+## test_gnome_indicator_ui.py
+
+GNOME-Hinweis „AppIndicator hinzufügen“ im Desktop-Abschnitt (manifest N5,
+2026-12-21), 17 Prüfungen: GNOME ohne Updates vom Remote-Repository kein
+Hinweis; mit Updates Hinweis, ⓘ und Knopf in den Wörtern der Sprachdatei;
+Klick trägt `gnomeExtensions.appindicator` in die Programmliste ein, Text
+„Hinzugefügt …“, Knopf weg; Speichern schreibt das Paket, nach dem Neuladen
+kein Hinweis; Paket entfernen → Hinweis wieder da, KDE → weg, „Mehrere …“
+mit GNOME → da, Updates aus → weg. Eigene Wegwerf-Config, Port 8865.

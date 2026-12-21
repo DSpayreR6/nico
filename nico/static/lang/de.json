@@ -196,6 +196,10 @@
   "autoUpgrade.switch": "Sofort (switch)",
   "field.autoUpgradeNopass": "Ohne Passwort starten",
   "field.autoUpgradeNopassInfo": "Administratoren (Gruppe wheel) dürfen das Update und das Umstellen auf die neue Version ohne Passwort starten – nur diese zwei Dienste, sonst nichts. Wer ins Remote-Repository hochladen kann, bestimmt damit, was dieser Rechner baut.",
+  "field.gnomeIndicatorHint": "GNOME zeigt das Symbol von NiCo Tray nur mit der Erweiterung AppIndicator.",
+  "field.gnomeIndicatorBtn": "AppIndicator hinzufügen",
+  "field.gnomeIndicatorAdded": "Hinzugefügt – nach dem Rebuild in der App „Erweiterungen“ einschalten.",
+  "field.gnomeIndicatorInfo": "Ohne die Erweiterung kommen die Meldungen von NiCo Tray an, das Menü (Updates suchen, installieren, umstellen) aber nicht. Der Knopf trägt das Paket gnomeExtensions.appindicator in die Programmliste ein. Ist die Erweiterung schon anders eingebunden (Home Manager, Nix-Brick), kann dieser Hinweis trotzdem stehen – der Validator erkennt das.",
   "autoUpgrade.needLink": "Wirkt erst, wenn /etc/nixos auf dieses Config-Verzeichnis zeigt: {0}.",
   "autoUpgrade.needRemote": "Wirkt erst, wenn die Config unter Versionierung steht und ein Remote-Repository hat.",
 

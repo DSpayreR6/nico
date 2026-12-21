@@ -13,6 +13,7 @@ function toggleGcOptions(show) {
 let _autoUpgradeAsked = 0;
 function toggleAutoUpgradeOptions(show) {
   document.getElementById('auto-upgrade-options')?.classList.toggle('hidden', !show);
+  syncGnomeIndicatorHint();
   const hint = document.getElementById('auto-upgrade-missing');
   if (!hint) return;
   if (!show) { hint.classList.add('hidden'); return; }
@@ -232,6 +233,40 @@ function syncDesktopChoice() {
   }
   document.getElementById('ssh-askpass-detail')?.classList.toggle(
     'hidden', !(multi && des.includes('gnome') && des.includes('kde')));
+  syncGnomeIndicatorHint();
+}
+
+// GNOME + updates from the remote repository without the AppIndicator
+// extension: NiCo Tray's icon stays invisible (manifest N5, Martin
+// 2026-12-21). The Validator rule gnome_tray_appindicator sees any mention
+// of the extension; this hint only the package list - enough to offer it.
+const GNOME_INDICATOR_PKG = 'gnomeExtensions.appindicator';
+let _gnomeIndicatorAdded = false;
+
+function syncGnomeIndicatorHint() {
+  const box = document.getElementById('gnome-indicator-hint');
+  if (!box) return;
+  const de = document.getElementById('desktop_environment')?.value || 'none';
+  const gnome = de === 'gnome' || (de === 'multi' && chosenDesktops().includes('gnome'));
+  const upgrade = !!document.getElementById('auto_upgrade')?.checked;
+  const listed = [...document.querySelectorAll('#packages-list .pkg-item')]
+    .some(el => el.dataset.attr === GNOME_INDICATOR_PKG);
+  if (!listed) _gnomeIndicatorAdded = false;
+  const show = gnome && upgrade && (!listed || _gnomeIndicatorAdded);
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  // data-i18n, so a change of language (applyTranslations) follows
+  const text = document.getElementById('gnome-indicator-text');
+  text.dataset.i18n = _gnomeIndicatorAdded ? 'field.gnomeIndicatorAdded' : 'field.gnomeIndicatorHint';
+  text.textContent = t(text.dataset.i18n);
+  document.getElementById('gnome-indicator-btn')?.classList.toggle('hidden', _gnomeIndicatorAdded);
+}
+
+async function addGnomeIndicator() {
+  _gnomeIndicatorAdded = true;
+  await addPackage({ attr: GNOME_INDICATOR_PKG, pname: GNOME_INDICATOR_PKG,
+                     description: 'AppIndicator/KStatusNotifierItem' });
+  syncGnomeIndicatorHint();
 }
 
 /** Change of the desktop select: "multi" starts from the single environment

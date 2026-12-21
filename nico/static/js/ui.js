@@ -459,6 +459,7 @@ function bindUI() {
   on('desktop_environment', 'change', onDesktopChange);
   on('display_manager',     'change', () => { _dmTouched = true; });
   on('desktop-multi-list',  'change', syncDesktopChoice);
+  on('gnome-indicator-btn', 'click',  addGnomeIndicator);
   on('plymouth_enabled', 'change', e => {
     togglePlymouthOptions(e.target.checked);
     schedulePreviewUpdate();

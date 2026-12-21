@@ -709,6 +709,14 @@
                   </select>
                 </div>
               </div>
+              <!-- GNOME shows NiCo Tray's icon only with the AppIndicator
+                   extension (manifest N5, Martin 2026-12-21). Same condition
+                   as the Validator rule gnome_tray_appindicator. -->
+              <div id="gnome-indicator-hint" class="hint hidden" style="margin-top:4px">
+                <span id="gnome-indicator-text"></span>
+                <button type="button" class="info-tip" data-tip="field.gnomeIndicatorInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+                <button type="button" class="btn-secondary btn-small" id="gnome-indicator-btn" data-i18n="field.gnomeIndicatorBtn">AppIndicator hinzufügen</button>
+              </div>
 
               <label for="autologin_user">
                 <span data-i18n="field.autologin">Auto-Login Benutzer</span>
