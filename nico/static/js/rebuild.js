@@ -850,6 +850,21 @@ function attachRebuildMonitor(fromIndex = 0) {
       body:    JSON.stringify({ rebuild_summary: on }),
     }).catch(() => { summaryEl.checked = !on; showToast(t('toast.error'), 'error'); });
   };
+  // Shut down after the rebuild (N5b): only while a rebuild or generation
+  // switch runs; the state comes from the job (NiCo Tray may set it too).
+  const poweroffRow = document.getElementById('rebuild-poweroff-row');
+  const poweroffEl  = document.getElementById('rebuild-poweroff-toggle');
+  poweroffRow.classList.add('hidden');
+  poweroffEl.checked = false;
+  poweroffEl.onchange = () => {
+    const on = poweroffEl.checked;
+    csrfFetch('/api/rebuild/poweroff-after', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ on }),
+    }).then(r => { if (!r.ok) throw new Error(); })
+      .catch(() => { poweroffEl.checked = !on; showToast(t('toast.error'), 'error'); });
+  };
   verboseEl.onchange = () => {
     const on = verboseEl.checked;
     csrfFetch('/api/rebuild/verbose', {
@@ -876,6 +891,7 @@ function attachRebuildMonitor(fromIndex = 0) {
     document.getElementById('rebuild-error-lines')?.remove();
     document.getElementById('rebuild-explain')?.remove();
     document.getElementById('rebuild-unrestarted-units')?.remove();
+    document.getElementById('rebuild-poweroff-note')?.remove();
     resultEl.className     = 'rebuild-result hidden';
     resultEl.textContent   = '';
     outcomeEl.classList.add('hidden');
@@ -936,6 +952,10 @@ function attachRebuildMonitor(fromIndex = 0) {
     if (spinner !== _rebuildSpinner) return;  // a newer monitor took over
     _setMonitorKind(d.job?.mode === 'selfupdate');
     if (d.job && d.job.running && d.job.started) spinner.setStart(d.job.started * 1000);
+    if (d.job && d.job.running && d.job.inhibits) {
+      poweroffRow.classList.remove('hidden');
+      poweroffEl.checked = !!d.job.poweroff_after;
+    }
     else if (d.job && !d.job.running) _stopSpinner();
   }).catch(() => {});
 
@@ -1192,6 +1212,7 @@ function attachRebuildMonitor(fromIndex = 0) {
   // `success` is true, false or 'warning' (built and active, see above).
   function _finishMonitor(success, message) {
     isRunning = false;
+    poweroffRow.classList.add('hidden');
     _stopSpinner();
     counterEl.textContent     = '';
     buildPkgEl.textContent    = '';
@@ -1414,6 +1435,14 @@ function attachRebuildMonitor(fromIndex = 0) {
           };
         }).catch(() => {});
       }
+    } else if (msg.type === 'poweroff') {
+      // Comes just before "done": shutting down asked, or why not (N5b).
+      const box = document.createElement('div');
+      box.id = 'rebuild-poweroff-note';
+      box.className = 'rebuild-failed-units';
+      box.style.color = msg.ok ? 'var(--green)' : 'var(--yellow)';
+      box.textContent = t(msg.message_key, ...(msg.params || []));
+      resultEl.insertAdjacentElement('afterend', box);
     } else if (msg.type === 'error') {
       // Codes (ERR_…) are translated; an exception text passes through as is.
       const errText = msg.message ? tErr(msg.message) : t('rebuild.error');

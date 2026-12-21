@@ -37,6 +37,8 @@ M_STATUS, M_SEP1, M_OPEN, M_QUIT_NICO, M_SEP2, M_QUIT, M_JOB = 1, 2, 3, 4, 5, 6,
 M_UPD_LINE, M_UPD_CHECK, M_UPD_INSTALL, M_SEP3 = 8, 9, 10, 11
 M_SWITCH_NOW = 12          # b2: activate what the next start would bring
 M_UPD_OFFER = 13           # N5: no service here - "switch it on in NiCo"
+M_POWEROFF = 14            # N5b: shut down after the running build
+M_UPD_RETRY = 15           # N5b: the last update was cut off - install again
 UNIT_RECHECK = 60.0       # seconds between "is the service there?"
 
 # Why an update did not happen: result kind -> text key (update.ABORTS).
@@ -78,12 +80,15 @@ def status_line(tx: dict, st: dict | None) -> str:
 
 def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
                upd: dict | None = None, switch: str | None = None,
-               offer: bool = False) -> list[tuple[int, dict]]:
+               offer: bool = False, poweroff: bool | None = None,
+               retry: bool = False) -> list[tuple[int, dict]]:
     """upd: {"line", "busy", "available"} on a machine with updates from the
     remote repository, None elsewhere. switch: "ready" offers "switch now",
     "busy" shows it greyed out, None leaves it away. offer: no updates here -
     an entry that opens NiCo, where they are switched on (Martin: one sees
-    the function exists; a greyed-out entry could not be clicked)."""
+    the function exists; a greyed-out entry could not be clicked).
+    poweroff: while a build runs, "shut down after" with its tick; None
+    leaves it away. retry: the last update was cut off (N5b)."""
     items = [(M_STATUS, {"label": ("s", status_line(tx, st)), "enabled": ("b", False)})]
     if job_line:
         items.append((M_JOB, {"label": ("s", job_line), "enabled": ("b", False)}))
@@ -95,6 +100,13 @@ def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
         (M_QUIT_NICO, {"label": ("s", t(tx, "tray.quitNico")), "enabled": ("b", st is not None)}),
         (M_SEP2, {"type": ("s", "separator")}),
     ]
+    if poweroff is not None:
+        items += [(M_POWEROFF, {"label": ("s", t(tx, "poweroff.after")),
+                                "toggle-type": ("s", "checkmark"),
+                                "toggle-state": ("i", 1 if poweroff else 0)}),
+                  (M_SEP2 + 100, {"type": ("s", "separator")})]
+    if retry:
+        items.append((M_UPD_RETRY, {"label": ("s", t(tx, "tray.updRetryBtn"))}))
     if switch:
         items.append((M_SWITCH_NOW, {"label": ("s", t(tx, "tray.switchNow")),
                                      "enabled": ("b", switch == "ready")}))
@@ -155,6 +167,22 @@ def quit_nico(port: int) -> str | None:
         return "ERR_TRAY_NO_ANSWER"
 
 
+def set_nico_poweroff(port: int, on: bool) -> bool:
+    """"Shut down after the rebuild" for NiCo's running job (N5b)."""
+    token = _csrf_token(port)
+    if not token:
+        return False
+    req = urllib.request.Request(f"http://{HOST}:{port}/api/rebuild/poweroff-after",
+                                 method="POST", data=json.dumps({"on": on}).encode(),
+                                 headers={"X-CSRF-Token": token,
+                                          "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5):
+            return True
+    except (urllib.error.URLError, OSError):
+        return False
+
+
 def open_nico(st: dict | None) -> bool:
     """Open NiCo in the browser; start it first when it is not running (it
     opens the browser itself then). True when NiCo was started."""
@@ -194,6 +222,13 @@ class TrayApp:
         self._todo: queue.Queue = queue.Queue()
         self._upgrade_since: float | None = None  # nixos-upgrade seen running since
         self._switching = False                   # "switch now" started, not yet over
+        # N5b: a lock against shutting down while nixos-upgrade runs, and
+        # "shut down after" for it; NiCo's own job carries its own flag.
+        from .. import poweroff
+        self._inhibitor = poweroff.Inhibitor("NiCo Tray")
+        self.poweroff_after = False
+        self._nico_job: dict | None = None
+        self.upd_interrupted = False
         # N5: restart into a newer installed NiCo Tray (setup.newer_installed).
         from . import setup
         self._start_store = setup.store_of(setup.stable_command())
@@ -202,6 +237,7 @@ class TrayApp:
         from .state import ACTIVATE_UNIT, fetch_status, next_start_differs, unit_state, upgrade_state
         self.st = status()
         job, precheck, waiting = fetch_status(self.st["port"]) if self.st else (None, False, "")
+        self._nico_job = job
         pending = next_start_differs()
         act = unit_state(ACTIVATE_UNIT)
         switch_running = act in ("active", "activating", "deactivating")
@@ -230,7 +266,8 @@ class TrayApp:
         if (pending or switch_running) and self._activate_known():
             switch = "busy" if switch_running else "ready"
         self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd, switch,
-                                      offer=not self.upd_known))
+                                      offer=not self.upd_known, poweroff=self._poweroff_state(),
+                                      retry=self.upd_interrupted and not self.upd_busy))
         self._show_icon()
 
     def _activate_known(self) -> bool:
@@ -331,6 +368,9 @@ class TrayApp:
     def _installed(self, res) -> None:
         self.upd_busy = None
         if res.kind == "started":
+            from . import update as upd
+            upd.mark_started()
+            self.upd_interrupted = False
             self.upd_available = 0
             self.upd_line = None             # the run itself shows from now on
         else:
@@ -344,8 +384,16 @@ class TrayApp:
         running = state in ("active", "activating", "reloading", "deactivating")
         if running and self._upgrade_since is None:
             self._upgrade_since = time.time() - 5
+            from .. import poweroff
+            self._inhibitor.acquire(t(self.tx, "poweroff.inhibitWhy"))
         elif not running and self._upgrade_since is not None:
             since, self._upgrade_since = self._upgrade_since, None
+            self._inhibitor.release()
+            from . import update as upd
+            upd.clear_mark()
+            if self.poweroff_after:
+                self.poweroff_after = False
+                self._poweroff(state != "failed")
             from .. import atomic, rebuildlog, validator
             from . import update as upd
             try:
@@ -356,6 +404,55 @@ class TrayApp:
                 rebuildlog.prune()
             except OSError:
                 pass
+
+    # ── shutting down during a build (N5b) ──────────────────────────────────
+    def _poweroff_state(self) -> bool | None:
+        """The tick of "shut down after", None while nothing builds."""
+        if self._upgrade_since is not None:
+            return self.poweroff_after
+        job = self._nico_job or {}
+        if job.get("running") and job.get("inhibits"):
+            return bool(job.get("poweroff_after"))
+        return None
+
+    def toggle_poweroff(self) -> None:
+        if self._upgrade_since is not None:
+            self.poweroff_after = not self.poweroff_after
+        else:
+            job = self._nico_job or {}
+            st = status()
+            if st and job.get("running"):
+                set_nico_poweroff(st["port"], not job.get("poweroff_after"))
+        self._since_poll = POLL_SECONDS
+
+    def _poweroff(self, ok: bool) -> None:
+        """The end of an update with "shut down after": through the desktop,
+        never after a failure."""
+        from .. import poweroff
+        title = t(self.tx, "tray.title")
+        if not ok:
+            self.tray.notify(title, t(self.tx, "poweroff.failedBuild"))
+            return
+        if poweroff.power_off():
+            self.tray.notify(title, t(self.tx, "poweroff.unknownDesktop", poweroff.desktop() or "?"))
+        else:
+            self.tray.notify(title, t(self.tx, "poweroff.started"))
+
+    def check_interrupted(self) -> None:
+        """At start: an update this tray began was cut off (shut down while
+        it built) - say so and offer it again (N5b)."""
+        from . import update as upd
+        try:
+            cut = upd.interrupted()
+        except Exception:
+            cut = False
+        if not cut:
+            return
+        self.upd_interrupted = True
+        self.tray.notify(t(self.tx, "tray.title"), t(self.tx, "tray.updInterrupted"),
+                         actions=[("retry", t(self.tx, "tray.updRetryBtn")),
+                                  ("later", t(self.tx, "tray.updLaterBtn"))],
+                         on_action=lambda key: key == "retry" and self.start_install())
 
     def _show_icon(self) -> None:
         # Blinking: the N in its colour and in blink_color in turn - "white"
@@ -430,8 +527,10 @@ class TrayApp:
             self.switch_now()
         elif item == M_UPD_CHECK:
             self.start_check(manual=True)
-        elif item == M_UPD_INSTALL:
+        elif item in (M_UPD_INSTALL, M_UPD_RETRY):
             self.start_install()
+        elif item == M_POWEROFF:
+            self.toggle_poweroff()
         elif item == M_QUIT:
             self.tray.stop()
 
@@ -448,6 +547,7 @@ class TrayApp:
         setup.announce()                         # NiCo can end this tray (N5)
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         try:
+            self.check_interrupted()
             self.refresh()
             self.tray.run(self.tick, 0.7)
         finally:

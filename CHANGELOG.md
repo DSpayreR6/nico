@@ -6,6 +6,8 @@
 
 - Rebuild logs are kept: every rebuild – a successful one too – leaves its own log, the last ten are listed under NixOS actions → Rebuild logs with date, mode, host and result. The setting "Always write the rebuild log" is gone
 - The checkpoint window offers "Create checkpoint & upload" when the config has a remote and nothing uploads automatically after saving
+- Shutting down during a rebuild: a rebuild or a switch of the system state – and an update started by NiCo Tray – holds a lock against shutting down, and the desktop names the reason. *Shut down after the rebuild* (rebuild window and NiCo Tray menu) shuts the machine down only when the rebuild succeeded, through the desktop, so programs with unsaved data ask first; *Rebuild + shut down* in the terminal goes the same way. Supported: KDE Plasma, GNOME, Xfce, Cinnamon, MATE and LXQt; other desktops say so and leave shutting down to you
+- NiCo Tray notices an update that was cut off, for example because the machine was switched off while it was building, and offers *Install the update again*
 
 ### Bug Fixes
 

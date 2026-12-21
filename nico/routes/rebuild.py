@@ -45,6 +45,14 @@ _SWITCH_BUSY_STATES = {"active", "activating", "reloading", "deactivating"}
 
 _job_cv = threading.Condition()
 _job = None
+
+# Shutting down during a build (manifest N5b, Martin 2026-12-21): a rebuild
+# or a generation switch holds a lock against shutting down at logind; the
+# desktop shows why. "Shut down after the rebuild" (button in the monitor,
+# entry in NiCo Tray) sets poweroff_after on the job.
+from .. import poweroff as _poweroff
+_inhibitor = _poweroff.Inhibitor("NiCo")
+_INHIBIT_KINDS = {"rebuild", "generation"}
 # The last successful rebuild, for the summary window (rebuildsummary.py,
 # Martin 2026-12-06): what was downloaded and built, and the system paths
 # before and after when the release allowed reading them. One per process.
@@ -281,17 +289,30 @@ def _start_job(generate, *, mode: str, hostname: str = "", verbose: bool = False
             "started":  time.time(),
             "finished": None,
             "phase":    None,       # last phase that went active (NiCo Tray, N2)
+            "poweroff_after": False,
         }
         _job_cv.notify_all()
+    if _job_kind(mode) in _INHIBIT_KINDS:
+        try:
+            _inhibitor.acquire(_poweroff.why_text())
+        except Exception:
+            pass
 
     def _run():
         try:
             for event in generate():
+                # Before the outcome, so the page still reads it (it closes
+                # the stream on "done"); the lock goes first - our own block
+                # lock would stop the shutdown asked for.
+                if event.startswith('data: {"type": "done"'):
+                    _inhibitor.release()
+                    _poweroff_if_asked(job_id, '"success": true' in event)
                 _job_append(job_id, event)
         except Exception as exc:  # never let the thread die silently
             _job_append(job_id,
                         f"data: {_json.dumps({'type': 'error', 'message': str(exc)})}\n\n")
         finally:
+            _inhibitor.release()
             _job_finish(job_id)
 
     threading.Thread(target=_run, name=f"{_job_kind(mode)}-{job_id[:8]}", daemon=True).start()
@@ -802,6 +823,8 @@ def _job_public(job):
         "finished": job["finished"],
         "events":   job["dropped"] + len(job["events"]),
         "phase":    job.get("phase"),
+        "poweroff_after": bool(job.get("poweroff_after")),
+        "inhibits": _job_kind(job["mode"]) in _INHIBIT_KINDS,
     }
 
 
@@ -835,6 +858,24 @@ def _job_append(job_id, event):
             if ph.get("active") and ph.get("phase"):
                 _job["phase"] = ph["phase"]
         _job_cv.notify_all()
+
+
+def _poweroff_if_asked(job_id, ok: bool) -> None:
+    """The end of a job with "shut down after": through the desktop when it
+    succeeded, never after a failure - the page and NiCo Tray say which."""
+    import json as _json
+    with _job_cv:
+        if _job is None or _job["id"] != job_id or not _job.get("poweroff_after"):
+            return
+        _job["poweroff_after"] = False
+    if not ok:
+        event = {"type": "poweroff", "ok": False, "message_key": "poweroff.failedBuild"}
+    else:
+        err = _poweroff.power_off()
+        event = ({"type": "poweroff", "ok": True, "message_key": "poweroff.started"} if not err else
+                 {"type": "poweroff", "ok": False, "message_key": "poweroff.unknownDesktop",
+                  "params": [_poweroff.desktop() or "?"]})
+    _job_append(job_id, f"data: {_json.dumps(event)}\n\n")
 
 
 def _job_finish(job_id):
@@ -1256,6 +1297,15 @@ def register(app, ctx):
             if not staged:
                 return jsonify({"error": stage_msg}), 500
 
+        # "Shut down after": through the desktop's session manager, so that
+        # programs with unsaved documents ask (N5b, Martin 2026-12-21; until
+        # then a plain shutdown via sudo). Unknown desktop: it says so and the
+        # window stays open.
+        import sys as _sys
+        _code_root = str(Path(__file__).resolve().parents[2])   # holds the package nico
+        poweroff_cmd = (f"PYTHONPATH={_shlex.quote(_code_root)} "
+                        f"{_shlex.quote(_sys.executable)} -m nico.poweroff"
+                        ' || read -rp "Press Enter to close..."')
         script_lines = [
             "#!/usr/bin/env bash",
             f"cd {_shlex.quote(str(nixos_path))}",
@@ -1277,7 +1327,7 @@ def register(app, ctx):
                     'if [ "$_rebuild_ok" -eq 1 ]; then',
                     '    git push',
                     '    exec 9>&-',
-                    '    sudo shutdown -h now',
+                    f'    {poweroff_cmd}',
                     'else',
                     '    exec 9>&-',
                     '    echo',
@@ -1288,7 +1338,7 @@ def register(app, ctx):
                 script_lines += [
                     'exec 9>&-',
                     'if [ "$_rebuild_ok" -eq 1 ]; then',
-                    '    sudo shutdown -h now',
+                    f'    {poweroff_cmd}',
                     'else',
                     '    echo',
                     '    read -rp "Press Enter to close..."',
@@ -2280,6 +2330,21 @@ def register(app, ctx):
                 _job["verbose"] = on
         config_manager.save_app_settings({"rebuild_verbose": on})
         return jsonify({"success": True, "verbose": on})
+
+    @app.route("/api/rebuild/poweroff-after", methods=["POST"])
+    def rebuild_poweroff_after():
+        """Shut down after the running rebuild (or not): from the monitor and
+        from NiCo Tray (N5b). Only while a rebuild or generation switch runs."""
+        if err := _check_csrf(): return err
+        on = (request.get_json(silent=True) or {}).get("on")
+        if not isinstance(on, bool):
+            return jsonify({"success": False}), 400
+        with _job_cv:
+            if (_job is None or not _job["running"]
+                    or _job_kind(_job["mode"]) not in _INHIBIT_KINDS):
+                return jsonify({"success": False, "error": "ERR_NO_REBUILD_RUNNING"}), 409
+            _job["poweroff_after"] = on
+        return jsonify({"success": True, "on": on})
 
     @app.route("/api/rebuild/ack", methods=["POST"])
     def rebuild_ack():

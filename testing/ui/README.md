@@ -487,3 +487,14 @@ test_nico_gone.py prüft seit 2026-12-21 zusätzlich: Das beendete NiCo
 antwortet noch einige Sekunden – die Seite lädt dann nicht neu (das führte in
 den Einrichtungsassistenten); fehlt NiCo beim Start der Seite, kommt
 „antwortet nicht mehr“ statt des Assistenten.
+
+## test_poweroff_ui.py
+
+„Nach dem Rebuild herunterfahren“ im Rebuild-Fenster (manifest N5b,
+2026-12-21), 12 Prüfungen: bei laufendem Rebuild ist der Schalter da (Text und
+ⓘ aus der Sprachdatei, aus); Einschalten setzt den Wunsch am Job; nach dem
+Erfolg wird das Herunterfahren angefragt (Attrappe), die Meldung steht im
+Fenster, der Schalter ist weg; nach einem Fehlschlag kein Herunterfahren,
+eigene Meldung. Rebuild als Job mit Attrappen-Ausgabe im selben Prozess.
+Eigene Wegwerf-Config, Port 8867. Gegenstück ohne Browser:
+`testing/routes/test_poweroff.py`.

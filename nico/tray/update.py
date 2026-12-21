@@ -149,3 +149,68 @@ def journal_since(since: float) -> str:
     except (OSError, subprocess.SubprocessError) as exc:
         return str(exc)
     return (r.stdout + r.stderr).strip()
+
+
+# ── An update cut off (manifest N5b, Martin 2026-12-21) ──────────────────────
+# NiCo Tray takes the new state by fast-forward *before* the service builds
+# it. When the machine is shut down meanwhile, the config is new, the system
+# old, and the next check finds "nothing new" - the update would never be
+# built. A marker written at the start and removed once the end was seen
+# tells the next start of NiCo Tray.
+
+def marker_file() -> Path:
+    import os
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "nico" / "tray-update.json"
+
+
+def mark_started(*, next_system: str | None = None) -> None:
+    import json
+    import os
+    from .. import atomic
+    from .state import NEXT_SYSTEM
+    f = marker_file()
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        atomic.write_text(f, json.dumps({
+            "at": time.time(),
+            "system": next_system if next_system is not None else os.path.realpath(NEXT_SYSTEM),
+        }))
+    except OSError:
+        pass
+
+
+def clear_mark() -> None:
+    try:
+        marker_file().unlink()
+    except OSError:
+        pass
+
+
+def _ran_this_boot() -> bool:
+    """nixos-upgrade ended at some point since this boot (systemd forgets
+    units across a reboot)."""
+    rc, out = _systemctl("show", "-p", "ExecMainExitTimestampMonotonic", "--value", UNIT)
+    return rc == 0 and out.strip() not in ("", "0")
+
+
+def interrupted(*, running=unit_running, ran_this_boot=_ran_this_boot,
+                next_system: str | None = None) -> bool:
+    """An update NiCo Tray started did not finish: the marker is there, the
+    service neither runs nor ended in this boot, and the system of the next
+    start is still the one from before. Clears a marker that turned out to
+    be finished."""
+    import json
+    import os
+    from .state import NEXT_SYSTEM
+    try:
+        mark = json.loads(marker_file().read_text(encoding="utf-8"))  # outside-config
+    except (OSError, ValueError):
+        return False
+    if running():
+        return False                     # still building: watched as usual
+    now = next_system if next_system is not None else os.path.realpath(NEXT_SYSTEM)
+    if ran_this_boot() or not isinstance(mark, dict) or mark.get("system") != now:
+        clear_mark()                     # ended (seen or not) - nothing cut off
+        return False
+    return True

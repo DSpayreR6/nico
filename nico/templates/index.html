@@ -1784,6 +1784,18 @@
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </span>
       </label>
+      <!-- N5b (Martin 2026-12-21): while a rebuild runs; NiCo Tray has the
+           same entry. Through the desktop, programs ask about unsaved work. -->
+      <label class="toggle-row hidden" id="rebuild-poweroff-row" style="margin:0 0 6px;cursor:pointer">
+        <span class="settings-label">
+          <span data-i18n="poweroff.after">Nach dem Rebuild herunterfahren</span>
+          <button type="button" class="info-tip" data-tip="poweroff.afterInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+        </span>
+        <span class="toggle-wrap">
+          <input type="checkbox" id="rebuild-poweroff-toggle">
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </span>
+      </label>
       <div id="rebuild-monitor" class="rebuild-monitor">
         <div class="rebuild-phases">
           <div id="rph-analysing" class="rebuild-phase-col" data-phase="analysing">
