@@ -5,13 +5,17 @@ Entscheidungen Martin 2026-12-20:
   - Schalter „NiCo Tray verwenden“ in den NiCo-Einstellungen: an = Start bei
     der Anmeldung (Datei in ~/.config/autostart/) und jetzt; aus = beenden,
     Datei weg. Ohne feste Installation nur „jetzt starten“.
-  - Pro Rechner in config.json: Nur auf Klick / Bei der Anmeldung fragen /
-    automatisch installieren.
+  - Pro Rechner: Nur auf Klick / Bei der Anmeldung fragen / automatisch
+    installieren. Seit 2026-12-21 in den App-Settings dieses Rechners, nicht
+    mehr in config.json (versioniert: jede Änderung hieß hochladen und auf dem
+    anderen Rechner holen); ein alter Wert dort wird übernommen und entfernt.
   - Ohne Update-Dienst: ein Eintrag im Tray, der NiCo öffnet.
   - Nach „NiCo aktualisieren“ startet NiCo Tray neu.
   - GNOME: Hinweis, wenn AppIndicator fehlt (nur mit Updates an).
 
 1. Einstellung pro Rechner (autoupgrade.mode, /api/autoupgrade/mode)
+1b. config.json bleibt unberührt: Einstellung, Validator-Lauf; alter Wert
+    übernommen und beim nächsten Schreiben entfernt
 2. Start bei der Anmeldung (tray/setup.py, /api/tray)
 3. Laufendes Tray beenden – nur ein echtes
 4. Neustart nach einem Update
@@ -63,17 +67,21 @@ autoupgrade.set_mode(str(cfg), "laptop", "auto")
 autoupgrade.set_mode(str(cfg), "desktop", "click")
 check("jeder Rechner für sich", (autoupgrade.mode(str(cfg), "laptop"),
                                  autoupgrade.mode(str(cfg), "desktop")) == ("auto", "click"))
-stored = json.loads((cfg / "config.json").read_text(encoding="utf-8"))
-check("steht in config.json", stored.get("auto_update_mode") == {"laptop": "auto", "desktop": "click"},
-      stored.get("auto_update_mode"))
+app_s = json.loads((home / ".config" / "nico" / "settings.json").read_text(encoding="utf-8"))
+check("steht in den App-Settings", app_s.get("auto_update_mode") == {"laptop": "auto", "desktop": "click"},
+      app_s.get("auto_update_mode"))
+check("nicht in config.json", not (cfg / "config.json").exists()
+      or "auto_update_mode" not in (cfg / "config.json").read_text(encoding="utf-8"))
 try:
     autoupgrade.set_mode(str(cfg), "laptop", "immer")
     check("unbekannter Wert abgelehnt", False)
 except ValueError:
     check("unbekannter Wert abgelehnt", True)
-(cfg / "config.json").write_text(json.dumps({"auto_update_mode": {"laptop": "kaputt"}}), encoding="utf-8")
+from nico import config_manager, core  # noqa: E402
+config_manager.save_app_settings({"auto_update_mode": {"laptop": "kaputt"}})
 check("kaputter Wert: Standard", autoupgrade.mode(str(cfg), "laptop") == "ask")
 me = validator.running_host()
+config_manager.save_app_settings({"auto_update_mode": {}})
 d = client.get("/api/autoupgrade/mode").get_json()
 check("GET: dieser Rechner und sein Wert", d == {"host": me, "mode": "ask"}, d)
 r = client.post("/api/autoupgrade/mode", json={"mode": "click"}, headers=H)
@@ -83,6 +91,31 @@ r = client.post("/api/autoupgrade/mode", json={"mode": "x"}, headers=H)
 check("POST unbekannt: 400", r.status_code == 400)
 r = client.post("/api/autoupgrade/mode", json={"mode": "auto"})
 check("POST ohne Token: abgelehnt", r.status_code in (400, 403))
+
+
+print("\n1b. config.json bleibt unberührt")
+config_manager.save_app_settings({"auto_update_mode": {}})
+(cfg / "hosts" / "a").mkdir(parents=True); (cfg / "hosts" / "b").mkdir(parents=True)
+(cfg / "hosts" / "a" / "default.nix").write_text("{ ... }: { }\n", encoding="utf-8")
+(cfg / "hosts" / "b" / "default.nix").write_text("{ ... }: { }\n", encoding="utf-8")
+(cfg / "config.json").write_text(json.dumps(
+    {"hosts_dir": "hosts", "auto_update_mode": {me: "auto", "other": "click"},
+     "host_checks": {me: {"at": "x", "fp": "y", "result": "ok"}}}, indent=2), encoding="utf-8")
+before = (cfg / "config.json").read_text(encoding="utf-8")
+check("alter Wert aus config.json gilt", autoupgrade.mode(str(cfg), me) == "auto")
+core.run_enabled_validation(str(cfg), config_manager.load_config(str(cfg)), host=None, build_here=True)
+check("Validator-Lauf schreibt config.json nicht", (cfg / "config.json").read_text(encoding="utf-8") == before)
+r = client.post("/api/autoupgrade/mode", json={"mode": "click"}, headers=H)
+check("Umstellen schreibt config.json nicht", (cfg / "config.json").read_text(encoding="utf-8") == before)
+check("eigener Wert geht vor", autoupgrade.mode(str(cfg), me) == "click")
+config_manager.save_app_settings({"auto_update_mode": {}})
+config_manager.save_config_settings(str(cfg), {"push_after_save": False})
+after = json.loads((cfg / "config.json").read_text(encoding="utf-8"))
+check("nächstes Schreiben entfernt beide Einträge",
+      "auto_update_mode" not in after and "host_checks" not in after, sorted(after))
+check("… und übernimmt den Wert dieses Rechners", autoupgrade.mode(str(cfg), me) == "auto")
+check("Regel host_checks_pending entfernt",
+      "host_checks_pending" not in {r.id for r in validator.ALL_RULES})
 
 
 print("\n2. Start bei der Anmeldung")

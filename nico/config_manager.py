@@ -172,13 +172,17 @@ DEFAULT_CONFIG_SETTINGS = {
         "imports_exist":     True,
         "brix_redundant":    True,
     },
-    # Per-host record of when the host-local validator rules last ran, written
-    # by core._record_host_check:  {"<host>": {"at": iso, "fp": hash, "result": …}}
-    "host_checks": {},
-    # When NiCo Tray looks for updates from the remote repository, per host
-    # (autoupgrade.mode): {"<host>": "click" | "ask" | "auto"}, default "ask".
-    "auto_update_mode": {},
 }
+
+# Per-machine state once kept in config.json (Martin 2026-12-21). config.json
+# is versioned and shared: a value only one machine needs made every machine
+# that wrote it upload, and every other one fetch - after each change on the
+# other machine (laptop test 2026-12-21). Dropped on the next write:
+#   host_checks       - record of the machine-dependent Validator rules for
+#                       the rule host_checks_pending, removed with it; every
+#                       machine checks itself before each build anyway.
+#   auto_update_mode  - now in the app settings (autoupgrade.mode).
+OBSOLETE_CONFIG_KEYS = ("host_checks", "auto_update_mode")
 
 # In-memory defaults – never persisted to JSON
 DEFAULT_NIXOS_CONFIG = {
@@ -443,6 +447,12 @@ def save_config_settings(nixos_dir: str, settings: dict) -> None:
     with outside.path_lock(_config_json(nixos_dir)):
         existing = load_config_settings(nixos_dir)
         existing.update(settings)
+        legacy_mode = existing.get("auto_update_mode")
+        if isinstance(legacy_mode, dict) and legacy_mode:
+            from . import autoupgrade
+            autoupgrade.adopt_legacy(legacy_mode)
+        for key in OBSOLETE_CONFIG_KEYS:
+            existing.pop(key, None)
         atomic.write_text(
             _config_json(nixos_dir),
             json.dumps(existing, indent=2, ensure_ascii=False),

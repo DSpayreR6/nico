@@ -274,10 +274,6 @@ ALL_RULES: list[Rule] = [
          "Alte Generationen ohne Aufräumen",
          "Weist darauf hin, wenn auf diesem Rechner Generationen älter als 30 Tage liegen und in der Config kein automatisches Aufräumen (nix.gc) eingeschaltet ist.",
          "info", host_local=True, reads=_RG),
-    Rule("host_checks_pending",
-         "Ungeprüfte Hosts",
-         "Meldet Hosts, deren rechnerabhängige Prüfungen noch nie oder nur mit einem älteren Config-Stand gelaufen sind.",
-         "info"),
     Rule("snapper_in_host",
          "Snapper in Host-Config",
          "Warnt wenn Snapper in einer Flake-Config mit mehreren Hosts in der Basis-Config steht.",
@@ -3655,44 +3651,6 @@ def running_host() -> str:
     return (platform.node() or "").split(".")[0]
 
 
-def host_fingerprint(nixos_dir: str, host: str | None) -> str:
-    """
-    Short hash over the .nix files that make up `host`.
-
-    Used to detect whether a stored host check still describes the current
-    config.  Covers the host directory plus the root-level files every host
-    inherits; content changes anywhere in there invalidate the check.
-    """
-    from . import config_manager
-
-    base = Path(nixos_dir)
-    settings  = config_manager.load_config_settings(nixos_dir)
-    hosts_dir = settings.get("hosts_dir") or "hosts"
-    # Every .nix file except those of other hosts: a shared module in
-    # modules/ changed the build but not the fingerprint, so a stored check
-    # looked current (revision 2026-11-18, finding 21). Hidden paths (.git)
-    # are no part of a build.
-    files: list[Path] = []
-    for p in configfiles.nix_files(base):
-        rel = p.relative_to(base).parts
-        if not p.is_file() or any(part.startswith(".") for part in rel):
-            continue
-        below = _cm_below("/".join(rel), hosts_dir)
-        if below is not None and len(below) >= 2 and below[0] != host:
-            continue
-        files.append(p)
-    digest = hashlib.sha256()
-    for f in sorted(set(files)):
-        try:
-            digest.update(str(f.relative_to(base)).encode())
-            digest.update(configfiles.read_bytes(f))
-        except Exception:
-            continue
-    return digest.hexdigest()[:16]
-
-
-# ── Rules: btrfs maintenance without btrfs ────────────────────────────────────
-
 def _mounted_fstypes() -> set[str]:
     """Filesystem types currently mounted on this machine."""
     types: set[str] = set()
@@ -3981,69 +3939,6 @@ def _rule_swap_in_snapshot(nixos_dir: str, config: dict, is_flake: bool,
     return findings
 
 
-# ── Rules: pending host checks ────────────────────────────────────────────────
-
-def _rule_host_checks_pending(nixos_dir: str, config: dict, is_flake: bool,
-                              host: str | None = None) -> list[Finding]:
-    from . import config_manager
-
-    hosts = config_manager.scan_hosts(nixos_dir)
-    if len(hosts) < 2:
-        return []          # single-host configs have nothing to defer
-
-    cfg_settings = config_manager.load_config_settings(nixos_dir)
-    stored       = cfg_settings.get("host_checks") or {}
-    this_host    = running_host()
-
-    never, stale = [], []
-    for name in hosts:
-        entry = stored.get(name)
-        if not entry:
-            never.append(name)
-            continue
-        if entry.get("fp") != host_fingerprint(nixos_dir, name):
-            # Date in parentheses instead of "zuletzt <date>": the params of a
-            # message_key end up in the UI verbatim, so they must not carry
-            # German words into the other six languages.
-            stale.append(f'{name} ({entry.get("at", "?")[:10]})')
-
-    if not never and not stale:
-        return []
-
-    # One key per case instead of a pre-joined string, otherwise the translated
-    # sentence would still contain a German list built here.
-    never_str, stale_str = ", ".join(never), ", ".join(stale)
-    if never and stale:
-        message_key = "validator.f.host_checks_pending.both"
-        params      = [never_str, stale_str]
-        message     = (f"Rechnerabhängige Prüfungen offen – noch nie geprüft: {never_str}; "
-                       f"Config seit der Prüfung geändert: {stale_str}.")
-    elif never:
-        message_key = "validator.f.host_checks_pending.never"
-        params      = [never_str]
-        message     = f"Rechnerabhängige Prüfungen offen – noch nie geprüft: {never_str}."
-    else:
-        message_key = "validator.f.host_checks_pending.stale"
-        params      = [stale_str]
-        message     = f"Rechnerabhängige Prüfungen offen – Config seit der Prüfung geändert: {stale_str}."
-
-    return [Finding(
-        rule_id="host_checks_pending",
-        severity="info",
-        message=message,
-        message_key=message_key,
-        params=params,
-        detail=(
-            "Einige Regeln lesen das laufende System (Mountpoints, Datenträger, "
-            f'Architektur) und gelten daher nur für "{this_host}". '
-            "Für die genannten Hosts muss der Validator auf dem jeweiligen Rechner "
-            "laufen. NiCo merkt sich das Ergebnis in config.json und zeigt es hier "
-            "auf jedem Rechner an, sobald die Config synchronisiert ist."
-        ),
-        detail_key="validator.d.host_checks_pending", detail_params=[this_host],
-    )]
-
-
 # ── Rule function registry ─────────────────────────────────────────────────────
 
 # ── Options removed from nixpkgs ───────────────────────────────────────────────
@@ -4245,7 +4140,6 @@ _RULE_FNS: dict[str, object] = {
     "btrfs_without_btrfs":    _rule_btrfs_without_btrfs,
     "swap_in_snapshot":       _rule_swap_in_snapshot,
     "old_generations_no_gc":  _rule_old_generations_no_gc,
-    "host_checks_pending":    _rule_host_checks_pending,
     "snapper_in_host":        _rule_snapper_in_host,
     "git_missing_gitignore":  _rule_git_missing_gitignore,
     "git_large_log":          _rule_git_large_log,

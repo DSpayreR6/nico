@@ -69,25 +69,7 @@ check("keine Fundstelle", validator._state_version_sites(str(d), None) == [],
     '{ ... }:\n{\n  system.stateVersion = "24.11";\n}\n', encoding="utf-8")
 check("aktive Zeile wird gefunden", len(validator._state_version_sites(str(d), None)) == 1)
 
-# ── 21 ───────────────────────────────────────────────────────────────────────
-print("\n21 – Fingerabdruck sieht gemeinsame Module")
-d = tmp()
-(d / "configuration.nix").write_text("{ imports = [ ./modules/shared.nix ]; }\n", encoding="utf-8")
-(d / "modules").mkdir()
-(d / "modules" / "shared.nix").write_text("{ a = 1; }\n", encoding="utf-8")
-(d / "hosts" / "h1").mkdir(parents=True)
-(d / "hosts" / "h2").mkdir(parents=True)
-(d / "hosts" / "h1" / "default.nix").write_text("{ }\n", encoding="utf-8")
-(d / "hosts" / "h2" / "default.nix").write_text("{ }\n", encoding="utf-8")
-fp = validator._host_fingerprint if hasattr(validator, "_host_fingerprint") else None
-name = next(n for n in dir(validator) if "fingerprint" in n.lower() and callable(getattr(validator, n)))
-fp = getattr(validator, name)
-a = fp(str(d), "h1")
-(d / "modules" / "shared.nix").write_text("{ a = 2; }\n", encoding="utf-8")
-check("Modul geändert → anderer Fingerabdruck", fp(str(d), "h1") != a)
-b = fp(str(d), "h1")
-(d / "hosts" / "h2" / "default.nix").write_text("{ b = 1; }\n", encoding="utf-8")
-check("fremder Host geändert → gleicher Fingerabdruck", fp(str(d), "h1") == b)
+# 21 (Fingerabdruck der Host-Prüfung) entfällt mit host_checks_pending, 2026-12-21.
 
 # ── 30, 31 ───────────────────────────────────────────────────────────────────
 print("\n30 – Formular-Speichern mit doppelter Definition wird abgelehnt")
