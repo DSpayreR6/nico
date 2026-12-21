@@ -383,7 +383,7 @@
 
         <div class="subchapter">
           <h3><span>脱离</span></h3>
-          <p>NiCo 会解除与配置目录的关联。先自动生成 ZIP 备份，再移除 <code>.nix</code> 文件中的标记注释，完整保留 Nix 代码，并删除 <code>config.json</code> 或旧版 <code>nico.json</code>。最终得到不含 NiCo 痕迹的普通 Nix 配置，可手动维护或使用其他工具。</p>
+          <p>NiCo 会解除与配置目录的关联。先自动生成 ZIP 备份，再移除 <code>.nix</code> 文件中的标记注释，保留 Nix 代码，同时移除来自远程仓库的更新及免密码规则，从下一次 Rebuild起不再生效，并删除 <code>config.json</code> 或旧版 <code>nico.json</code>。最终得到不含 NiCo 痕迹的普通 Nix 配置，可手动维护或使用其他工具。</p>
         </div>
       </section>
 

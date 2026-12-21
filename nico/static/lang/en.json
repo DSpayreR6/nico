@@ -1001,7 +1001,7 @@
   "admin.adm.detachAction": "Detach",
   "admin.adm.symlinkInfo": "A symlink makes /etc/nixos point to your NiCo directory. Then nixos-rebuild switch works without specifying a path. The original is saved as /etc/nixos.bak and can be restored at any time.",
   "admin.adm.detachInfo": "Creates a ZIP backup, removes NiCo comment lines from all .nix files, and deletes the NiCo metadata file of the config. Your own files stay in place. After that, no config path remains stored in NiCo and the startup dialog appears again.",
-  "admin.detachConfirm": "Detach the active config from NiCo?\n\nA ZIP backup will be created first. Then NiCo only removes its own comment and marker lines from all .nix files, deletes config.json or nico.json, and forgets the config path.",
+  "admin.detachConfirm": "Detach the active config from NiCo?\n\nA ZIP backup will be created first. Then NiCo removes its own comment and marker lines from all .nix files and the updates from the remote repository (from the next rebuild on), deletes config.json or nico.json, and forgets the config path.",
   "admin.detachSuccess": "Config detached from NiCo. Backup created: {0}",
   "admin.zipImport": "Import from ZIP",
   "admin.zipChecking": "Checking ZIP…",

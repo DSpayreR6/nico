@@ -238,7 +238,10 @@ def register(app, ctx):
         root = Path(nixos_dir)
         try:
             backup_name = importer.backup_to_zip(root)
+            # Before the comments: the block is matched as NiCo wrote it.
+            upgrade_files = importer.strip_auto_upgrade_in_tree(root)
             cleaned_files = importer.scrub_nico_comments_in_tree(root)
+            cleaned_files += [f for f in upgrade_files if f not in cleaned_files]
 
             removed_json: list[str] = []
             for rel_name in ("config.json", "nico.json"):

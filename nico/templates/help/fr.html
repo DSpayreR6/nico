@@ -383,7 +383,7 @@
 
         <div class="subchapter">
           <h3><span>Détacher</span></h3>
-          <p>NiCo se détache du répertoire de configuration. Il crée d’abord une sauvegarde ZIP, puis retire ses commentaires de marquage des fichiers <code>.nix</code> en conservant tout le code Nix. Il supprime <code>config.json</code> ou l’ancien <code>nico.json</code>. Tu peux ensuite utiliser la configuration Nix sans trace de NiCo, à la main ou avec un autre outil.</p>
+          <p>NiCo se détache du répertoire de configuration. Il crée d’abord une sauvegarde ZIP, puis retire ses commentaires de marquage des fichiers <code>.nix</code> en conservant le code Nix, ainsi que les lignes des mises à jour depuis le dépôt distant et la règle sans mot de passe, qui ne s’appliquent plus à partir de le prochain Rebuild. Il supprime <code>config.json</code> ou l’ancien <code>nico.json</code>. Tu peux ensuite utiliser la configuration Nix sans trace de NiCo, à la main ou avec un autre outil.</p>
         </div>
       </section>
 

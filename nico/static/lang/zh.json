@@ -995,7 +995,7 @@
   "admin.adm.detachAction": "脱离",
   "admin.adm.symlinkInfo": "符号链接使 /etc/nixos 指向您的 NiCo 目录。然后 nixos-rebuild switch 无需指定路径即可工作。原始目录保存为 /etc/nixos.bak，随时可恢复。",
   "admin.adm.detachInfo": "创建 ZIP 备份，移除所有 .nix 文件中的 NiCo 注释行，并删除该配置的 NiCo 元数据文件。你自己的文件会保留不变。 之后，NiCo 中将不再保存该配置路径，启动对话框会再次出现。",
-  "admin.detachConfirm": "要将当前配置从 NiCo 中解除关联吗？\n\n首先会创建一个 ZIP 备份。随后 NiCo 只会从所有 .nix 文件中移除它自己的注释行和标记行，删除 config.json 或 nico.json，并忘记该配置路径。",
+  "admin.detachConfirm": "要将当前配置从 NiCo 中解除关联吗？\n\n首先会创建一个 ZIP 备份。随后 NiCo 会从所有 .nix 文件中移除它自己的注释行和标记行，以及来自远程仓库的更新（从下一次 Rebuild起），删除 config.json 或 nico.json，并忘记该配置路径。",
   "admin.detachSuccess": "配置已从 NiCo 中解除关联。已创建备份：{0}",
   "admin.zipImport": "从 ZIP 导入",
   "admin.zipChecking": "检查 ZIP…",

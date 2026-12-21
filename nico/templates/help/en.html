@@ -386,7 +386,7 @@
 
         <div class="subchapter">
           <h3><span>Detach</span></h3>
-          <p>NiCo detaches from the config directory. A ZIP backup is created automatically first. NiCo then removes its marker comments from the <code>.nix</code> files (the Nix content itself is fully preserved) and deletes <code>config.json</code> or an old <code>nico.json</code>. Afterwards the directory is a plain Nix configuration without any NiCo traces and can be used manually or with another tool.</p>
+          <p>NiCo detaches from the config directory. A ZIP backup is created automatically first. NiCo then removes its marker comments from the <code>.nix</code> files (the Nix content itself is preserved) and the lines for updates from the remote repository with the rule without a password – they stop applying from the next rebuild on. Then NiCo deletes <code>config.json</code> or an old <code>nico.json</code>. Afterwards the directory is a plain Nix configuration without any NiCo traces and can be used manually or with another tool.</p>
         </div>
       </section>
 

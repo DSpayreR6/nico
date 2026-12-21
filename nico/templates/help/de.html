@@ -386,7 +386,7 @@
 
         <div class="subchapter">
           <h3><span>Entkoppeln</span></h3>
-          <p>NiCo löst die Verbindung zum Config-Verzeichnis. Vorher wird automatisch ein ZIP-Backup angelegt. Dann entfernt NiCo seine Marker-Kommentare aus den <code>.nix</code>-Dateien (der Nix-Inhalt bleibt vollständig erhalten) und löscht <code>config.json</code> bzw. eine alte <code>nico.json</code>. Das Verzeichnis ist danach eine reine Nix-Konfiguration ohne NiCo-Spuren und kann manuell oder mit einem anderen Tool weiterverwendet werden.</p>
+          <p>NiCo löst die Verbindung zum Config-Verzeichnis. Vorher wird automatisch ein ZIP-Backup angelegt. Dann entfernt NiCo seine Marker-Kommentare aus den <code>.nix</code>-Dateien (der Nix-Inhalt bleibt erhalten) und die Zeilen für die Updates vom Remote-Repository samt der Regel ohne Passwort – sie gelten ab dem nächsten Rebuild nicht mehr. Danach löscht NiCo <code>config.json</code> bzw. eine alte <code>nico.json</code>. Das Verzeichnis ist danach eine reine Nix-Konfiguration ohne NiCo-Spuren und kann manuell oder mit einem anderen Tool weiterverwendet werden.</p>
         </div>
       </section>
 

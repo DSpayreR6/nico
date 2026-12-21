@@ -383,7 +383,7 @@
 
         <div class="subchapter">
           <h3><span>切り離す</span></h3>
-          <p>設定ディレクトリとの関連付けを解除します。自動で ZIP バックアップを作成してから、<code>.nix</code> ファイルのマーカーコメントを取り除きます。Nix コードはすべて保持し、<code>config.json</code> または旧 <code>nico.json</code> を削除します。NiCo の痕跡がない Nix 設定として手動や他のツールで扱えます。</p>
+          <p>設定ディレクトリとの関連付けを解除します。自動で ZIP バックアップを作成してから、<code>.nix</code> ファイルのマーカーコメントを取り除きます。Nix コードは保持しますが、リモートリポジトリからの更新の行とパスワード不要のルールは削除され、次回の Rebuildから無効になります。さらに<code>config.json</code> または旧 <code>nico.json</code> を削除します。NiCo の痕跡がない Nix 設定として手動や他のツールで扱えます。</p>
         </div>
       </section>
 

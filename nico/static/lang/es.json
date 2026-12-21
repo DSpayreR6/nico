@@ -995,7 +995,7 @@
   "admin.adm.detachAction": "Desvincular",
   "admin.adm.symlinkInfo": "Un enlace simbólico hace que /etc/nixos apunte a tu directorio NiCo. Entonces nixos-rebuild switch funciona sin especificar ruta. El original se guarda como /etc/nixos.bak y puede restaurarse en cualquier momento.",
   "admin.adm.detachInfo": "Crea una copia ZIP, elimina las líneas de comentario de NiCo de todos los archivos .nix y borra el archivo de metadatos de NiCo de la configuración. Tus propios archivos se conservan. Después de eso, NiCo ya no tendrá guardada la ruta de la configuración y volverá a aparecer el diálogo inicial.",
-  "admin.detachConfirm": "¿Desvincular la configuración activa de NiCo?\n\nPrimero se creará una copia ZIP. Luego NiCo solo eliminará sus propias líneas de comentarios y marcadores de todos los archivos .nix, borrará config.json o nico.json y olvidará la ruta de la configuración.",
+  "admin.detachConfirm": "¿Desvincular la configuración activa de NiCo?\n\nPrimero se creará una copia ZIP. Luego NiCo eliminará sus propias líneas de comentarios y marcadores de todos los archivos .nix y las actualizaciones desde el repositorio remoto (a partir de el próximo Rebuild), borrará config.json o nico.json y olvidará la ruta de la configuración.",
   "admin.detachSuccess": "Configuración desvinculada de NiCo. Copia creada: {0}",
   "admin.zipImport": "Importar desde ZIP",
   "admin.zipChecking": "Verificando ZIP…",

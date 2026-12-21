@@ -2189,6 +2189,53 @@ def scrub_nico_comments_in_tree(nixos_dir: str | Path) -> list[str]:
     return changed
 
 
+def _auto_upgrade_blocks() -> "list[list[str]]":
+    """Every shape NiCo writes for "updates from the Git remote", longest
+    first, as stripped lines."""
+    from .generator import auto_upgrade_lines
+    blocks = []
+    for op in ("boot", "switch"):
+        for flake in (True, False):
+            for nopass in (True, False):
+                lines = auto_upgrade_lines({"auto_upgrade": True, "auto_upgrade_operation": op,
+                                            "auto_upgrade_nopass": nopass}, flake=flake)
+                blocks.append([l.strip() for l in lines])
+    return sorted(blocks, key=len, reverse=True)
+
+
+def strip_auto_upgrade(content: str) -> str:
+    """`content` without NiCo's block for updates from the Git remote.
+
+    Detaching left it behind (Martin, 2026-12-21): the update service, its
+    activation and the polkit rule that lets administrators start both
+    without a password stayed in a config NiCo no longer looks after. Only
+    the block exactly as NiCo writes it goes (indentation aside); one the
+    user changed by hand stays as it is.
+    """
+    lines = content.split("\n")
+    stripped = [l.strip() for l in lines]
+    for block in _auto_upgrade_blocks():
+        n = len(block)
+        for i in range(len(lines) - n + 1):
+            if stripped[i:i + n] == block:
+                del lines[i:i + n]
+                return "\n".join(lines)
+    return content
+
+
+def strip_auto_upgrade_in_tree(nixos_dir: str | Path) -> list[str]:
+    """strip_auto_upgrade over the config's own .nix files; the relative
+    paths that changed."""
+    changed: list[str] = []
+    for rel, f in configfiles.scan(nixos_dir).files:
+        original = configfiles.read_text(f)
+        cleaned = strip_auto_upgrade(original)
+        if cleaned != original:
+            atomic.write_text(f, cleaned)
+            changed.append(str(rel))
+    return changed
+
+
 def parse_flake_nix(content: str) -> dict:
     """
     Liest eine flake.nix und extrahiert bekannte Felder als flake_*-Dict.

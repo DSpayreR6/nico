@@ -995,7 +995,7 @@
   "admin.adm.detachAction": "切り離す",
   "admin.adm.symlinkInfo": "シンボリックリンクにより/etc/nixosがNiCoディレクトリを指すようになります。そうするとnixos-rebuild switchがパスを指定せずに動作します。元のディレクトリは/etc/nixos.bakとして保存されていつでも復元できます。",
   "admin.adm.detachInfo": "ZIPバックアップを作成し、すべての .nix ファイルからNiCoのコメント行を削除し、設定のNiCoメタデータファイルを削除します。自分のファイルはそのまま残ります。 その後、NiCoには設定パスが保存されなくなり、起動ダイアログが再び表示されます。",
-  "admin.detachConfirm": "現在の設定をNiCoから切り離しますか？\n\nまずZIPバックアップを作成します。その後、NiCoはすべての .nix ファイルから自身のコメント行とマーカー行だけを削除し、config.json または nico.json を削除して、設定パスを忘れます。",
+  "admin.detachConfirm": "現在の設定をNiCoから切り離しますか？\n\nまずZIPバックアップを作成します。その後、NiCoはすべての .nix ファイルから自身のコメント行とマーカー行、およびリモートリポジトリからの更新（次回の Rebuildから）を削除し、config.json または nico.json を削除して、設定パスを忘れます。",
   "admin.detachSuccess": "設定をNiCoから切り離しました。バックアップを作成しました: {0}",
   "admin.zipImport": "ZIPからインポート",
   "admin.zipChecking": "ZIPを確認中…",
