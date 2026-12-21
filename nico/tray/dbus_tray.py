@@ -35,6 +35,13 @@ PROPS = "org.freedesktop.DBus.Properties"
 INTRO = "org.freedesktop.DBus.Introspectable"
 NAME_TAKEN = 3            # RequestName: already owned by someone else
 NOTIFY = "org.freedesktop.Notifications"
+WATCHER = "org.kde.StatusNotifierWatcher"
+DBUS = "org.freedesktop.DBus"
+# At login NiCo Tray may start before the panel (laptop test 2026-12-21:
+# "no tray" after logging in, fine after a reboot). It waits this long for
+# the watcher and asks again every WATCHER_RETRY seconds before it gives up.
+WATCHER_WAIT = 60.0
+WATCHER_RETRY = 2.0
 
 COLORS = {                 # calm colours; Catppuccin-like, as the default theme
     "grey":   (0x88, 0x92, 0xa6),
@@ -84,6 +91,8 @@ class Tray:
         self._menu = DBusAddress(MENU_PATH, interface=MENU)
         self._icon_cache: dict = {}
         self._register_serial = -1
+        self._unregistered_since: float | None = None   # watcher missing since
+        self._next_register = 0.0
         self.icons = icons          # icon.Icons: the NiCo icon with a coloured N
         # Notifications with buttons: serial of the Notify call -> callback,
         # then (once the server answered with its id) id -> callback.
@@ -177,11 +186,21 @@ class Tray:
     def _handle(self, msg) -> None:
         h = msg.header
         if h.message_type == MessageType.method_return:
+            if h.fields.get(HeaderFields.reply_serial) == self._register_serial:
+                self._unregistered_since = None          # the tray has it
+                return
             cb = self._notify_by_serial.pop(h.fields.get(HeaderFields.reply_serial), None)
             if cb and msg.body:
                 self._notify_by_id[msg.body[0]] = cb
             return
         if h.message_type == MessageType.signal:
+            if (h.fields.get(HeaderFields.member) == "NameOwnerChanged"
+                    and msg.body and msg.body[0] == WATCHER):
+                # The panel came up (at login) or started anew (plasmashell
+                # restarted): a new watcher knows nothing of this item.
+                if msg.body[2]:
+                    self._register()
+                return
             if h.fields.get(HeaderFields.interface) == NOTIFY:
                 member = h.fields.get(HeaderFields.member)
                 if member == "ActionInvoked":
@@ -194,9 +213,11 @@ class Tray:
         if h.message_type == MessageType.error:
             # Only the answer to the registration means "no tray"; a missing
             # notification service answers the same way and is no reason.
-            if (h.fields.get(HeaderFields.reply_serial) == self._register_serial
-                    and self.on_no_tray):
-                self.on_no_tray()
+            # Not at once: at login the panel may not be up yet (run()).
+            if h.fields.get(HeaderFields.reply_serial) == self._register_serial:
+                if self._unregistered_since is None:
+                    self._unregistered_since = time.monotonic()
+                self._next_register = time.monotonic() + WATCHER_RETRY
             return
         if h.message_type != MessageType.method_call:
             return
@@ -260,17 +281,24 @@ class Tray:
         # The answers to notifications with buttons arrive as signals.
         self.conn.send_and_get_reply(message_bus.AddMatch(
             MatchRule(type="signal", interface=NOTIFY)))
-        watcher = DBusAddress("/StatusNotifierWatcher",
-                              bus_name="org.kde.StatusNotifierWatcher",
-                              interface="org.kde.StatusNotifierWatcher")
-        # Not waiting for the answer: the watcher and the panel behind it may
-        # call this item back before it answers, and those calls must be
-        # served (send_and_get_reply would drop them).
-        self._register_serial = next(self.conn.outgoing_serial)
-        self.conn.send(new_method_call(watcher, "RegisterStatusNotifierItem", "s",
-                                       (self.bus_name,)), serial=self._register_serial)
+        # The watcher coming or changing hands (panel up, panel restarted).
+        rule = MatchRule(type="signal", sender=DBUS, interface=DBUS, member="NameOwnerChanged")
+        rule.add_arg_condition(0, WATCHER)
+        self.conn.send_and_get_reply(message_bus.AddMatch(rule))
+        self._register()
         next_tick = time.monotonic()
         while self.running:
+            since = self._unregistered_since
+            if since is not None:
+                now = time.monotonic()
+                if now - since >= WATCHER_WAIT:
+                    self._unregistered_since = None
+                    if self.on_no_tray:
+                        self.on_no_tray()
+                    continue
+                if now >= self._next_register:
+                    self._next_register = now + WATCHER_RETRY
+                    self._register()
             try:
                 msg = self.conn.receive(timeout=max(0.0, next_tick - time.monotonic()))
             except TimeoutError:
@@ -280,6 +308,17 @@ class Tray:
             if time.monotonic() >= next_tick:
                 next_tick = time.monotonic() + tick_seconds
                 tick()
+
+
+    def _register(self) -> None:
+        """Announce the item to the watcher. Not waiting for the answer: the
+        watcher and the panel behind it may call this item back before it
+        answers, and those calls must be served (send_and_get_reply would
+        drop them). The answer arrives in _handle()."""
+        watcher = DBusAddress("/StatusNotifierWatcher", bus_name=WATCHER, interface=WATCHER)
+        self._register_serial = next(self.conn.outgoing_serial)
+        self.conn.send(new_method_call(watcher, "RegisterStatusNotifierItem", "s",
+                                       (self.bus_name,)), serial=self._register_serial)
 
 
 NODE_ROOT = """<node><node name="StatusNotifierItem"/><node name="MenuBar"/></node>"""

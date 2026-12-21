@@ -10,7 +10,8 @@
      mit Statuszeile; „NiCo beenden“ nur, wenn NiCo läuft.
   4. Über D-Bus, auf einem eigenen Bus (dbus-run-session) mit nachgebautem
      Tray-Wächter: NiCo Tray meldet sich an, zeigt grau, wird grün, sobald NiCo
-     sich anmeldet (Farbe des N); „NiCo beenden“ bei laufendem Rebuild bringt den Grund als
+     sich anmeldet (Farbe des N); startet der Wächter erst nach NiCo Tray
+     (Anmeldung) oder neu, meldet es sich (wieder) an; „NiCo beenden“ bei laufendem Rebuild bringt den Grund als
      Benachrichtigung; ein zweites NiCo Tray startet nicht; „NiCo Tray beenden“ endet.
      N2: Rebuild läuft → N blinkt gelb, Zeile mit Phase; Ende fehlgeschlagen
      → Benachrichtigung, rot bis „gesehen“; nixos-upgrade per nachgebautem
@@ -78,7 +79,6 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     conn = open_dbus_connection(bus="SESSION")
-    conn.send_and_get_reply(message_bus.RequestName("org.kde.StatusNotifierWatcher"))
     conn.send_and_get_reply(message_bus.RequestName("org.freedesktop.Notifications"))
     conn.send_and_get_reply(message_bus.AddMatch(MatchRule(type="signal")))
     # A fake systemctl: nixos-upgrade's state from a file.
@@ -88,6 +88,11 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
     (fakebin / "systemctl").chmod(0o755)
     env = dict(os.environ, PATH=f"{fakebin}:{os.environ['PATH']}")
     trayp = subprocess.Popen([sys.executable, "-m", "nico.tray"], cwd=ROOT, env=env)
+    # Laptop test 2026-12-21: at login NiCo Tray started before the panel and
+    # quit with "no tray". The watcher comes only now, after the start.
+    time.sleep(3)
+    early_alive = trayp.poll() is None
+    conn.send_and_get_reply(message_bus.RequestName("org.kde.StatusNotifierWatcher"))
 
     state = {"bus": None, "notes": [], "sig": {}}
     def pump(seconds, until=None):
@@ -118,7 +123,9 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
         return state["wait"].pop(serial).body
 
     print("4. Über D-Bus")
-    check("NiCo Tray meldet sich beim Tray an", pump(10, lambda: state["bus"] is not None))
+    check("ohne Tray-Wächter: wartet, statt sich zu beenden", early_alive, trayp.returncode)
+    check("NiCo Tray meldet sich beim Tray an, sobald es ihn gibt",
+          pump(10, lambda: state["bus"] is not None))
     bus = state["bus"]
     ia = DBusAddress("/StatusNotifierItem", bus_name=bus, interface="org.kde.StatusNotifierItem")
     ma = DBusAddress("/MenuBar", bus_name=bus, interface="com.canonical.dbusmenu")
@@ -201,6 +208,15 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
     up_file.write_text("inactive")
     check("Fehlschlag zurückgesetzt: grün", watch_n("green"), n_color())
     JOB["job"] = None
+
+    # The panel starts anew (plasmashell restarted): the new watcher knows
+    # nothing of the item, NiCo Tray announces itself again.
+    state["bus"] = None
+    conn.send_and_get_reply(message_bus.ReleaseName("org.kde.StatusNotifierWatcher"))
+    time.sleep(0.5)
+    conn.send_and_get_reply(message_bus.RequestName("org.kde.StatusNotifierWatcher"))
+    check("Tray neu gestartet: NiCo Tray meldet sich wieder an",
+          pump(10, lambda: state["bus"] is not None))
 
     second = subprocess.run([sys.executable, "-m", "nico.tray"], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=20)
