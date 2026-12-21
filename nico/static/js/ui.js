@@ -661,6 +661,8 @@ function bindUI() {
       _showGitPushErrorModal(String(e));
     }
   }
+  // Also behind "Create checkpoint & upload" (save.js): one upload path.
+  window.gitPushManual = gitPushManual;
 
   async function gitPullManual() {
     try {
@@ -724,7 +726,8 @@ function bindUI() {
   on('rebuild-restart-btn', 'click', () => { closeRebuild(); restartNico(); });
 
   // Write-Confirm-Dialog (Sicherungspunkt)
-  on('write-confirm-btn', 'click', writeFiles);
+  on('write-confirm-btn', 'click', () => writeFiles());
+  on('write-push-btn',    'click', () => writeFiles(true));
   on('write-cancel-btn',  'click', closeWriteConfirm);
   on('write-label-input', 'keydown', e => {
     if (e.key === 'Enter')  writeFiles();

@@ -520,6 +520,21 @@ function openWriteConfirm() {
   if (dryResult) { dryResult.textContent = ''; dryResult.classList.add('hidden'); }
   document.getElementById('write-overlay').classList.remove('hidden');
   setTimeout(() => document.getElementById('write-label-input').focus(), 50);
+  _syncWritePushBtn();
+}
+
+/** "… & upload" only where it adds something: a remote, the remote switch
+ *  of this machine on, and no automatic upload after saving (that one
+ *  uploads with the plain button already). Asked fresh on every opening. */
+async function _syncWritePushBtn() {
+  const btn = document.getElementById('write-push-btn');
+  if (!btn) return;
+  btn.classList.add('hidden');
+  const [git, cfg] = await Promise.all([
+    _gitCapabilities(),
+    csrfFetch('/api/config/settings').then(r => r.json()).catch(() => ({})),
+  ]);
+  btn.classList.toggle('hidden', !(_gitSync && git.canPush && !cfg.push_after_save));
 }
 
 function closeWriteConfirm() {
@@ -531,20 +546,20 @@ function closeWriteConfirm() {
  *  and the second one only reported it as busy (Martin, VM test 2026-11-26). */
 let _writeRunning = false;
 
-async function writeFiles() {
+async function writeFiles(push = false) {
   if (_writeRunning) return;
   _writeRunning = true;
-  const btn = document.getElementById('write-confirm-btn');
-  if (btn) btn.disabled = true;
+  const btns = ['write-confirm-btn', 'write-push-btn'].map(id => document.getElementById(id));
+  btns.forEach(b => { if (b) b.disabled = true; });
   try {
-    await _writeFilesRun();
+    await _writeFilesRun(push === true);
   } finally {
     _writeRunning = false;
-    if (btn) btn.disabled = false;
+    btns.forEach(b => { if (b) b.disabled = false; });
   }
 }
 
-async function _writeFilesRun() {
+async function _writeFilesRun(push = false) {
   const label      = document.getElementById('write-label-input')?.value.trim() ?? '';
   const doDryrun   = document.getElementById('write-dryrun-check')?.checked;
   const dryResultEl = document.getElementById('write-dryrun-result');
@@ -602,11 +617,19 @@ async function _writeFilesRun() {
       // that left no trace in the time machine (Martin's VM test 2026-12-06).
       const when = String(data.unchanged.date || '').slice(0, 16);
       await nicoAlert(t('write.unchanged', data.unchanged.hash, when, data.unchanged.message || ''));
+      // Nothing new to record, but earlier checkpoints may still be local.
+      if (push) await gitPushManual();
     } else if (data.pushed) {
       showToast(t('git.pushAutoSuccess'), 'success');
+    } else if (data.push_error) {
+      showToast(t('write.success', data.written.join(', ')));
+      _showGitPushErrorModal(data.push_error, data.push_error_code);
+    } else if (push) {
+      // The checkpoint is there; the upload as from the menu (Hochladen).
+      showToast(t('write.success', data.written.join(', ')));
+      await gitPushManual();
     } else {
       showToast(t('write.success', data.written.join(', ')));
-      if (data.push_error) _showGitPushErrorModal(data.push_error, data.push_error_code);
     }
     reportNestedBricks(data.nested);
   } else {

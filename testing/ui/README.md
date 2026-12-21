@@ -473,3 +473,17 @@ Klick trägt `gnomeExtensions.appindicator` in die Programmliste ein, Text
 „Hinzugefügt …“, Knopf weg; Speichern schreibt das Paket, nach dem Neuladen
 kein Hinweis; Paket entfernen → Hinweis wieder da, KDE → weg, „Mehrere …“
 mit GNOME → da, Updates aus → weg. Eigene Wegwerf-Config, Port 8865.
+
+## test_write_push_ui.py
+
+„Sicherungspunkt anlegen & hochladen“ im Fenster „Sicherungspunkt (Commit)“
+(Martin 2026-12-21), 7 Prüfungen: mit Remote, Abgleich an und automatischem
+Hochladen aus ist der Knopf da (Text wie nach dem Rebuild); der Klick legt
+den Sicherungspunkt mit Bezeichnung an und lädt ihn ins Remote; mit
+automatischem Hochladen, ohne Abgleich und ohne Remote ist er weg. Eigene
+Wegwerf-Config mit lokalem Remote (bare), Port 8866.
+
+test_nico_gone.py prüft seit 2026-12-21 zusätzlich: Das beendete NiCo
+antwortet noch einige Sekunden – die Seite lädt dann nicht neu (das führte in
+den Einrichtungsassistenten); fehlt NiCo beim Start der Seite, kommt
+„antwortet nicht mehr“ statt des Assistenten.

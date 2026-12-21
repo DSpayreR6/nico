@@ -5,10 +5,13 @@
 ### New Features
 
 - Rebuild logs are kept: every rebuild – a successful one too – leaves its own log, the last ten are listed under NixOS actions → Rebuild logs with date, mode, host and result. The setting "Always write the rebuild log" is gone
+- The checkpoint window offers "Create checkpoint & upload" when the config has a remote and nothing uploads automatically after saving
 
 ### Bug Fixes
 
 - Rebuild, flake update and dry run no longer stop without a word when configuration.nix was opened in text mode
+- With several machines, every fetch no longer leaves a change to upload: config.json kept a per-machine record of the machine-dependent Validator checks, so each machine had to upload and the other one fetch after every change. The record and the rule "Unchecked hosts" are gone – every machine checks itself before each build anyway; the entries leave config.json with the next save
+- Closing NiCo no longer brings up the first-run setup in the open page; the page now shows that NiCo has been quit
 
 ## 0.30.0 (2026-12-20)
 

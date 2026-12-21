@@ -2026,6 +2026,9 @@
       </div>
       <pre id="write-dryrun-result" class="dryrun-output hidden"></pre>
       <div class="confirm-buttons" style="margin-top:14px">
+        <!-- With a remote and no automatic upload: checkpoint and upload in
+             one click (Martin 2026-12-21), as after a rebuild. -->
+        <button id="write-push-btn" class="btn-yellow hidden" data-i18n="rebuild.commitPush">Sicherungspunkt anlegen &amp; hochladen</button>
         <button id="write-confirm-btn" class="btn-primary" style="background:var(--red);color:var(--crust)"
                 data-i18n="write.btn">
           Sicherungspunkt anlegen
