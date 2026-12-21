@@ -1028,6 +1028,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('scroll', e => {
     if (pop && !(e.target instanceof Node && pop.contains(e.target))) hide();
   }, true);
+
+  // A <label> without `for` labels its first labelable descendant - the ⓘ
+  // button, which stands before the hidden checkbox of a switch. A click on
+  // the switch then opened the text instead of flipping it (Martin,
+  // 2026-12-21: 50 switches since the panel ⓘ). Fixed once for every label,
+  // static or built later (panel ⓘ, admin): it names its own field.
+  let seq = 0;
+  const link = root => {
+    const labels = root.matches?.('label') ? [root] : [...(root.querySelectorAll?.('label') || [])];
+    for (const label of labels) {
+      if (label.htmlFor || !label.querySelector('.info-tip')) continue;
+      const field = label.querySelector('input:not([type=hidden]), select, textarea');
+      if (!field) continue;
+      field.id ||= `nico-field-${++seq}`;
+      label.htmlFor = field.id;
+    }
+  };
+  const watch = () => {
+    link(document.body);
+    new MutationObserver(list => {
+      for (const m of list) {
+        if (m.type === 'childList') m.addedNodes.forEach(n => n.nodeType === 1 && link(n));
+        // An ⓘ added inside a label (panel ⓘ): the label itself.
+        const label = m.target.closest?.('label');
+        if (label) link(label);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch);
+  else watch();
 })();
 
 // ── Window order: the one opened last lies on top ───────────────────────────

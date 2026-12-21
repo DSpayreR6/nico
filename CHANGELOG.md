@@ -18,6 +18,7 @@
 - With several machines, every fetch no longer leaves a change to upload: config.json kept a per-machine record of the machine-dependent Validator checks, so each machine had to upload and the other one fetch after every change. The record and the rule "Unchecked hosts" are gone – every machine checks itself before each build anyway; the entries leave config.json with the next save
 - Closing NiCo no longer brings up the first-run setup in the open page; the page now shows that NiCo has been quit
 - An open page notices when NiCo was quit or crashed and says which, instead of staying as if nothing had happened
+- Switches with an ⓘ flip again when clicked: since 0.29.0 a click on 50 of them (SSH, Home Manager, Nix, Hardware, Virtualisation and others) opened the info window instead
 
 ## 0.30.0 (2026-12-20)
 

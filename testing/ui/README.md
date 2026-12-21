@@ -498,3 +498,13 @@ Fenster, der Schalter ist weg; nach einem Fehlschlag kein Herunterfahren,
 eigene Meldung. Rebuild als Job mit Attrappen-Ausgabe im selben Prozess.
 Eigene Wegwerf-Config, Port 8867. Gegenstück ohne Browser:
 `testing/routes/test_poweroff.py`.
+
+## test_switch_click_ui.py
+
+Schalter mit ⓘ lassen sich anklicken (Martin, 2026-12-21), 8 Prüfungen: jede
+Beschriftung mit ⓘ gehört zu ihrem Feld statt zum ⓘ (auch verborgene wie im
+Rebuild-Fenster); echter Mausklick auf jeden sichtbaren Schalter mit ⓘ legt
+ihn um, ohne Infofenster; Klick aufs ⓘ öffnet das Fenster und lässt den
+Schalter; eine später eingefügte Zeile wird ebenso verbunden. Scheitert ohne
+den Fix mit 5 Fehlern (50 betroffene Schalter). Wegwerf-Config von
+make_test_config.py, Port 8868.
