@@ -1795,6 +1795,10 @@ textarea:focus {
   flex: 1;
   min-width: 0;
   padding-left: 12px;
+  /* No wrapping (white-space: pre): a long line used to be cut off at the
+     edge, unreachable and copied without its end (Martin, 2026-12-22). The
+     code scrolls sideways instead; the line numbers stay where they are. */
+  overflow-x: auto;
 }
 
 /* ── Zeilen-Hint in Sektions-Headern (linkes Panel) ─────────────────────── */
