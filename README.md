@@ -1,6 +1,6 @@
 # NiCo – NixOS Configurator
 
-NiCo (NixOS Configurator) is a local, browser-based GUI for editing and building your NixOS configuration – `configuration.nix`, flakes and Home Manager. It works directly on your real `.nix` files — no database, no intermediate format, nothing hidden. Whatever NiCo writes stays plain Nix that works without it.
+NiCo (NixOS Configurator) is a local, browser-based GUI and editor for your NixOS configuration – `configuration.nix`, flakes and Home Manager. It works directly on your real `.nix` files — no database, no intermediate format, nothing hidden. Whatever NiCo writes stays plain Nix that works without it.
 
 You can edit your configuration in two ways, and switch between them per file — before the panel would rewrite a file, NiCo shows what would change and asks:
 
@@ -107,13 +107,13 @@ NiCo edits real files, so it is built to never lose what is in them.
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
 - **Help** – built-in help in all seven languages, ⓘ tips, and wiki links
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
-- **Local only** – binds to `127.0.0.1`, no telemetry; the only network access is a read-only fetch of the public nixpkgs channel list, off until you allow it
+- **Local only** – binds to `127.0.0.1`, no telemetry. On its own NiCo contacts only your own Git remote (if you set one up, to compare at start – can be switched off) and, once you allow it, the public nixpkgs channel list. Everything else – flake update, rebuild, upload, updating NiCo – happens only when you click
 
 ---
 
 ## Requirements
 
-- NixOS on `x86_64-linux` or `aarch64-linux`
+- NixOS on `x86_64-linux` or `aarch64-linux` (tested on `x86_64-linux`)
 - A browser
 - Git – recommended: without it there are no checkpoints and the time machine's *Config* side stays empty; before an import or a restructure NiCo makes a ZIP backup instead. A fresh NixOS install has none; add `programs.git.enable = true;` to your config by hand and rebuild
 
@@ -141,7 +141,7 @@ NiCo picks a free port (default `8421`) and opens your browser automatically.
 ### Not sure which command is yours?
 
 There is a small menu that offers them all — try, install, update, and the same
-two for the development branch:
+two for the development branch, for testers (see *Testing version* below):
 
 ```bash
 sh <(curl -sL https://raw.githubusercontent.com/DSpayreR6/nico/main/install.sh)
