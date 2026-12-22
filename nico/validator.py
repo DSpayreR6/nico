@@ -2630,6 +2630,33 @@ def _rule_desktop_conflict(nixos_dir: str, config: dict, is_flake: bool,
     return out
 
 
+def gnome_indicator_flags(nixos_dir: str, host: str | None = None,
+                          skip_rel: str | None = None) -> dict:
+    """GNOME on, updates from the remote on, AppIndicator mentioned – in the
+    files that build `host` (all files without a host). skip_rel leaves one
+    file out: the panel asks about the files other than the one it shows,
+    and adds its own form (Martin, VM 2026-12-22: GNOME in the host's file,
+    the update switch in the shared one – the form alone saw only half)."""
+    from . import nix_parser as _np
+    from .importer import _blank_comments
+    out = {"gnome": False, "upgrade": False, "indicator": False}
+    for _path, rel, content in _scoped_nix_files(nixos_dir, host):
+        if skip_rel and rel == skip_rel:
+            continue
+        if "appindicator" in content.lower():
+            out["indicator"] = True
+        for a in _np.assignments(content):
+            p = tuple(a.path)
+            if p not in (("services", "desktopManager", "gnome", "enable"),
+                         ("services", "xserver", "desktopManager", "gnome", "enable"),
+                         ("system", "autoUpgrade", "enable")):
+                continue
+            value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
+            if _np.extract_bool(value) is True:
+                out["gnome" if p[-2] == "gnome" else "upgrade"] = True
+    return out
+
+
 def _rule_gnome_tray_appindicator(nixos_dir: str, config: dict, is_flake: bool,
                                   host: str | None = None) -> list[Finding]:
     """GNOME + updates from the remote repository, no AppIndicator extension
@@ -2640,25 +2667,8 @@ def _rule_gnome_tray_appindicator(nixos_dir: str, config: dict, is_flake: bool,
     a warning would stop the update itself (update.install). Any mention of
     "appindicator" counts - package, Home Manager, a Nix-Brick.
     """
-    from . import nix_parser as _np
-    from .importer import _blank_comments
-    gnome = upgrade = indicator = False
-    for _path, _rel, content in _scoped_nix_files(nixos_dir, host):
-        if "appindicator" in content.lower():
-            indicator = True
-        for a in _np.assignments(content):
-            p = tuple(a.path)
-            if p not in (("services", "desktopManager", "gnome", "enable"),
-                         ("services", "xserver", "desktopManager", "gnome", "enable"),
-                         ("system", "autoUpgrade", "enable")):
-                continue
-            value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
-            if _np.extract_bool(value) is True:
-                if p[-2] == "gnome":
-                    gnome = True
-                else:
-                    upgrade = True
-    if not (gnome and upgrade) or indicator:
+    f = gnome_indicator_flags(nixos_dir, host)
+    if not (f["gnome"] and f["upgrade"]) or f["indicator"]:
         return []
     return [Finding(
         rule_id="gnome_tray_appindicator",

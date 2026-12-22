@@ -257,16 +257,41 @@ function syncDesktopConflicts(multi, des) {
 const GNOME_INDICATOR_PKG = 'gnomeExtensions.appindicator';
 let _gnomeIndicatorAdded = false;
 
+// What the host's other files say (validator.gnome_indicator_flags): GNOME
+// in the host's file and the update switch in the shared one is the same
+// machine, but one form sees only half (Martin, VM 2026-12-22). Fetched once
+// per open file, the form's own state is added on every change.
+let _gnomeElsewhere = { gnome: false, upgrade: false, indicator: false };
+let _gnomeElsewhereKey = null;
+
+function _loadGnomeElsewhere() {
+  const file = typeof _coLoadedPath === 'string' ? _coLoadedPath : '';
+  const host = typeof _activeHost === 'string' ? _activeHost : '';
+  const key = `${host}|${file}`;
+  if (key === _gnomeElsewhereKey) return;
+  _gnomeElsewhereKey = key;
+  _gnomeElsewhere = { gnome: false, upgrade: false, indicator: false };
+  const q = new URLSearchParams({ host, file });
+  fetch(`/api/gnome-indicator-context?${q}`).then(r => r.ok ? r.json() : null).then(d => {
+    if (!d || key !== _gnomeElsewhereKey) return;
+    _gnomeElsewhere = { gnome: !!d.gnome, upgrade: !!d.upgrade, indicator: !!d.indicator };
+    syncGnomeIndicatorHint();
+  }).catch(() => {});
+}
+
 function syncGnomeIndicatorHint() {
   const box = document.getElementById('gnome-indicator-hint');
   if (!box) return;
+  _loadGnomeElsewhere();
   const de = document.getElementById('desktop_environment')?.value || 'none';
-  const gnome = de === 'gnome' || (de === 'multi' && chosenDesktops().includes('gnome'));
-  const upgrade = !!document.getElementById('auto_upgrade')?.checked;
+  const gnome = de === 'gnome' || (de === 'multi' && chosenDesktops().includes('gnome'))
+                || _gnomeElsewhere.gnome;
+  const upgrade = !!document.getElementById('auto_upgrade')?.checked || _gnomeElsewhere.upgrade;
   const listed = [...document.querySelectorAll('#packages-list .pkg-item')]
     .some(el => el.dataset.attr === GNOME_INDICATOR_PKG);
   if (!listed) _gnomeIndicatorAdded = false;
-  const show = gnome && upgrade && (!listed || _gnomeIndicatorAdded);
+  const show = gnome && upgrade && !(_gnomeElsewhere.indicator && !_gnomeIndicatorAdded)
+               && (!listed || _gnomeIndicatorAdded);
   box.classList.toggle('hidden', !show);
   if (!show) return;
   // data-i18n, so a change of language (applyTranslations) follows

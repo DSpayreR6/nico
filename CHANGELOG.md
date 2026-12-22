@@ -8,6 +8,7 @@
 - Help 5.5 "Setting up SSH access": create a key, add it on GitHub, GitLab or Codeberg, test it, and clone the config onto a new machine – one command block, in all seven languages
 - Setting up a remote checks the connection first (read only) and says in plain words what is wrong – an email address instead of the user name, a repository that does not exist, a key that is missing – and saves nothing; *Save anyway* is there for working offline. The dialog points to help 5.5 first
 - An ⓘ can link into the help (*More in the help →*); its window stays open while the mouse moves onto it. The remote ⓘ links to help 5.5
+- Help 3.7 says what to do when NiCo Tray's icon does not appear: the AppIndicator extension on GNOME, the status tray item on XFCE, the status area applet on COSMIC; without the icon NiCo Tray still sends its notifications
 - Connecting a local branch to a remote branch of another name (master and main, typical for a config restored from a ZIP) offers to rename the local branch
 
 ### Bug Fixes
@@ -15,6 +16,7 @@
 - Several desktops with SDDM and no X11 desktop (only COSMIC, Sway, Hyprland) no longer fail the build: NiCo now adds `services.displayManager.sddm.wayland.enable`
 - Long lines in the preview next to the panel are no longer cut off at the edge: the code scrolls sideways, the line numbers stay
 - Uploading works when the local branch is named differently from the remote one (master → origin/main): git used to refuse, and its suggestion  created a second branch on the remote
+- The GNOME hint *Add AppIndicator* also appears when GNOME and *Updates from the remote repository* are switched on in different files – GNOME in a host's file, the updates in the shared one; the form used to look at its own file only
 - A wrong repository name no longer reads as "SSH key missing": GitHub ends both with the same line, NiCo now tells them apart
 
 ## 0.31.0 (2026-12-22)

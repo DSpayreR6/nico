@@ -192,6 +192,19 @@ def register(app, ctx):
                                                 build_here=build_here)
         return jsonify({"findings": findings})
 
+    @app.route("/api/gnome-indicator-context", methods=["GET"])
+    def gnome_indicator_context():
+        """For the GNOME/AppIndicator hint in the panel: what the files of
+        this host other than the open one say (validator.gnome_indicator_flags).
+        Read only, inside the config."""
+        from .. import validator as _val
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        host = request.args.get("host") or None
+        skip = request.args.get("file") or None
+        return jsonify(_val.gnome_indicator_flags(nixos_dir, host, skip))
+
     @app.route("/api/app/settings", methods=["GET"])
     def get_app_settings():
         """Return current app settings (language, theme, config path)."""
