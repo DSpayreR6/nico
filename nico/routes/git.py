@@ -150,7 +150,8 @@ def register(app, ctx):
         branch = (body.get("branch") or "").strip()
         if not branch:
             return jsonify({"success": False, "message": "ERR_NO_REMOTE_BRANCH"}), 400
-        ok, msg = git_manager.set_upstream_branch(nixos_dir, branch)
+        ok, msg = git_manager.set_upstream_branch(nixos_dir, branch,
+                                                  rename=bool(body.get("rename")))
         return jsonify({"success": ok, "message": msg})
 
     @app.route("/api/git/push", methods=["POST"])
@@ -176,6 +177,14 @@ def register(app, ctx):
         url  = (body.get("url") or "").strip()
         if not url:
             return jsonify({"success": False, "message": "ERR_NO_URL"}), 400
+        # Read the repository first (Martin, VM 2026-12-22: an email address
+        # as user name and a missing key were only noticed much later, as
+        # "no remote branch"). `force` saves anyway – offline, say.
+        if not body.get("force"):
+            ok, code, raw = git_manager.test_remote_url(nixos_dir, url)
+            if not ok:
+                return jsonify({"success": False, "check_failed": True,
+                                "error_code": code, "raw": raw})
         ok, msg = git_manager.set_remote(nixos_dir, url)
         if not ok:
             return jsonify({"success": False, "message": msg}), 500

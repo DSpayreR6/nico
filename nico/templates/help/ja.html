@@ -39,6 +39,7 @@
             <a href="#k5-2">5.2 起動時の確認と外部からの変更</a>
             <a href="#k5-3">5.3 リモートリポジトリとアップロード</a>
             <a href="#k5-4">5.4 設定外のファイルとバージョン管理の保守</a>
+            <a href="#k5-5">5.5 SSH アクセスの設定</a>
           </div>
         </li>
         <li>
@@ -362,6 +363,23 @@
           <p>設定ディレクトリに NixOS 設定以外のファイル（スクリプト、README、バックアップなど）があると、チェックポイント作成前に各ファイルについて <strong>含める</strong>（バージョン管理に追加）、<strong>除外</strong>（<code>.gitignore</code> に追加）、<strong>削除</strong> を選びます。管理したことのないファイルはどのチェックポイントからも復元できないので、削除前にまとめて確認します。この質問は管理設定で無効にできます。</p>
           <p>すでにバージョン管理されている設定外ファイルには、設定のバージョン管理に<strong>バージョン管理されている構成外ファイルを整理</strong>があります。<strong>解除</strong> は管理対象から外して <code>.gitignore</code> に追加し、ディスク上のファイルと履歴は維持します。<strong>保持</strong> は意図して含めたファイルとして記憶します。<strong>削除</strong> はディスクと管理対象から削除しますが、過去のチェックポイントには残ります。</p>
           <p><strong>大きすぎるファイル</strong>は後でアップロードを妨げるため、チェックポイントから除外して通知します。起動時に <strong>バージョン管理のメンテナンス</strong> が管理対象に入っている問題（<code>.gitignore</code> の記載漏れ、古い rebuild ログ、設定外のファイル、巨大なファイル）を報告し、<strong>今すぐ修正</strong> を選べます。</p>
+        </div>
+
+        <div class="subchapter" id="k5-5">
+          <h3><span class="sub-num">5.5</span><span>SSH アクセスの設定</span></h3>
+          <p>アップロードとダウンロードは SSH を使います。各マシンに専用の鍵が必要で、GitHub（または GitLab、Codeberg）に登録します。設定の「バージョン管理」にある「リモートリポジトリ」で <strong>設定</strong> を押す<strong>前に</strong>準備してください。NiCo は鍵を作りません。下のコマンドはターミナルで実行します。迷ったら <a href="https://docs.github.com/authentication/connecting-to-github-with-ssh" target="_blank" rel="noopener">GitHub のガイド</a> を読んでください。</p>
+          <pre class="help-code"># 1. 鍵を作成 (パスフレーズ: Enter = なし)
+ssh-keygen -t ed25519 -C "$(hostname)" -f ~/.ssh/id_ed25519
+# 2. 権限を設定 – これがないと ssh は鍵を使いません
+chmod 700 ~/.ssh &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+# 3. 公開部分を表示し、その行を GitHub に登録
+cat ~/.ssh/id_ed25519.pub
+# 4. 接続をテスト
+ssh -T git@github.com
+# 5. 新しいマシンのみ: リポジトリを取得 (NAME と REPO を置き換える)
+git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
+          <p>鍵は 2 つのファイルです。<code>~/.ssh/id_ed25519</code> は秘密で、マシンから出さず誰にも渡しません。<code>~/.ssh/id_ed25519.pub</code> が公開部分です。GitHub に登録するのはその内容（<code>ssh-ed25519</code> で始まる 1 行）だけです。リポジトリの Settings → Deploy keys で「Allow write access」を付ける（そのリポジトリ専用）か、アカウントの Settings → SSH and GPG keys に登録します。保存してある鍵は 2 つのファイルにコピーし、手順 2 を実行すれば使えます。GitHub に拒否された場合（「Permission denied」）、<code>ssh -vT git@github.com</code> の「Offering public key」に GitHub 側に登録されているべきフィンガープリントが表示されます。一致しなければ新しい鍵を作るのが早道です。GitHub は 1 年間使われていない鍵を削除します。</p>
+          <p>テストで「Hi …! You've successfully authenticated」と出たら、NiCo の「リモートリポジトリ」で <strong>設定</strong> を押し、プラットフォームを選び、ユーザーに GitHub の名前（メールアドレスではなく）とリポジトリ名を入力します。<strong>新しいマシン</strong>では、ZIP バックアップを戻してからリモートを設定しないでください。履歴が 2 つに分かれ、ダウンロードやアップロードが失敗します。代わりに手順 5 でリポジトリを取得し、NiCo の設定ディレクトリをそこに向け、このマシンのハードウェアファイルをそのホストに置いて rebuild します。</p>
         </div>
       </section>
 

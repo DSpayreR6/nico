@@ -334,10 +334,19 @@ function showGitStartGuard(check, configDir) {
               return;
             }
 
+            // Different names (a config from a ZIP starts on master, the
+            // remote has main): offer to rename (Martin, VM 2026-12-22).
+            // Uploading works either way; the same name keeps git in a
+            // terminal working too.
+            const local  = check.local_branch || '';
+            const remote = targetBranch.slice(targetBranch.indexOf('/') + 1);
+            const rename = !!local && remote !== local && await nicoConfirm(
+              t('git.branchRenameAsk', local, remote),
+              { title: t('git.branchRenameTitle'), okLabel: t('git.branchRenameYes') });
             const linkRes = await csrfFetch('/api/git/set-upstream', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ branch: targetBranch }),
+              body: JSON.stringify({ branch: targetBranch, rename }),
             });
             const linkData = await linkRes.json();
             if (!linkData.success) throw new Error(linkData.message || '');

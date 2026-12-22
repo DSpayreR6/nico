@@ -39,6 +39,7 @@
             <a href="#k5-2">5.2 启动检查和外部更改</a>
             <a href="#k5-3">5.3 远程仓库和上传</a>
             <a href="#k5-4">5.4 无关文件与版本控制维护</a>
+            <a href="#k5-5">5.5 设置 SSH 访问</a>
           </div>
         </li>
         <li>
@@ -362,6 +363,23 @@
           <p>目录中若有不属于 NixOS 配置的文件（脚本、README、备份等），创建检查点前会逐个询问：<strong>纳入</strong>到版本控制、<strong>排除</strong>（加入 <code>.gitignore</code>）或<strong>删除</strong>。删除是永久性的，因为这些文件从未纳入版本控制，任何检查点都无法恢复。删除前会统一确认一次。可在管理设置中关闭询问。</p>
           <p>对于已纳入版本控制的无关文件，配置的版本控制设置提供<strong>清理受版本控制的外部文件</strong>。<strong>移除</strong>会将文件移出版本控制并加入 <code>.gitignore</code>，保留磁盘上的文件及历史记录。<strong>保留</strong>永久标记该文件为有意保留。<strong>删除</strong>会从磁盘和版本控制中移除文件，旧检查点中仍有副本。</p>
           <p>NiCo 会将<strong>过大的文件</strong>排除在检查点之外并提示，否则迟早会阻碍上传。启动时，<strong>版本控制维护</strong>会报告已进入版本控制的问题（<code>.gitignore</code> 缺失条目、旧 rebuild 日志、无关或过大的文件），并提供<strong>立即修复</strong>。</p>
+        </div>
+
+        <div class="subchapter" id="k5-5">
+          <h3><span class="sub-num">5.5</span><span>设置 SSH 访问</span></h3>
+          <p>上传和下载都通过 SSH 进行。每台电脑都需要自己的密钥，并在 GitHub（或 GitLab、Codeberg）上登记。请在配置设置“版本控制”中的“远程仓库”处点击<strong>设置</strong><strong>之前</strong>完成这一步——NiCo 不会创建密钥。下面的命令在终端中运行；如有疑问，请阅读 <a href="https://docs.github.com/authentication/connecting-to-github-with-ssh" target="_blank" rel="noopener">GitHub 的指南</a>。</p>
+          <pre class="help-code"># 1. 创建密钥（密码短语：按 Enter = 不设）
+ssh-keygen -t ed25519 -C "$(hostname)" -f ~/.ssh/id_ed25519
+# 2. 设置权限——否则 ssh 不会使用该密钥
+chmod 700 ~/.ssh &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+# 3. 显示公开部分，把这一行添加到 GitHub
+cat ~/.ssh/id_ed25519.pub
+# 4. 测试连接
+ssh -T git@github.com
+# 5. 仅在新电脑上：获取仓库（替换 NAME 和 REPO）
+git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
+          <p>密钥由两个文件组成：<code>~/.ssh/id_ed25519</code> 是私密的，留在本机，绝不外传；<code>~/.ssh/id_ed25519.pub</code> 是公开部分。只有它的内容（以 <code>ssh-ed25519</code> 开头的一行）登记到 GitHub：在仓库的 Settings → Deploy keys 中勾选“Allow write access”（只对这个仓库有效），或在账户的 Settings → SSH and GPG keys 中。保存过的密钥可以复制到这两个文件里，然后执行第 2 步。若 GitHub 拒绝（“Permission denied”），<code>ssh -vT git@github.com</code> 会在“Offering public key”处显示必须登记在 GitHub 上的指纹；不一致时，最快的办法是新建密钥。GitHub 会删除一年未使用的密钥。</p>
+          <p>测试显示“Hi …! You've successfully authenticated”后，在 NiCo 的“远程仓库”处点击<strong>设置</strong>：选择平台，用户填写 GitHub 用户名（不是电子邮箱），再填写仓库名。在<strong>新电脑</strong>上，不要先恢复 ZIP 备份再设置远程仓库——那样会产生两段分开的历史，下载或上传都会失败。应改用第 5 步获取仓库，在 NiCo 中把配置目录指向它，把本机的硬件文件放进它的主机，然后 rebuild。</p>
         </div>
       </section>
 

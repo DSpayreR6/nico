@@ -161,7 +161,16 @@ try:
       o.querySelector('.flow-remote-repo').dispatchEvent(new Event('input', {bubbles: true}));""")
     time.sleep(0.2)
     check("Vorschau zeigt die Adresse", flow()["preview"] == "git@github.com:martin/nixos-config.git", flow())
-    press("ok"); time.sleep(0.5)
+    # The address is made up: the connection check (2026-12-22) refuses it
+    # and saves nothing; "Trotzdem speichern" saves it anyway.
+    press("ok")
+    for _ in range(60):
+        time.sleep(0.5)
+        st = flow()
+        if st and st["error"]:
+            break
+    check("Prüfung meldet: nicht erreichbar", st and "Gespeichert wurde nichts" in st["error"], st)
+    press("force"); time.sleep(0.8)
     check("Fenster zu nach Speichern", flow() is None, flow())
     url = subprocess.run(["git", "-C", str(cfg), "remote", "get-url", "origin"],
                          capture_output=True, text=True).stdout.strip()

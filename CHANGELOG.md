@@ -4,12 +4,18 @@
 
 ### New Features
 
-- GNOME and Cinnamon cannot be ticked together under "Several …" – NixOS refuses the pair because both set NIX_GSETTINGS_OVERRIDES_DIR; a new Validator rule reports it in configs written by hand or imported
+- GNOME and Cinnamon together: NixOS refuses the pair because both set NIX_GSETTINGS_OVERRIDES_DIR. Ticking both under "Several …" shows a hint, and a new Validator rule stops the rebuild – also when one is in the shared files and the other in a host's own, and in configs written by hand or imported
+- Help 5.5 "Setting up SSH access": create a key, add it on GitHub, GitLab or Codeberg, test it, and clone the config onto a new machine – one command block, in all seven languages
+- Setting up a remote checks the connection first (read only) and says in plain words what is wrong – an email address instead of the user name, a repository that does not exist, a key that is missing – and saves nothing; *Save anyway* is there for working offline. The dialog points to help 5.5 first
+- An ⓘ can link into the help (*More in the help →*); its window stays open while the mouse moves onto it. The remote ⓘ links to help 5.5
+- Connecting a local branch to a remote branch of another name (master and main, typical for a config restored from a ZIP) offers to rename the local branch
 
 ### Bug Fixes
 
 - Several desktops with SDDM and no X11 desktop (only COSMIC, Sway, Hyprland) no longer fail the build: NiCo now adds `services.displayManager.sddm.wayland.enable`
 - Long lines in the preview next to the panel are no longer cut off at the edge: the code scrolls sideways, the line numbers stay
+- Uploading works when the local branch is named differently from the remote one (master → origin/main): git used to refuse, and its suggestion  created a second branch on the remote
+- A wrong repository name no longer reads as "SSH key missing": GitHub ends both with the same line, NiCo now tells them apart
 
 ## 0.31.0 (2026-12-22)
 

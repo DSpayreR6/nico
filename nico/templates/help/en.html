@@ -39,6 +39,7 @@
             <a href="#k5-2">5.2 Start guard and changes from outside</a>
             <a href="#k5-3">5.3 Remote repository and uploading</a>
             <a href="#k5-4">5.4 Foreign files and version control upkeep</a>
+            <a href="#k5-5">5.5 Setting up SSH access</a>
           </div>
         </li>
         <li>
@@ -365,6 +366,23 @@
           <p>If the config directory contains files that are not part of the NixOS configuration (e.g. scripts, README, backups), NiCo asks per file before the checkpoint whether it should be <strong>included</strong> in version control, <strong>excluded</strong> (added to <code>.gitignore</code>) or <strong>deleted</strong>. Deleting is final – the file was never under version control, no checkpoint brings it back; NiCo asks once for all of them first. This prompt can be switched off in the admin settings.</p>
           <p>For foreign files already under version control, the config settings (version control) offer a <strong>cleanup dialog</strong>: <strong>Untrack</strong> removes the file from version control and adds it to <code>.gitignore</code> (the file stays on disk, the history is kept); <strong>Keep</strong> permanently marks the file as intentional; <strong>Delete</strong> removes it from disk and from version control, older checkpoints keep it.</p>
           <p>NiCo leaves a <strong>file that is too large</strong> out of a checkpoint and tells you – otherwise it would block every upload sooner or later. On start the <strong>version control upkeep</strong> dialog reports what has already got into version control (missing <code>.gitignore</code> entries, old rebuild logs, foreign files, files that are too large) and offers <strong>fix now</strong>.</p>
+        </div>
+
+        <div class="subchapter" id="k5-5">
+          <h3><span class="sub-num">5.5</span><span>Setting up SSH access</span></h3>
+          <p>Uploading and downloading go through SSH. Each machine needs its own key, added on GitHub (or GitLab, Codeberg). Set it up <strong>before</strong> you click <strong>Set up</strong> at “Remote repository” under “Version control” in the config settings – NiCo does not create a key. The commands below go into a terminal; when in doubt, read <a href="https://docs.github.com/authentication/connecting-to-github-with-ssh" target="_blank" rel="noopener">GitHub's guide</a>.</p>
+          <pre class="help-code"># 1. Create the key (passphrase: Enter = none)
+ssh-keygen -t ed25519 -C "$(hostname)" -f ~/.ssh/id_ed25519
+# 2. Set the permissions – without them ssh does not use the key
+chmod 700 ~/.ssh &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+# 3. Show the public part, add the line on GitHub
+cat ~/.ssh/id_ed25519.pub
+# 4. Test the connection
+ssh -T git@github.com
+# 5. On a new machine only: fetch the repository (replace NAME and REPO)
+git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
+          <p>A key is two files: <code>~/.ssh/id_ed25519</code> is secret, stays on the machine and is never passed on; <code>~/.ssh/id_ed25519.pub</code> is the public part. Only its content – one line starting with <code>ssh-ed25519</code> – goes to GitHub: in the repository under Settings → Deploy keys with “Allow write access” (for this repository only), or in your account under Settings → SSH and GPG keys. A key you have stored can be copied into the two files; then run step 2. If GitHub refuses (“Permission denied”), <code>ssh -vT git@github.com</code> shows at “Offering public key” the fingerprint that has to be listed on GitHub; if it does not match, a new key is the quickest way. GitHub deletes keys that have not been used for a year.</p>
+          <p>When the test says “Hi …! You've successfully authenticated”, click <strong>Set up</strong> at “Remote repository” in NiCo: choose the platform, enter your GitHub name as user (not your email address) and the name of the repository. On a <strong>new machine</strong>, do not restore a ZIP backup and set up the remote afterwards – that makes two separate histories, and downloading or uploading fails. Fetch the repository with step 5 instead, point NiCo's config directory at it, put this machine's hardware file into its host and build.</p>
         </div>
       </section>
 

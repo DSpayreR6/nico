@@ -130,6 +130,7 @@ const _PUSH_ERR_MSGS = {
   NO_KEY:           'git.pushErr.NO_KEY',
   NO_WRITE:         'git.pushErr.NO_WRITE',
   NOT_FOUND:        'git.pushErr.NOT_FOUND',
+  BAD_REPO_NAME:    'git.pushErr.BAD_REPO_NAME',
   NO_NETWORK:       'git.pushErr.NO_NETWORK',
   NOT_FAST_FORWARD: 'git.pushErr.NOT_FAST_FORWARD',
   REMOTE_CHANGED:   'git.pushErr.REMOTE_CHANGED',
@@ -155,6 +156,8 @@ function _showGitPushErrorModal(msg, errorCode) {
     <div class="modal">
       <div class="modal-logo">${escHtml(t('git.pushFailedTitle'))}</div>
       ${friendly ? `<p style="margin-bottom:8px">${escHtml(friendly)}</p>` : ''}
+      ${['NO_KEY', 'BAD_REPO_NAME', 'NOT_FOUND'].includes(errorCode)
+        ? `<p style="margin-bottom:8px"><a href="/help#k5-5" target="_blank" rel="noopener" class="flow-help-link">${escHtml(t('git.sshHelpLink'))}</a></p>` : ''}
       <details style="margin-bottom:12px">
         <summary style="font-size:0.8em;color:var(--fg-muted);cursor:pointer">${escHtml(t('git.pushErrDetail'))}</summary>
         <pre style="white-space:pre-wrap;font-size:0.78em;color:var(--red);margin-top:6px;overflow-x:auto">${escHtml(msg)}</pre>

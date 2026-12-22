@@ -923,8 +923,13 @@ def list_remote_branches(nixos_dir: str) -> tuple[bool, list[str], str]:
     return True, branches, ""
 
 
-def set_upstream_branch(nixos_dir: str, remote_branch: str) -> tuple[bool, str]:
-    """Connect the current local branch to a <remote>/<branch> upstream."""
+def set_upstream_branch(nixos_dir: str, remote_branch: str,
+                        rename: bool = False) -> tuple[bool, str]:
+    """Connect the current local branch to a <remote>/<branch> upstream.
+
+    rename: first give the local branch the remote one's name (master →
+    main), unless a local branch of that name exists. Pushing works either
+    way (_PUSH); the same name keeps git in a terminal working too."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO
     rc, local_branch = _run(["rev-parse", "--abbrev-ref", "HEAD"], cwd=nixos_dir)
@@ -937,10 +942,26 @@ def set_upstream_branch(nixos_dir: str, remote_branch: str) -> tuple[bool, str]:
         return False, ERR_NO_REMOTE
     if not remote_branch.startswith(f"{remote_name}/"):
         return False, ERR_BAD_REMOTE_BRANCH
+    short = remote_branch[len(remote_name) + 1:]
+    if rename and short and short != local_branch:
+        rc, _ = _run(["rev-parse", "--verify", "--quiet", f"refs/heads/{short}"], cwd=nixos_dir)
+        if rc != 0:
+            rc, out = _run(["branch", "-m", local_branch, short], cwd=nixos_dir)
+            if rc != 0:
+                return False, out or ERR_UPSTREAM_SET_FAILED
+            local_branch = short
     rc, out = _run(["branch", "--set-upstream-to", remote_branch, local_branch], cwd=nixos_dir)
     if rc != 0:
         return False, out or ERR_UPSTREAM_SET_FAILED
     return True, ""
+
+
+# Every push goes to the branch the local one is connected to. Git's default
+# (push.default=simple) refuses when the names differ – a config restored
+# from a ZIP starts on `master`, connected to `origin/main` – and suggests
+# `git push origin HEAD`, which creates a second branch on the remote
+# (Martin, VM 2026-12-22). With "upstream" the names do not matter.
+_PUSH = ["-c", "push.default=upstream", "push"]
 
 
 def classify_push_error(output: str) -> str:
@@ -952,12 +973,18 @@ def classify_push_error(output: str) -> str:
     # the fix is to get the file out of the history, not to retry the push.
     if 'gh001' in o or "exceeds github's file size limit" in o or 'large files detected' in o:
         return 'FILE_TOO_LARGE'
+    # Before NO_KEY: GitHub ends both with "Could not read from remote
+    # repository", so a wrong name used to read as a missing key. An email
+    # address in place of the user name gives "not a valid repository name"
+    # (Martin, VM 2026-12-22).
+    if 'is not a valid repository name' in o:
+        return 'BAD_REPO_NAME'
+    if 'repository not found' in o or 'does not exist' in o:
+        return 'NOT_FOUND'
     if 'permission denied (publickey)' in o or 'could not read from remote repository' in o:
         return 'NO_KEY'
     if ('permission to' in o and 'denied' in o) or 'access denied' in o:
         return 'NO_WRITE'
-    if 'repository not found' in o or 'does not exist' in o:
-        return 'NOT_FOUND'
     if 'could not resolve' in o or 'connection refused' in o or 'timed out' in o or 'network is unreachable' in o:
         return 'NO_NETWORK'
     # --force-with-lease refused: the remote is no longer where NiCo last saw
@@ -1238,7 +1265,7 @@ def git_push(nixos_dir: str) -> tuple[bool, str, str]:
         return False, ERR_NO_REMOTE, ERR_NO_REMOTE
     if blobs := oversized_blobs_to_push(nixos_dir):
         return False, _oversized_push_message(blobs), "FILE_TOO_LARGE"
-    rc, out = _run(["push"], cwd=nixos_dir, timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
+    rc, out = _run(_PUSH, cwd=nixos_dir, timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
     if rc != 0:
         return False, out or _err(ERR_GIT_FAILED, "git push"), classify_push_error(out)
     return True, out, ""
@@ -1248,7 +1275,18 @@ def check_write_access(nixos_dir: str) -> tuple[bool, str, str]:
     """Test push write access via dry run. Returns (ok, error_code, raw_output)."""
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, ERR_NO_GIT_REPO
-    rc, out = _run(["push", "--dry-run"], cwd=nixos_dir, timeout=60, remote=True)
+    rc, out = _run(_PUSH + ["--dry-run"], cwd=nixos_dir, timeout=60, remote=True)
+    if rc != 0:
+        return False, classify_push_error(out), out
+    return True, '', out
+
+
+def test_remote_url(nixos_dir: str, url: str) -> tuple[bool, str, str]:
+    """Can this machine read the repository at `url`? `git ls-remote`, read
+    only, nothing changes. Returns (ok, error_code, raw_output); the codes
+    are those of classify_push_error. Asked before a remote is saved, so a
+    wrong name or a missing key is said there, not at the first upload."""
+    rc, out = _run(["ls-remote", "--heads", url], cwd=nixos_dir, timeout=30, remote=True)
     if rc != 0:
         return False, classify_push_error(out), out
     return True, '', out
@@ -1596,7 +1634,7 @@ def git_push_force(nixos_dir: str) -> tuple[bool, str, str]:
         return False, ERR_NO_REMOTE, ERR_NO_REMOTE
     if blobs := oversized_blobs_to_push(nixos_dir):
         return False, _oversized_push_message(blobs), "FILE_TOO_LARGE"
-    rc, out = _run(["push", "--force-with-lease"], cwd=nixos_dir,
+    rc, out = _run(_PUSH + ["--force-with-lease"], cwd=nixos_dir,
                    timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
     if rc != 0:
         return False, out or _err(ERR_GIT_FAILED, "git push --force-with-lease"), classify_push_error(out)

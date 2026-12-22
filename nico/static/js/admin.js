@@ -498,8 +498,9 @@ async function _remoteFlow() {
   const flow = openFlowDialog(t('git.setRemoteTitle'));
   const node = document.createElement('div');
   node.innerHTML = `
-    <p class="dialog-info">${rs.remote_url ? '' : escHtml(t('git.setRemoteHint'))}
-      <a href="/help#k5-3" target="_blank" class="flow-help-link">${escHtml(t('git.setRemoteHelpLink'))}</a></p>
+    <p class="dialog-info">${rs.remote_url ? '' : escHtml(t('git.setRemoteHint'))}</p>
+    <p class="dialog-info">${escHtml(t('git.setRemoteSshFirst'))}
+      <a href="/help#k5-5" target="_blank" rel="noopener" class="flow-help-link">${escHtml(t('git.sshHelpLink'))}</a></p>
     <select class="settings-path-input flow-remote-platform">
       <option value="github">GitHub</option>
       <option value="gitlab">GitLab</option>
@@ -507,7 +508,7 @@ async function _remoteFlow() {
       <option value="custom">${escHtml(t('git.setRemoteCustomOption'))}</option>
     </select>
     <div class="flow-remote-fields">
-      <input type="text" class="settings-path-input flow-remote-user" placeholder="benutzername" spellcheck="false" autocomplete="off">
+      <input type="text" class="settings-path-input flow-remote-user" placeholder="${escHtml(t('git.setRemoteUserPlaceholder'))}" spellcheck="false" autocomplete="off">
       <span>/</span>
       <input type="text" class="settings-path-input flow-remote-repo" placeholder="nixos-config" spellcheck="false" autocomplete="off">
     </div>
@@ -547,19 +548,34 @@ async function _remoteFlow() {
   refresh();
 
   let error = '';
+  let checkFailed = false;   // the last check could not read the repository
   for (;;) {
-    const go = await flow.step({ node, error, buttons: [
-      { label: t('admin.settingsCancelBtn'), value: 'cancel' },
-      { label: t('git.setRemoteSave'), value: 'ok', primary: true }] });
-    if (go !== 'ok') return flow.close();
+    const buttons = [{ label: t('admin.settingsCancelBtn'), value: 'cancel' }];
+    if (checkFailed) buttons.push({ label: t('git.setRemoteSaveAnyway'), value: 'force' });
+    buttons.push({ label: checkFailed ? t('git.setRemoteRetry') : t('git.setRemoteSave'),
+                   value: 'ok', primary: true });
+    const go = await flow.step({ node, error, buttons });
+    if (go !== 'ok' && go !== 'force') return flow.close();
     const newUrl = build();
     if (!newUrl) { error = t('git.remoteMissing'); continue; }
-    flow.busy(t('git.setRemoteSaving'));
+    // A user name with @ is an email address (Martin, VM 2026-12-22).
+    if ($('.flow-remote-platform').value !== 'custom' && $('.flow-remote-user').value.includes('@')) {
+      error = t('git.setRemoteUserAt'); checkFailed = false; continue;
+    }
+    flow.busy(t(go === 'force' ? 'git.setRemoteSaving' : 'git.setRemoteChecking'));
     const res = await csrfFetch('/api/git/set-remote', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: newUrl }),
+      body: JSON.stringify({ url: newUrl, force: go === 'force' }),
     }).catch(() => null);
-    if (!res || !res.ok) { error = t('git.setRemoteError'); continue; }
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (data.check_failed) {
+      // Read only, nothing saved: say why in plain words, offer to save anyway.
+      const why = t(_PUSH_ERR_MSGS[data.error_code] || 'git.pushErr.UNKNOWN');
+      error = t('git.setRemoteCheckFailed', why);
+      checkFailed = true;
+      continue;
+    }
+    if (!res || !res.ok || !data.success) { error = t('git.setRemoteError'); continue; }
     flow.close();
     showToast(t('git.setRemoteSavedRestart'), 'success');
     const cur = document.getElementById('git-remote-current');

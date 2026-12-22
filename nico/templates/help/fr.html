@@ -39,6 +39,7 @@
             <a href="#k5-2">5.2 Contrôle au démarrage et modifications externes</a>
             <a href="#k5-3">5.3 Dépôt distant et envoi</a>
             <a href="#k5-4">5.4 Fichiers externes et entretien de la gestion de versions</a>
+            <a href="#k5-5">5.5 Configurer l’accès SSH</a>
           </div>
         </li>
         <li>
@@ -362,6 +363,23 @@
           <p>Si le répertoire contient des fichiers étrangers à la configuration NixOS (scripts, README, sauvegardes), NiCo te demande avant le point de contrôle quoi faire de chacun : <strong>Inclure</strong> dans la gestion de versions, <strong>Exclure</strong> (ajout à <code>.gitignore</code>) ou <strong>Supprimer</strong>. La suppression est définitive : aucun point de contrôle ne contient ces fichiers. NiCo demande d’abord une confirmation commune. Tu peux désactiver la question dans les paramètres d’administration.</p>
           <p>Pour les fichiers externes déjà suivis, les paramètres de gestion de versions de la configuration proposent l’action <strong>Nettoyer les fichiers étrangers sous gestion de versions</strong>. <strong>Retirer</strong> retire le fichier de la gestion de versions et l’ajoute à <code>.gitignore</code> ; le fichier et l’historique sont conservés. <strong>Conserver</strong> le marque définitivement comme voulu. <strong>Supprimer</strong> l’efface du disque et de la gestion de versions ; les anciens points de contrôle le conservent.</p>
           <p>NiCo écarte les <strong>fichiers trop volumineux</strong> du point de contrôle et te prévient, car ils finiraient par bloquer les envois. Au démarrage, <strong>Entretien de la gestion de versions</strong> signale ce qui se trouve déjà dans la gestion de versions (entrées manquantes dans <code>.gitignore</code>, anciens journaux de rebuild, fichiers externes ou trop volumineux) et propose <strong>Corriger maintenant</strong>.</p>
+        </div>
+
+        <div class="subchapter" id="k5-5">
+          <h3><span class="sub-num">5.5</span><span>Configurer l’accès SSH</span></h3>
+          <p>L’envoi et la récupération passent par SSH. Chaque machine a besoin de sa propre clé, ajoutée sur GitHub (ou GitLab, Codeberg). Configure-la <strong>avant</strong> de cliquer sur <strong>Configurer</strong> à « Dépôt distant », sous « Gestion de versions » dans les paramètres de la configuration – NiCo ne crée pas de clé. Les commandes ci-dessous se tapent dans un terminal ; en cas de doute, lis le <a href="https://docs.github.com/authentication/connecting-to-github-with-ssh" target="_blank" rel="noopener">guide de GitHub</a>.</p>
+          <pre class="help-code"># 1. Créer la clé (phrase de passe : Entrée = aucune)
+ssh-keygen -t ed25519 -C "$(hostname)" -f ~/.ssh/id_ed25519
+# 2. Régler les droits – sans eux ssh n’utilise pas la clé
+chmod 700 ~/.ssh &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+# 3. Afficher la partie publique, ajouter la ligne sur GitHub
+cat ~/.ssh/id_ed25519.pub
+# 4. Tester la connexion
+ssh -T git@github.com
+# 5. Sur une nouvelle machine seulement : récupérer le dépôt (remplacer NAME et REPO)
+git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
+          <p>Une clé, ce sont deux fichiers : <code>~/.ssh/id_ed25519</code> est secret, reste sur la machine et n’est jamais transmis ; <code>~/.ssh/id_ed25519.pub</code> est la partie publique. Seul son contenu – une ligne qui commence par <code>ssh-ed25519</code> – va sur GitHub : dans le dépôt sous Settings → Deploy keys avec « Allow write access » (pour ce dépôt seulement), ou dans ton compte sous Settings → SSH and GPG keys. Une clé que tu as conservée peut être copiée dans les deux fichiers ; ensuite, exécute l’étape 2. Si GitHub refuse (« Permission denied »), <code>ssh -vT git@github.com</code> affiche à « Offering public key » l’empreinte qui doit figurer sur GitHub ; si elle ne correspond pas, une nouvelle clé est le plus rapide. GitHub supprime les clés inutilisées depuis un an.</p>
+          <p>Quand le test répond « Hi …! You've successfully authenticated », clique sur <strong>Configurer</strong> à « Dépôt distant » dans NiCo : choisis la plateforme, saisis comme utilisateur ton nom GitHub (pas ton adresse e-mail) et le nom du dépôt. Sur une <strong>nouvelle machine</strong>, ne restaure pas une sauvegarde ZIP pour configurer le dépôt distant ensuite – cela donne deux historiques séparés, et l’envoi ou la récupération échoue. Récupère plutôt le dépôt avec l’étape 5, fais pointer le répertoire de la configuration de NiCo dessus, place le fichier matériel de cette machine dans son hôte et lance le rebuild.</p>
         </div>
       </section>
 

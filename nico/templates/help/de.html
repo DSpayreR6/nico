@@ -39,6 +39,7 @@
             <a href="#k5-2">5.2 Startwächter und Änderungen von außen</a>
             <a href="#k5-3">5.3 Remote-Repository und Hochladen</a>
             <a href="#k5-4">5.4 Fremddateien und Pflege der Versionierung</a>
+            <a href="#k5-5">5.5 SSH-Zugang einrichten</a>
           </div>
         </li>
         <li>
@@ -365,6 +366,23 @@
           <p>Liegen im Config-Verzeichnis Dateien, die nicht zur NixOS-Konfiguration gehören (z.&nbsp;B. Scripts, README, Sicherungen), fragt NiCo vor dem Sicherungspunkt pro Datei, ob sie in die Versionierung <strong>aufgenommen</strong>, <strong>ausgenommen</strong> (auf die <code>.gitignore</code> gesetzt) oder <strong>gelöscht</strong> werden soll. Löschen ist endgültig – die Datei war nie versioniert, kein Sicherungspunkt holt sie zurück; vorher fragt NiCo einmal für alle. Die Abfrage lässt sich in den Admin-Einstellungen abschalten.</p>
           <p>Für bereits versionierte Fremddateien gibt es in den Config-Einstellungen (Versionierung) einen <strong>Aufräum-Dialog</strong>: <strong>Austragen</strong> entfernt die Datei aus der Versionierung und setzt sie auf die <code>.gitignore</code> (die Datei bleibt auf der Platte, die Historie bleibt erhalten); <strong>Behalten</strong> merkt sich die Datei dauerhaft als gewollt; <strong>Löschen</strong> entfernt sie von der Platte und aus der Versionierung, in älteren Sicherungspunkten bleibt sie.</p>
           <p>Eine <strong>zu große Datei</strong> nimmt NiCo nicht in einen Sicherungspunkt auf und sagt es – sonst blockierte sie irgendwann jedes Hochladen. Beim Start meldet der Dialog <strong>Pflege der Versionierung</strong>, was schon in die Versionierung geraten ist (fehlende <code>.gitignore</code>-Einträge, alte Rebuild-Protokolle, Fremddateien, zu große Dateien), und bietet <strong>Jetzt beheben</strong> an.</p>
+        </div>
+
+        <div class="subchapter" id="k5-5">
+          <h3><span class="sub-num">5.5</span><span>SSH-Zugang einrichten</span></h3>
+          <p>Hochladen und holen laufen über SSH. Dafür braucht jeder Rechner einen eigenen Schlüssel, der bei GitHub (bzw. GitLab, Codeberg) eingetragen ist. Richte ihn ein, <strong>bevor</strong> du in den Config-Einstellungen unter „Versionierung“ bei „Remote-Repository“ auf <strong>Einrichten</strong> klickst – NiCo legt keinen Schlüssel an. Die Befehle unten gehören in ein Terminal; im Zweifel die <a href="https://docs.github.com/authentication/connecting-to-github-with-ssh" target="_blank" rel="noopener">Anleitung von GitHub</a> lesen.</p>
+          <pre class="help-code"># 1. Schlüssel anlegen (Passphrase: Enter = ohne)
+ssh-keygen -t ed25519 -C "$(hostname)" -f ~/.ssh/id_ed25519
+# 2. Rechte setzen – ohne sie benutzt ssh den Schlüssel nicht
+chmod 700 ~/.ssh &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+# 3. Öffentlichen Teil anzeigen, die Zeile bei GitHub eintragen
+cat ~/.ssh/id_ed25519.pub
+# 4. Verbindung testen
+ssh -T git@github.com
+# 5. Nur auf einem neuen Rechner: Repository holen (NAME und REPO ersetzen)
+git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
+          <p>Ein Schlüssel besteht aus zwei Dateien: <code>~/.ssh/id_ed25519</code> ist geheim, bleibt auf dem Rechner und wird nie weitergegeben; <code>~/.ssh/id_ed25519.pub</code> ist der öffentliche Teil. Nur dessen Inhalt – eine Zeile, die mit <code>ssh-ed25519</code> beginnt – kommt zu GitHub: im Repository unter Settings → Deploy keys mit „Allow write access“ (gilt nur für dieses Repository) oder im Konto unter Settings → SSH and GPG keys. Einen gespeicherten Schlüssel kannst du in die beiden Dateien kopieren und dann Schritt 2 ausführen. Lehnt GitHub ab („Permission denied“), zeigt <code>ssh -vT git@github.com</code> bei „Offering public key“ den Fingerabdruck, der bei GitHub stehen muss; passt er nicht, ist ein neuer Schlüssel der schnellste Weg. GitHub löscht Schlüssel, die ein Jahr nicht benutzt wurden.</p>
+          <p>Meldet der Test „Hi …! You've successfully authenticated“, in NiCo bei „Remote-Repository“ auf <strong>Einrichten</strong>: Plattform wählen, als Benutzer den GitHub-Namen eintragen (nicht die E-Mail-Adresse), dazu den Namen des Repositorys. Auf einem <strong>neuen Rechner</strong> nicht eine ZIP-Sicherung einspielen und danach das Remote einrichten – das ergibt zwei getrennte Verläufe, und holen oder hochladen scheitert. Stattdessen das Repository mit Schritt 5 holen, in NiCo das Config-Verzeichnis darauf stellen, die Hardware-Datei dieses Rechners in seinen Host legen und bauen.</p>
         </div>
       </section>
 

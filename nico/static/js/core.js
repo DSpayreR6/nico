@@ -955,6 +955,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 // or Escape. One implementation for all of NiCo.
 (function initInfoTips() {
   let pop = null, owner = null, pinned = false;
+  let leaveTimer = null;
+  const cancelLeave = () => { clearTimeout(leaveTimer); leaveTimer = null; };
 
   const hide = () => {
     pop?.remove();
@@ -970,6 +972,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     pop.style.top  = `${top}px`;
   };
   const show = btn => {
+    cancelLeave();
     if (owner === btn && pop) return;
     pop?.remove();
     owner = btn;
@@ -995,15 +998,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       pop.textContent = t(btn.dataset.tip);
     }
+    // data-help="<anchor>": a link into the help at that place (Martin,
+    // 2026-12-22), for every ⓘ that has one.
+    if (btn.dataset.help) {
+      const a = document.createElement('a');
+      a.className = 'info-tip-help';
+      a.href = `/help#${btn.dataset.help}`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = t('info.helpLink');
+      pop.appendChild(a);
+    }
     document.body.appendChild(pop);
     place(btn);
   };
   const tipOf = e => e.target instanceof Element ? e.target.closest('.info-tip') : null;
 
   document.addEventListener('mouseover', e => { const b = tipOf(e); if (b && !pinned) show(b); });
+  // Moving from the ⓘ onto its window keeps it open, so a link in it can
+  // be reached with the mouse: closing waits a moment (the window sits a few
+  // pixels below the ⓘ) and is called off when the mouse arrives there.
   document.addEventListener('mouseout', e => {
+    if (pinned || !pop) return;
     const b = tipOf(e);
-    if (b && !pinned && !b.contains(e.relatedTarget)) hide();
+    const fromPop = e.target instanceof Node && pop.contains(e.target);
+    if (!b && !fromPop) return;
+    const to = e.relatedTarget;
+    if (to instanceof Node && (pop.contains(to) || owner?.contains(to))) return;
+    cancelLeave();
+    leaveTimer = setTimeout(() => { leaveTimer = null; if (!pinned) hide(); }, 250);
+  });
+  document.addEventListener('mouseover', e => {
+    if (pop && e.target instanceof Node && (pop.contains(e.target) || owner?.contains(e.target))) cancelLeave();
   });
   document.addEventListener('focusin',  e => { const b = tipOf(e); if (b && !pinned) show(b); });
   document.addEventListener('focusout', e => { if (tipOf(e) && !pinned) hide(); });

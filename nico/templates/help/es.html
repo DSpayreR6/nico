@@ -39,6 +39,7 @@
             <a href="#k5-2">5.2 Comprobación inicial y cambios externos</a>
             <a href="#k5-3">5.3 Repositorio remoto y subida</a>
             <a href="#k5-4">5.4 Archivos ajenos y mantenimiento del control de versiones</a>
+            <a href="#k5-5">5.5 Configurar el acceso SSH</a>
           </div>
         </li>
         <li>
@@ -362,6 +363,23 @@
           <p>Si el directorio contiene archivos ajenos a la configuración NixOS (scripts, README, copias de seguridad), antes del punto de control NiCo pregunta por cada uno: <strong>Incluir</strong> en el control de versiones, <strong>Excluir</strong> (añadir a <code>.gitignore</code>) o <strong>Eliminar</strong>. La eliminación es definitiva: ningún punto de control contiene esos archivos. NiCo pide una confirmación conjunta antes de borrarlos. Puedes desactivar la pregunta en los ajustes de administración.</p>
           <p>Para archivos ajenos ya incluidos en el control de versiones, sus ajustes en la configuración ofrecen la acción <strong>Limpiar archivos ajenos bajo control de versiones</strong>. <strong>Quitar</strong> saca el archivo del control de versiones y lo añade a <code>.gitignore</code>; el archivo y el historial se conservan. <strong>Conservar</strong> lo marca permanentemente como intencional. <strong>Eliminar</strong> lo quita del disco y del control de versiones, pero permanece en puntos de control anteriores.</p>
           <p>NiCo omite los <strong>archivos demasiado grandes</strong> al crear un punto de control y te avisa: de lo contrario, acabarían impidiendo las subidas. Al inicio, <strong>Mantenimiento del control de versiones</strong> informa de lo que ya ha entrado en el control de versiones (entradas que faltan en <code>.gitignore</code>, registros antiguos de rebuild, archivos ajenos o demasiado grandes) y ofrece <strong>Solucionar ahora</strong>.</p>
+        </div>
+
+        <div class="subchapter" id="k5-5">
+          <h3><span class="sub-num">5.5</span><span>Configurar el acceso SSH</span></h3>
+          <p>Subir y descargar funcionan por SSH. Cada equipo necesita su propia clave, añadida en GitHub (o GitLab, Codeberg). Configúrala <strong>antes</strong> de pulsar <strong>Configurar</strong> en «Repositorio remoto», en «Control de versiones» de los ajustes de la configuración: NiCo no crea ninguna clave. Los comandos de abajo van en un terminal; ante la duda, lee la <a href="https://docs.github.com/authentication/connecting-to-github-with-ssh" target="_blank" rel="noopener">guía de GitHub</a>.</p>
+          <pre class="help-code"># 1. Crear la clave (frase de contraseña: Enter = ninguna)
+ssh-keygen -t ed25519 -C "$(hostname)" -f ~/.ssh/id_ed25519
+# 2. Fijar los permisos: sin ellos ssh no usa la clave
+chmod 700 ~/.ssh &amp;&amp; chmod 600 ~/.ssh/id_ed25519
+# 3. Mostrar la parte pública y añadir la línea en GitHub
+cat ~/.ssh/id_ed25519.pub
+# 4. Probar la conexión
+ssh -T git@github.com
+# 5. Solo en un equipo nuevo: traer el repositorio (sustituir NAME y REPO)
+git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
+          <p>Una clave son dos archivos: <code>~/.ssh/id_ed25519</code> es secreto, se queda en el equipo y nunca se comparte; <code>~/.ssh/id_ed25519.pub</code> es la parte pública. Solo su contenido –una línea que empieza por <code>ssh-ed25519</code>– va a GitHub: en el repositorio, en Settings → Deploy keys con «Allow write access» (solo para ese repositorio), o en tu cuenta, en Settings → SSH and GPG keys. Una clave que tengas guardada se puede copiar en los dos archivos; después, ejecuta el paso 2. Si GitHub la rechaza («Permission denied»), <code>ssh -vT git@github.com</code> muestra en «Offering public key» la huella que debe figurar en GitHub; si no coincide, lo más rápido es una clave nueva. GitHub borra las claves que llevan un año sin usarse.</p>
+          <p>Cuando la prueba diga «Hi …! You've successfully authenticated», pulsa <strong>Configurar</strong> en «Repositorio remoto» en NiCo: elige la plataforma, escribe como usuario tu nombre de GitHub (no tu dirección de correo) y el nombre del repositorio. En un <strong>equipo nuevo</strong>, no restaures una copia ZIP para configurar el remoto después: eso crea dos historiales separados y subir o descargar falla. Trae el repositorio con el paso 5, apunta a él el directorio de la configuración en NiCo, coloca el archivo de hardware de este equipo en su host y haz el rebuild.</p>
         </div>
       </section>
 
