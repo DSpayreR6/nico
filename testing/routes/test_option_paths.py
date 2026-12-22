@@ -302,6 +302,50 @@ def generator_fields() -> set:
     return set(re.findall(r"""\bdata(?:\.get\(|\[)["']([A-Za-z0-9_]+)["']""", gen))
 
 
+def desktop_pairs() -> dict:
+    """{"a+b": (builds, reason)} for every pair of generator.DE_ORDER, the
+    whole system evaluated (system.build.toplevel.drvPath, nothing built).
+
+    Warnings and assertions alone missed it (2026-12-22, Martin's VM): GNOME
+    and Cinnamon only collide when the session variables are merged. SDDM for
+    every pair: on Wayland alone it needs sddm.wayland.enable, which the
+    generator adds – that is checked here as well."""
+    import itertools, concurrent.futures as cf
+    from nico import generator as gen, config_manager as cm
+    flake = nixpkgs_flake()
+    out: dict = {}
+    with tempfile.TemporaryDirectory(prefix="nico-depairs-") as tmp:
+        def one(pair):
+            name = "+".join(pair)
+            d = pathlib.Path(tmp) / name
+            d.mkdir()
+            data = {**cm.get_defaults(), "desktop_environment": "multi",
+                    "desktop_environments": list(pair), "display_manager": "sddm",
+                    "username": "nico", "hostname": "t", "hardware_config": True,
+                    "state_version": "26.05"}
+            if "gnome" in pair and "kde" in pair:
+                data["ssh_askpass"] = "kde"
+            (d / "configuration.nix").write_text(gen.generate_configuration_nix(data),
+                                                 encoding="utf-8")
+            (d / "hardware-configuration.nix").write_text(HARDWARE_STUB, encoding="utf-8")
+            expr = (f'((builtins.getFlake "{flake}").lib.nixosSystem {{ modules = '
+                    f'[ {d}/configuration.nix ]; }}).config.system.build.toplevel.drvPath')
+            cmd = ["nix", "--extra-experimental-features", "nix-command flakes",
+                   "eval", "--impure", "--raw", "--expr", expr]
+            if not NIXPKGS_REF:
+                cmd.insert(1, "--offline")
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return name, (False, str(e))
+            why = [l.strip() for l in r.stderr.splitlines()
+                   if l.strip().startswith(("error: The option", "- "))]
+            return name, (r.returncode == 0, " ".join(why)[:200])
+        with cf.ThreadPoolExecutor(4) as ex:
+            out = dict(ex.map(one, itertools.combinations(gen.DE_ORDER, 2)))
+    return out
+
+
 def full_warnings() -> "dict | None":
     """{run: {"warnings": [...], "failed": [...]}} for every FULL_RUNS entry."""
     from nico import generator as gen
@@ -462,6 +506,16 @@ if NIXPKGS_REF:
             check(f"[{name}] Zusicherung verletzt: {' '.join(m.split())[:200]}", False)
         if not r["warnings"] and not r["failed"]:
             check(f"[{name}] keine Warnung, keine verletzte Zusicherung", True)
+
+    pairs = desktop_pairs()
+    print(f"Desktops paarweise, ganzes System ausgewertet ({len(pairs)} Paare, SDDM)")
+    conflicts = {frozenset(p) for p in validator.DESKTOP_CONFLICTS}
+    for name, (ok, why) in sorted(pairs.items()):
+        if frozenset(name.split("+")) in conflicts:
+            check(f"[{name}] wird von NixOS weiter abgelehnt (Sperre im Panel nötig)", not ok,
+                  "baut jetzt – Sperre in validator.DESKTOP_CONFLICTS und form.js prüfen")
+        else:
+            check(f"[{name}] baut", ok, why)
 
 print()
 if fails:

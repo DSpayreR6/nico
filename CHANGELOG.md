@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### New Features
+
+- GNOME and Cinnamon cannot be ticked together under "Several …" – NixOS refuses the pair because both set NIX_GSETTINGS_OVERRIDES_DIR; a new Validator rule reports it in configs written by hand or imported
+
+### Bug Fixes
+
+- Several desktops with SDDM and no X11 desktop (only COSMIC, Sway, Hyprland) no longer fail the build: NiCo now adds `services.displayManager.sddm.wayland.enable`
+- Long lines in the preview next to the panel are no longer cut off at the edge: the code scrolls sideways, the line numbers stay
+
 ## 0.31.0 (2026-12-22)
 
 ### New Features

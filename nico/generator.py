@@ -178,6 +178,7 @@ DM_LINE = {
     "lightdm": "services.xserver.displayManager.lightdm.enable",
     "cosmic":  "services.displayManager.cosmic-greeter.enable",
 }
+SDDM_WAYLAND = "services.displayManager.sddm.wayland.enable"
 # The login screen each environment brings; i3, Sway and Hyprland have none.
 DE_DEFAULT_DM = {"gnome": "gdm", "kde": "sddm", "xfce": "lightdm",
                  "cinnamon": "lightdm", "cosmic": "cosmic"}
@@ -212,6 +213,12 @@ def _multi_desktop_lines(data: dict) -> "list[str]":
         lines.append("  services.xserver.enable = true;")
     if dm:
         lines.append(f"  {DM_LINE[dm]} = true;")
+        # SDDM without an X server has to run on Wayland, or NixOS refuses
+        # the build ("SDDM requires either services.xserver.enable or
+        # services.displayManager.sddm.wayland.enable") – COSMIC, Sway and
+        # Hyprland on their own (pair check 2026-12-22).
+        if dm == "sddm" and not x11:
+            lines.append(f"  {SDDM_WAYLAND} = true;")
     elif x11:
         # NixOS turns LightDM on for X11 without a login screen; "none"
         # means console login (Martin, 2026-12-15).

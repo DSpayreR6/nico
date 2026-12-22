@@ -237,6 +237,11 @@ ALL_RULES: list[Rule] = [
          "Meldet GNOME und KDE nebeneinander ohne festgelegte SSH-Passwortabfrage – "
          "beide bringen eine eigene mit, NixOS lehnt den Rebuild dann ab.",
          "error"),
+    Rule("desktop_conflict",
+         "Desktops, die nicht zusammen gehen",
+         "Meldet GNOME und Cinnamon zusammen – beide setzen dieselbe Einstellung "
+         "unterschiedlich, NixOS lehnt den Rebuild dann ab.",
+         "error"),
     Rule("gnome_tray_appindicator",
          "NiCo Tray unter GNOME",
          "Meldet GNOME mit Updates vom Remote-Repository ohne die Erweiterung AppIndicator – "
@@ -2571,6 +2576,59 @@ def _rule_desktop_ssh_askpass(nixos_dir: str, config: dict, is_flake: bool,
     )]
 
 
+# Desktops NixOS refuses side by side (pair check over generator.DE_ORDER
+# against nixos-26.11 and unstable, 2026-12-22; test_option_paths checks it
+# again before each release). GNOME and Cinnamon both set
+# environment.sessionVariables.NIX_GSETTINGS_OVERRIDES_DIR to their own path.
+DESKTOP_CONFLICTS = [("gnome", "cinnamon")]
+_DESKTOP_PATHS = {
+    "gnome":    (("services", "desktopManager", "gnome", "enable"),
+                 ("services", "xserver", "desktopManager", "gnome", "enable")),
+    "cinnamon": (("services", "desktopManager", "cinnamon", "enable"),
+                 ("services", "xserver", "desktopManager", "cinnamon", "enable")),
+}
+
+
+def _desktops_on(nixos_dir: str, host: str | None) -> "set[str]":
+    """Desktops from _DESKTOP_PATHS switched on in the files of `host`."""
+    from . import nix_parser as _np
+    from .importer import _blank_comments
+    by_path = {p: de for de, paths in _DESKTOP_PATHS.items() for p in paths}
+    on: set = set()
+    for _path, _rel, content in _scoped_nix_files(nixos_dir, host):
+        for a in _np.assignments(content):
+            de = by_path.get(tuple(a.path))
+            if de:
+                value, _prio = _np.unwrap_priority(_blank_comments(a.value_text))
+                if _np.extract_bool(value) is True:
+                    on.add(de)
+    return on
+
+
+def _rule_desktop_conflict(nixos_dir: str, config: dict, is_flake: bool,
+                           host: str | None = None) -> list[Finding]:
+    """Two desktops NixOS refuses together (Martin, VM 2026-12-22: GNOME and
+    Cinnamon). The panel does not let them be ticked together; this catches
+    a config written by hand or imported."""
+    on = _desktops_on(nixos_dir, host)
+    names = {"gnome": "GNOME", "cinnamon": "Cinnamon"}
+    out = []
+    for a, b in DESKTOP_CONFLICTS:
+        if a in on and b in on:
+            out.append(Finding(
+                rule_id="desktop_conflict",
+                severity="error",
+                message=f"{names[a]} und {names[b]} gehen nicht zusammen.",
+                message_key="validator.f.desktop_conflict",
+                params=[names[a], names[b]],
+                detail="Beide setzen die Einstellung NIX_GSETTINGS_OVERRIDES_DIR auf ihren "
+                       "eigenen Pfad; NixOS lehnt den Rebuild ab. Abhilfe: im Panel unter "
+                       "Desktop einen der beiden abwählen.",
+                detail_key="validator.d.desktop_conflict",
+            ))
+    return out
+
+
 def _rule_gnome_tray_appindicator(nixos_dir: str, config: dict, is_flake: bool,
                                   host: str | None = None) -> list[Finding]:
     """GNOME + updates from the remote repository, no AppIndicator extension
@@ -4132,6 +4190,7 @@ _RULE_FNS: dict[str, object] = {
     "kernel_latest_modules": _rule_kernel_latest_modules,
     "flatpak_no_portal": _rule_flatpak_no_portal,
     "desktop_ssh_askpass": _rule_desktop_ssh_askpass,
+    "desktop_conflict": _rule_desktop_conflict,
     "gnome_tray_appindicator": _rule_gnome_tray_appindicator,
     "state_version_per_host": _rule_state_version_per_host,
     "hm_state_version_match": _rule_hm_state_version_match,

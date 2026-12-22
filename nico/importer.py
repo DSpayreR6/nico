@@ -891,6 +891,12 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
                 _mark('services.xserver.displayManager.lightdm.enable')
         if any(d in DE_X11 for d in found) or r.get('display_manager') == 'lightdm':
             _mark('services.xserver.enable')
+        elif r.get('display_manager') == 'sddm':
+            # The generator adds it for SDDM without X11; read back the same way.
+            from .generator import SDDM_WAYLAND
+            vt = _vt(SDDM_WAYLAND)
+            if vt and _np.extract_bool(vt) is True:
+                _mark(SDDM_WAYLAND)
         vt = _vt('programs.ssh.askPassword')
         m = _ASKPASS_RE.fullmatch(vt.strip()) if vt else None
         if m and 'gnome' in found and 'kde' in found:

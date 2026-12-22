@@ -233,7 +233,25 @@ function syncDesktopChoice() {
   }
   document.getElementById('ssh-askpass-detail')?.classList.toggle(
     'hidden', !(multi && des.includes('gnome') && des.includes('kde')));
+  syncDesktopConflicts(multi, des);
   syncGnomeIndicatorHint();
+}
+
+// Pairs NixOS refuses together – mirrors validator.DESKTOP_CONFLICTS (pair
+// check 2026-12-22: GNOME and Cinnamon both set NIX_GSETTINGS_OVERRIDES_DIR).
+// The other one cannot be ticked once one is; a file that has both (by hand,
+// imported) keeps both ticked, and the hint says to untick one.
+const DE_CONFLICTS = [['gnome', 'cinnamon']];
+
+function syncDesktopConflicts(multi, des) {
+  let conflict = false;
+  document.querySelectorAll('.de-check').forEach(cb => {
+    const blocked = DE_CONFLICTS.some(([a, b]) =>
+      (cb.value === a && des.includes(b)) || (cb.value === b && des.includes(a)));
+    cb.disabled = blocked && !cb.checked;
+    if (blocked) conflict = true;
+  });
+  document.getElementById('desktop-conflict-hint')?.classList.toggle('hidden', !(multi && conflict));
 }
 
 // GNOME + updates from the remote repository without the AppIndicator

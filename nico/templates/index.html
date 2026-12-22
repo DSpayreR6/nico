@@ -686,6 +686,8 @@
                   <label class="font-check-label"><input type="checkbox" class="de-check" value="sway"><span>Sway (Wayland)</span></label>
                   <label class="font-check-label"><input type="checkbox" class="de-check" value="hyprland"><span>Hyprland (Wayland)</span></label>
                 </div>
+                <!-- Pairs NixOS refuses together (validator.DESKTOP_CONFLICTS) -->
+                <div id="desktop-conflict-hint" class="hint hidden" data-i18n="field.desktopConflict"></div>
                 <label for="display_manager">
                   <span data-i18n="field.displayManager">Anmeldebildschirm</span>
                   <button type="button" class="info-tip" data-tip="field.displayManagerInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
