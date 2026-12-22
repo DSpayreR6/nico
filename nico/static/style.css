@@ -1358,7 +1358,9 @@ mark.search-match-active {
 .code-section-body {
   display: block;
   white-space: pre;
-  overflow: hidden;
+  /* clip, not hidden: hidden makes a scroll box of its own, and the sticky
+     line numbers then stuck to the section instead of the preview. */
+  overflow: clip;
   transition: max-height .25s ease, opacity .2s;
   max-height: 5000px;
   opacity: 1;
@@ -1793,12 +1795,23 @@ textarea:focus {
 
 .code-with-lines .code-view {
   flex: 1;
-  min-width: 0;
   padding-left: 12px;
-  /* No wrapping (white-space: pre): a long line used to be cut off at the
-     edge, unreachable and copied without its end (Martin, 2026-12-22). The
-     code scrolls sideways instead; the line numbers stay where they are. */
-  overflow-x: auto;
+}
+
+/* No wrapping (white-space: pre): a long line used to be cut off at the
+   edge, unreachable and copied without its end (Martin, 2026-12-22). One
+   scrollbar for the whole file, at the bottom of the preview – not one per
+   section, which showed a bar in every chapter (Martin, same day). The
+   container grows to the longest line, so every section is as wide and
+   backgrounds do not stop short; the line numbers stay at the left. */
+.preview-content > .code-view-container {
+  width: max-content;
+  min-width: 100%;
+}
+.preview-content .line-nums {
+  position: sticky;
+  left: 0;
+  z-index: 1;
 }
 
 /* ── Zeilen-Hint in Sektions-Headern (linkes Panel) ─────────────────────── */
