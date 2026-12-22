@@ -213,7 +213,7 @@
             <li><strong>黄色の点灯：</strong>新しいバージョンがビルド済みで、次回起動時に有効になります。メニューの <strong>今すぐ切り替え</strong> ですぐに有効にできます</li>
             <li><strong>赤：</strong>最後の rebuild または更新が失敗しました</li>
           </ul>
-          <p><strong>アイコンが見えない場合</strong> すべてのデスクトップがこうしたアイコンを自動で表示するわけではありません。<strong>GNOME</strong> には AppIndicator 拡張機能が必要です（パネルのデスクトップで <strong>AppIndicator を追加</strong>、rebuild 後に「拡張機能」アプリで有効化）。<strong>XFCE</strong> ではパネル項目「ステータストレイ」をパネルに追加し（パネルを右クリック → 新しいアイテムを追加）、<strong>COSMIC</strong> ではアプレット「ステータスエリア」を追加します（設定 → デスクトップ → パネル）。アイコンがなくても NiCo Tray は動きます。通知は届き、NiCo はアプリケーションメニューから開けます。</p>
+          <p><strong>アイコンが見えない場合</strong> すべてのデスクトップがこうしたアイコンを自動で表示するわけではありません。<strong>GNOME</strong> には AppIndicator 拡張機能が必要です（パネルのデスクトップで <strong>AppIndicator を追加</strong>、rebuild 後に「拡張機能」アプリで有効化）。<strong>XFCE</strong> ではパネル項目「ステータストレイ」をパネルに追加し（パネルを右クリック → 新しいアイテムを追加）、<strong>COSMIC</strong> ではアプレット「ステータスエリア」を追加します（設定 → デスクトップ → パネル）。アイコンがない場合、NiCo Tray は通知を出して終了します。NiCo 自体は通常どおり動きます。リモートリポジトリからの更新は NiCo で手動で取得してください。</p>
           <p><strong>リモートリポジトリからの更新</strong> はパネルの <strong>Nix &amp; システム</strong> でオンにします。すると、あるコンピューターが別のコンピューターからアップロードされた内容をビルドします。NiCo Tray が新しい状態を取得し、Validator で確認してから更新サービスを開始します。<strong>新しいバージョンを有効にする</strong> で、すぐに有効にするか次回起動時にするかを選びます。<strong>パスワードなしで開始</strong> をオンにすると、パスワードを尋ねません。いつ確認するかはコンピューターごとに <strong>設定 → NiCo 設定</strong> で決めます。</p>
           <ul class="help-list">
             <li><strong>クリックしたときだけ確認</strong> – メニューの <strong>今すぐ更新を確認</strong> からのみ</li>
@@ -222,7 +222,7 @@
           </ul>
           <p>アップデートが始まると、NiCo Tray は <strong>アップデート中 – アイコンが黄色に点滅している間は電源を切らないでください。</strong> と通知し、<strong>完了後にシャットダウン</strong> ボタンを表示します。NiCo Tray がインストールできない場合は、通知が理由（未保存の変更や Validator の指摘など）を示します。更新中にコンピューターの電源が切られた場合は、次のログイン時に NiCo Tray がそれを伝え、<strong>アップデートを再インストール</strong> を提案します。</p>
           <div class="note">
-            <p>GNOME は AppIndicator 拡張機能がないとパネルにアイコンを表示しません。拡張機能がなくても通知は届きますが、メニューは使えません。その場合、パネルのデスクトップのセクションに <strong>AppIndicator を追加</strong> ボタンが表示されます。</p>
+            <p>GNOME は AppIndicator 拡張機能がないとパネルにアイコンを表示しません。拡張機能がないと NiCo Tray は通知を出して終了します。その場合、パネルのデスクトップのセクションに <strong>AppIndicator を追加</strong> ボタンが表示されます。</p>
           </div>
         </div>
       </section>

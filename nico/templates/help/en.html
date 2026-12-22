@@ -216,7 +216,7 @@
             <li><strong>Yellow, steady:</strong> a new version is built and becomes active at the next start. <strong>Switch now</strong> in the menu activates it right away</li>
             <li><strong>Red:</strong> the last rebuild or update failed</li>
           </ul>
-          <p><strong>No icon to be seen?</strong> Not every desktop shows such icons by itself. <strong>GNOME</strong> needs the AppIndicator extension (in the panel under Desktop: <strong>Add AppIndicator</strong>, after the rebuild switch it on in the Extensions app). On <strong>XFCE</strong> the panel item “Status Tray” has to be in the panel (right-click the panel → Add New Items), on <strong>COSMIC</strong> the applet “Status area” (Settings → Desktop → Panel). Without the icon NiCo Tray still runs: its notifications arrive, and you open NiCo from the application menu.</p>
+          <p><strong>No icon to be seen?</strong> Not every desktop shows such icons by itself. <strong>GNOME</strong> needs the AppIndicator extension (in the panel under Desktop: <strong>Add AppIndicator</strong>, after the rebuild switch it on in the Extensions app). On <strong>XFCE</strong> the panel item “Status Tray” has to be in the panel (right-click the panel → Add New Items), on <strong>COSMIC</strong> the applet “Status area” (Settings → Desktop → Panel). Without the icon NiCo Tray quits with a notification. NiCo itself works as usual; you then fetch updates from the remote repository by hand in NiCo.</p>
           <p>Switch on <strong>Updates from the remote repository</strong> in the panel under <strong>Nix &amp; System</strong>. A computer then builds what another one uploaded: NiCo Tray fetches the new state, has the Validator check it and starts the update service. <strong>Activate the new version</strong> chooses whether it applies right away or at the next start; with <strong>Start without a password</strong> the computer does not ask for the password. When to check is set by each computer itself, under <strong>Settings → NiCo settings</strong>:</p>
           <ul class="help-list">
             <li><strong>Check only on click</strong> – only through <strong>Check for updates now</strong> in the menu</li>
@@ -225,7 +225,7 @@
           </ul>
           <p>When an update starts, NiCo Tray says <strong>Update running – do not switch off while the icon blinks yellow</strong>, with the button <strong>Shut down afterwards</strong>. If NiCo Tray cannot install, the notification gives the reason, e.g. unsaved changes or a Validator finding. If the computer was switched off during an update, NiCo Tray says so at the next login and offers <strong>Install the update again</strong>.</p>
           <div class="note">
-            <p>GNOME shows panel icons only with the AppIndicator extension. Without it the notifications arrive, the menu does not. The panel then shows the button <strong>Add AppIndicator</strong> in the desktop section.</p>
+            <p>GNOME shows panel icons only with the AppIndicator extension. Without it NiCo Tray quits with a notification. The panel then shows the button <strong>Add AppIndicator</strong> in the desktop section.</p>
           </div>
         </div>
       </section>

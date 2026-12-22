@@ -216,7 +216,7 @@
             <li><strong>Gelb ruhig:</strong> eine neue Version ist gebaut und wird mit dem nächsten Start aktiv. <strong>Jetzt umstellen</strong> im Menü aktiviert sie sofort</li>
             <li><strong>Rot:</strong> der letzte Rebuild oder das letzte Update ist fehlgeschlagen</li>
           </ul>
-          <p><strong>Kein Symbol zu sehen?</strong> Nicht jeder Desktop zeigt solche Symbole von sich aus. <strong>GNOME</strong> braucht die Erweiterung AppIndicator (im Panel unter Desktop: <strong>AppIndicator hinzufügen</strong>, nach dem Rebuild in der App „Erweiterungen“ einschalten). Bei <strong>XFCE</strong> gehört das Panel-Element „Statusbereich“ in die Leiste (Rechtsklick auf die Leiste → Neue Elemente hinzufügen), bei <strong>COSMIC</strong> das Applet „Statusbereich“ (Einstellungen → Desktop → Leiste). Ohne Symbol läuft NiCo Tray trotzdem: die Meldungen kommen an, NiCo öffnest du über das Anwendungsmenü.</p>
+          <p><strong>Kein Symbol zu sehen?</strong> Nicht jeder Desktop zeigt solche Symbole von sich aus. <strong>GNOME</strong> braucht die Erweiterung AppIndicator (im Panel unter Desktop: <strong>AppIndicator hinzufügen</strong>, nach dem Rebuild in der App „Erweiterungen“ einschalten). Bei <strong>XFCE</strong> gehört das Panel-Element „Statusbereich“ in die Leiste (Rechtsklick auf die Leiste → Neue Elemente hinzufügen), bei <strong>COSMIC</strong> das Applet „Statusbereich“ (Einstellungen → Desktop → Leiste). Ohne Symbol beendet sich NiCo Tray mit einer Meldung. NiCo selbst arbeitet normal; Updates vom Remote-Repository holst du dann von Hand in NiCo.</p>
           <p><strong>Updates vom Remote-Repository</strong> schaltest du im Panel unter <strong>Nix &amp; System</strong> ein. Ein Rechner baut dann, was ein anderer Rechner hochgeladen hat: NiCo Tray holt den neuen Stand, lässt den Validator prüfen und startet den Update-Dienst. <strong>Neue Version aktivieren</strong> wählt, ob sie sofort oder erst beim nächsten Start gilt; mit <strong>Ohne Passwort starten</strong> fragt der Rechner dabei nicht nach dem Passwort. Wann gesucht wird, stellt jeder Rechner selbst ein, unter <strong>Einstellungen → NiCo-Einstellungen</strong>:</p>
           <ul class="help-list">
             <li><strong>Nur auf Klick suchen</strong> – nur über <strong>Jetzt nach Updates suchen</strong> im Menü</li>
@@ -225,7 +225,7 @@
           </ul>
           <p>Beim Start eines Updates meldet NiCo Tray <strong>Update läuft – nicht ausschalten, solange das Symbol gelb blinkt</strong>, mit dem Knopf <strong>Danach herunterfahren</strong>. Kann NiCo Tray nicht installieren, nennt die Meldung den Grund, z.&nbsp;B. ungespeicherte Änderungen oder ein Fund des Validators. Wurde der Rechner während eines Updates ausgeschaltet, sagt NiCo Tray das bei der nächsten Anmeldung und bietet <strong>Update erneut installieren</strong> an.</p>
           <div class="note">
-            <p>GNOME zeigt Symbole in der Leiste nur mit der Erweiterung AppIndicator. Ohne sie kommen die Meldungen an, das Menü aber nicht. Im Panel steht dann im Desktop-Abschnitt der Knopf <strong>AppIndicator hinzufügen</strong>.</p>
+            <p>GNOME zeigt Symbole in der Leiste nur mit der Erweiterung AppIndicator. Ohne sie beendet sich NiCo Tray mit einer Meldung. Im Panel steht dann im Desktop-Abschnitt der Knopf <strong>AppIndicator hinzufügen</strong>.</p>
           </div>
         </div>
       </section>

@@ -200,7 +200,7 @@
   "field.gnomeIndicatorHint": "GNOME zeigt das Symbol von NiCo Tray nur mit der Erweiterung AppIndicator.",
   "field.gnomeIndicatorBtn": "AppIndicator hinzufügen",
   "field.gnomeIndicatorAdded": "Hinzugefügt – nach dem Rebuild in der App „Erweiterungen“ einschalten.",
-  "field.gnomeIndicatorInfo": "Ohne die Erweiterung kommen die Meldungen von NiCo Tray an, das Menü (Updates suchen, installieren, umstellen) aber nicht. Der Knopf trägt das Paket gnomeExtensions.appindicator in die Programmliste ein. Ist die Erweiterung schon anders eingebunden (Home Manager, Nix-Brick), kann dieser Hinweis trotzdem stehen – der Validator erkennt das.",
+  "field.gnomeIndicatorInfo": "Ohne die Erweiterung beendet sich NiCo Tray mit einer Meldung; Updates vom Remote-Repository holst du dann von Hand in NiCo. Der Knopf trägt das Paket gnomeExtensions.appindicator in die Programmliste ein. Ist die Erweiterung schon anders eingebunden (Home Manager, Nix-Brick), kann dieser Hinweis trotzdem stehen – der Validator erkennt das.",
   "autoUpgrade.needLink": "Wirkt erst, wenn /etc/nixos auf dieses Config-Verzeichnis zeigt: {0}.",
   "autoUpgrade.needRemote": "Wirkt erst, wenn die Config unter Versionierung steht und ein Remote-Repository hat.",
 
@@ -1930,7 +1930,7 @@
   "validator.rule.gnome_tray_appindicator.label": "NiCo Tray unter GNOME",
   "validator.rule.gnome_tray_appindicator.desc": "Meldet GNOME mit Updates vom Remote-Repository ohne die Erweiterung AppIndicator – ohne sie zeigt GNOME das Symbol von NiCo Tray nicht.",
   "validator.f.gnome_tray_appindicator": "GNOME: NiCo Tray braucht die Erweiterung AppIndicator.",
-  "validator.d.gnome_tray_appindicator": "GNOME zeigt Symbole in der Leiste nur mit einer Erweiterung. Ohne sie kommen die Meldungen von NiCo Tray an, das Menü (Updates suchen, installieren, umstellen) aber nicht. Abhilfe: im Panel unter Programme das Paket gnomeExtensions.appindicator hinzufügen, nach dem Rebuild in der App „Erweiterungen“ einschalten.",
+  "validator.d.gnome_tray_appindicator": "GNOME zeigt Symbole in der Leiste nur mit einer Erweiterung. Ohne sie beendet sich NiCo Tray mit einer Meldung; NiCo selbst arbeitet normal, Updates vom Remote-Repository holst du dann von Hand in NiCo. Abhilfe: im Panel unter Programme das Paket gnomeExtensions.appindicator hinzufügen, nach dem Rebuild in der App „Erweiterungen“ einschalten.",
   "field.bootConfigLimitHint": "(configurationLimit)",
   "admin.symlinkRetarget": "Symlink umstellen",
   "symlink.retargetConfirm": "/etc/nixos zeigt auf {0}. Auf dieses Verzeichnis ({1}) umstellen? /etc/nixos.bak mit dem Original bleibt, wie es ist.",

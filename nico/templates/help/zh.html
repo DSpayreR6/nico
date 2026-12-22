@@ -213,7 +213,7 @@
             <li><strong>黄色常亮：</strong>新版本已构建，下次启动时生效。菜单中的 <strong>立即切换</strong> 可立即启用</li>
             <li><strong>红色：</strong>上次 rebuild 或更新失败</li>
           </ul>
-          <p><strong>看不到图标？</strong> 并非每个桌面都会自动显示这类图标。<strong>GNOME</strong> 需要 AppIndicator 扩展（在面板的“桌面”中点击 <strong>添加 AppIndicator</strong>，rebuild 后在“扩展”应用中启用）。在 <strong>XFCE</strong> 中，需要把面板项目“状态托盘”加入面板（右键点击面板 → 添加新项目）；在 <strong>COSMIC</strong> 中添加小程序“状态区域”（设置 → 桌面 → 面板）。没有图标时 NiCo Tray 依然运行：通知照常到达，NiCo 可从应用程序菜单打开。</p>
+          <p><strong>看不到图标？</strong> 并非每个桌面都会自动显示这类图标。<strong>GNOME</strong> 需要 AppIndicator 扩展（在面板的“桌面”中点击 <strong>添加 AppIndicator</strong>，rebuild 后在“扩展”应用中启用）。在 <strong>XFCE</strong> 中，需要把面板项目“状态托盘”加入面板（右键点击面板 → 添加新项目）；在 <strong>COSMIC</strong> 中添加小程序“状态区域”（设置 → 桌面 → 面板）。没有图标时，NiCo Tray 会发出通知后退出。NiCo 本身照常工作；远程仓库的更新需在 NiCo 中手动获取。</p>
           <p>在面板的 <strong>Nix 与系统</strong> 中开启 <strong>从远程仓库更新</strong>。这样一台电脑会构建另一台电脑上传的内容：NiCo Tray 获取新状态，交由 Validator 检查，然后启动更新服务。<strong>启用新版本</strong> 决定立即生效还是下次启动时生效；开启 <strong>无需密码启动</strong> 后，电脑不会询问密码。何时检查由每台电脑自己在 <strong>设置 → NiCo 设置</strong> 中设定：</p>
           <ul class="help-list">
             <li><strong>仅在点击时检查</strong>——只通过菜单中的 <strong>立即检查更新</strong></li>
@@ -222,7 +222,7 @@
           </ul>
           <p>更新开始时，NiCo Tray 会提示 <strong>正在更新——图标黄色闪烁时请勿关机</strong>，并提供 <strong>完成后关机</strong> 按钮。如果 NiCo Tray 无法安装，通知会说明原因，例如有未保存的更改或 Validator 的发现。如果更新期间电脑被关闭，NiCo Tray 会在下次登录时提示，并提供 <strong>重新安装更新</strong>。</p>
           <div class="note">
-            <p>GNOME 只有安装 AppIndicator 扩展后才会在面板上显示图标。没有它，通知可以到达，菜单却不行。此时面板的桌面部分会显示 <strong>添加 AppIndicator</strong> 按钮。</p>
+            <p>GNOME 只有安装 AppIndicator 扩展后才会在面板上显示图标。没有它，NiCo Tray 会发出通知后退出。此时面板的桌面部分会显示 <strong>添加 AppIndicator</strong> 按钮。</p>
           </div>
         </div>
       </section>

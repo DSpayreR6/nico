@@ -2661,8 +2661,8 @@ def _rule_gnome_tray_appindicator(nixos_dir: str, config: dict, is_flake: bool,
                                   host: str | None = None) -> list[Finding]:
     """GNOME + updates from the remote repository, no AppIndicator extension
     (manifest N5, Martin 2026-12-20). GNOME shows no tray icons by itself;
-    NiCo Tray then still sends its notifications, but the menu (search,
-    install, switch now) is out of reach. Only together with the updates -
+    NiCo Tray then finds no tray and quits with a notification (app.no_tray),
+    so updates from the remote have to be fetched by hand in NiCo. Only together with the updates -
     any other GNOME user would be bothered for nothing. A hint, never more:
     a warning would stop the update itself (update.install). Any mention of
     "appindicator" counts - package, Home Manager, a Nix-Brick.
@@ -2675,9 +2675,9 @@ def _rule_gnome_tray_appindicator(nixos_dir: str, config: dict, is_flake: bool,
         severity="info",
         message="GNOME: NiCo Tray braucht die Erweiterung AppIndicator.",
         message_key="validator.f.gnome_tray_appindicator",
-        detail="GNOME zeigt Symbole in der Leiste nur mit einer Erweiterung. Ohne sie kommen "
-               "die Meldungen von NiCo Tray an, das Menü (Updates suchen, installieren, "
-               "umstellen) aber nicht. Abhilfe: im Panel unter Programme das Paket "
+        detail="GNOME zeigt Symbole in der Leiste nur mit einer Erweiterung. Ohne sie beendet "
+               "sich NiCo Tray mit einer Meldung; NiCo selbst arbeitet normal, Updates vom "
+               "Remote-Repository holst du dann von Hand in NiCo. Abhilfe: im Panel unter Programme das Paket "
                "gnomeExtensions.appindicator hinzufügen, nach dem Rebuild in der App "
                "„Erweiterungen“ einschalten.",
         detail_key="validator.d.gnome_tray_appindicator",
