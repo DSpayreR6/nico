@@ -249,7 +249,9 @@ function syncDesktopConflicts(multi, des) {
     const blocked = DE_CONFLICTS.some(([a, b]) =>
       (cb.value === a && des.includes(b)) || (cb.value === b && des.includes(a)));
     cb.disabled = blocked && !cb.checked;
-    if (blocked) conflict = true;
+    // Hint only when both are ticked: one ticked is fine (Martin, VM
+    // 2026-12-22 – the hint used to show as soon as one of them was).
+    if (blocked && cb.checked) conflict = true;
   });
   document.getElementById('desktop-conflict-hint')?.classList.toggle('hidden', !(multi && conflict));
 }
