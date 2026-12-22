@@ -19,6 +19,7 @@
 - Closing NiCo no longer brings up the first-run setup in the open page; the page now shows that NiCo has been quit
 - An open page notices when NiCo was quit or crashed and says which, instead of staying as if nothing had happened
 - Detaching a config also removes NiCo's lines for updates from the remote repository – the update service, its activation and the rule that starts them without a password – instead of leaving them in a config NiCo no longer looks after
+- Without a flake, switching configuration.nix from text mode to the panel no longer asks to restructure a file NiCo wrote itself: its own line importing hardware-configuration.nix is recognised again instead of becoming a Nix-Brick
 - Switches with an ⓘ flip again when clicked: since 0.29.0 a click on 50 of them (SSH, Home Manager, Nix, Hardware, Virtualisation and others) opened the info window instead
 
 ## 0.30.0 (2026-12-20)

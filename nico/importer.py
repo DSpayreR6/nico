@@ -927,6 +927,18 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
         _mark('services.displayManager.autoLogin.enable')
         _mark('services.xserver.displayManager.autoLogin.enable')
 
+    # The generator's own `imports = [ ./hardware-configuration.nix ];`
+    # (_hardware_import_lines). Unrecognised, it became a brick "imports", the
+    # generator then skipped its line, and Text → Panel asked every time
+    # (manifest Offen #9). Only this one entry: anything else stays a brick.
+    # In flake mode the generator writes no such line; fidelity.settle then
+    # finds it missing and rescues it as a brick, as before.
+    _imp = kv.get('imports')
+    if _imp is not None and re.fullmatch(
+            r'\[\s*\./hardware-configuration\.nix\s*\]', _imp.strip()):
+        r['hardware_config'] = True
+        consumed.add('imports')
+
     # ── System-Programme ──────────────────────────────────────────────────────
     b('steam',    'programs.steam.enable')
     # The generator always writes `binfmt = true`. A config that says
