@@ -237,22 +237,16 @@ function syncDesktopChoice() {
   syncGnomeIndicatorHint();
 }
 
-// Pairs NixOS refuses together – mirrors validator.DESKTOP_CONFLICTS (pair
+// Pairs NixOS refuses together - mirrors validator.DESKTOP_CONFLICTS (pair
 // check 2026-12-22: GNOME and Cinnamon both set NIX_GSETTINGS_OVERRIDES_DIR).
-// The other one cannot be ticked once one is; a file that has both (by hand,
-// imported) keeps both ticked, and the hint says to untick one.
+// Both can be ticked; the hint appears only then, and the Validator rule
+// desktop_conflict stops the rebuild. No greyed-out box: it gave no reason
+// (Martin, 2026-12-22). The rule also sees a pair split over the shared
+// files and a host's own, which one form cannot.
 const DE_CONFLICTS = [['gnome', 'cinnamon']];
 
 function syncDesktopConflicts(multi, des) {
-  let conflict = false;
-  document.querySelectorAll('.de-check').forEach(cb => {
-    const blocked = DE_CONFLICTS.some(([a, b]) =>
-      (cb.value === a && des.includes(b)) || (cb.value === b && des.includes(a)));
-    cb.disabled = blocked && !cb.checked;
-    // Hint only when both are ticked: one ticked is fine (Martin, VM
-    // 2026-12-22 – the hint used to show as soon as one of them was).
-    if (blocked && cb.checked) conflict = true;
-  });
+  const conflict = DE_CONFLICTS.some(([a, b]) => des.includes(a) && des.includes(b));
   document.getElementById('desktop-conflict-hint')?.classList.toggle('hidden', !(multi && conflict));
 }
 

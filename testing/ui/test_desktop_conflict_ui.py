@@ -1,14 +1,14 @@
-"""Browser-Test: GNOME und Cinnamon lassen sich nicht zusammen ankreuzen
-(Martin, VM 2026-12-22: der Rebuild brach ab, beide setzen
-NIX_GSETTINGS_OVERRIDES_DIR).
+"""Browser-Test: GNOME und Cinnamon zusammen angekreuzt – Hinweis, keine
+Sperre (Martin, VM 2026-12-22: der Rebuild brach ab, beide setzen
+NIX_GSETTINGS_OVERRIDES_DIR; ein gesperrter Kasten ohne Begründung
+verwirrte, der Hinweis gehört nur zu beiden).
 
 Geprüft:
-  1. „Mehrere …“, GNOME angekreuzt: Cinnamon gesperrt, kein Hinweis (einer
-     allein ist in Ordnung, Martin 2026-12-22), die übrigen Desktops frei.
-  2. GNOME wieder ab: Cinnamon frei, Hinweis weg; umgekehrt genauso.
-  3. Eine Datei mit beiden (von Hand, Import): beide bleiben angekreuzt und
-     abwählbar, der Hinweis sagt, einen abzuwählen.
-  4. Einzelauswahl: kein Hinweis.
+  1. „Mehrere …“, GNOME angekreuzt: nichts gesperrt, kein Hinweis.
+  2. Cinnamon dazu: beide an, Hinweis sichtbar mit Text.
+  3. Cinnamon wieder ab: Hinweis weg (der gemeldete Fall); umgekehrt genauso.
+  4. Eine Datei mit beiden (von Hand, Import): beide angekreuzt, Hinweis.
+  5. Einzelauswahl: kein Hinweis.
 
 Läuft mit der Wegwerf-Config von make_test_config.py (Profil standard).
 """
@@ -69,37 +69,34 @@ try:
     tick("gnome")
     s = state()
     check("GNOME an", s["gnome"]["on"])
-    check("Cinnamon gesperrt", s["cinnamon"]["off"] and not s["cinnamon"]["on"])
+    locked = [k for k, v in s.items() if isinstance(v, dict) and v["off"]]
+    check("kein Desktop gesperrt", not locked, locked)
     check("kein Hinweis, solange nur einer angekreuzt ist", not s["hint"])
-    free = [k for k in ("kde", "xfce", "cosmic", "i3", "sway", "hyprland") if s[k]["off"]]
-    check("übrige Desktops frei", not free, free)
-    tick("cinnamon")
-    check("Klick auf Cinnamon kreuzt nicht an", not state()["cinnamon"]["on"])
 
-    print("\n2. Wieder abgewählt, dann umgekehrt")
-    tick("gnome")
-    s = state()
-    check("Cinnamon frei, Hinweis weg", not s["cinnamon"]["off"] and not s["hint"])
+    print("\n2. Cinnamon dazu")
     tick("cinnamon")
     s = state()
-    check("Cinnamon an, GNOME gesperrt, kein Hinweis",
-          s["cinnamon"]["on"] and s["gnome"]["off"] and not s["hint"])
+    check("beide an", s["gnome"]["on"] and s["cinnamon"]["on"])
+    check("Hinweis sichtbar und mit Text", s["hint"] and "Cinnamon" in s["text"], s["text"][:60])
+
+    print("\n3. Wieder abgewählt, dann umgekehrt")
+    tick("cinnamon")
+    s = state()
+    check("Cinnamon ab: Hinweis weg", not s["cinnamon"]["on"] and not s["hint"])
+    tick("cinnamon"); tick("gnome")
+    s = state()
+    check("GNOME ab, Cinnamon an: kein Hinweis", s["cinnamon"]["on"] and not s["gnome"]["on"] and not s["hint"])
     tick("cinnamon")
 
-    print("\n3. Datei mit beiden")
+    print("\n4. Datei mit beiden")
     d.execute_script("setDesktopData({desktop_environment: 'multi', "
                      "desktop_environments: ['gnome', 'cinnamon'], display_manager: 'sddm'});")
     time.sleep(0.2)
     s = state()
     check("beide angekreuzt", s["gnome"]["on"] and s["cinnamon"]["on"])
-    check("beide abwählbar", not s["gnome"]["off"] and not s["cinnamon"]["off"])
     check("Hinweis sichtbar", s["hint"])
-    tick("cinnamon")
-    s = state()
-    check("Cinnamon abgewählt, jetzt gesperrt", not s["cinnamon"]["on"] and s["cinnamon"]["off"])
-    check("Hinweis nach dem Abwählen weg", not s["hint"])
 
-    print("\n4. Einzelauswahl")
+    print("\n5. Einzelauswahl")
     d.execute_script("setDesktopData({desktop_environment: 'gnome'});")
     time.sleep(0.2)
     check("kein Hinweis", not state()["hint"])

@@ -13,7 +13,8 @@ Geprüft wird:
   2. Einlesen: die Zeile wird als Teil der Auswahl erkannt (kein
      Nix-Brick), erneutes Schreiben ergibt dieselbe Datei.
   3. Validator desktop_conflict: GNOME + Cinnamon (beide Pfade) ist ein
-     Fehler, andere Paare nicht.
+     Fehler, andere Paare nicht; auch verteilt auf gemeinsame Datei und
+     Host-Datei, nur für diesen Host.
   4. Panel und Validator kennen dieselben Paare; Texte in allen Sprachen.
 
 Die Paare selbst gegen NixOS: test_option_paths.py --nixpkgs (vor jedem
@@ -88,6 +89,20 @@ for label, (body, expect) in CASES.items():
               and found[0].params == ["GNOME", "Cinnamon"], found)
     else:
         check(f"{label}: nichts", not found, found)
+# Split over two files (Martin, 2026-12-22): GNOME in the shared root
+# file, Cinnamon in one host's own. One panel form sees only one of them;
+# the rule sees both for that host and nothing for the other host.
+d = Path(tempfile.mkdtemp(prefix="nico-val-"))
+(d / "flake.nix").write_text("{ outputs = { ... }: { }; }\n", encoding="utf-8")
+(d / "configuration.nix").write_text("{ pkgs, ... }:\n{\n" + G + "}\n", encoding="utf-8")
+for h, body in (("pc", C_NEW), ("laptop", "")):
+    (d / "hosts" / h).mkdir(parents=True)
+    (d / "hosts" / h / "configuration.nix").write_text("{ ... }:\n{\n" + body + "}\n", encoding="utf-8")
+found = validator._rule_desktop_conflict(str(d), {}, True, host="pc")
+check("gemeinsam GNOME + Host pc Cinnamon: Fehler für pc",
+      len(found) == 1 and found[0].severity == "error", found)
+found = validator._rule_desktop_conflict(str(d), {}, True, host="laptop")
+check("Host laptop ohne Cinnamon: nichts", not found, found)
 check("Regel steht im Katalog und hat eine Funktion",
       "desktop_conflict" in validator.RULE_MAP and "desktop_conflict" in validator._RULE_FNS)
 

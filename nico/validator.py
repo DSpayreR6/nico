@@ -2608,8 +2608,9 @@ def _desktops_on(nixos_dir: str, host: str | None) -> "set[str]":
 def _rule_desktop_conflict(nixos_dir: str, config: dict, is_flake: bool,
                            host: str | None = None) -> list[Finding]:
     """Two desktops NixOS refuses together (Martin, VM 2026-12-22: GNOME and
-    Cinnamon). The panel does not let them be ticked together; this catches
-    a config written by hand or imported."""
+    Cinnamon). The panel lets both be ticked and only says so; this stops
+    the rebuild - also for a pair split over the shared files and a host's
+    own, and for a config written by hand or imported."""
     on = _desktops_on(nixos_dir, host)
     names = {"gnome": "GNOME", "cinnamon": "Cinnamon"}
     out = []
