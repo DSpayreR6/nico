@@ -1,6 +1,6 @@
 # NiCo – NixOS Configurator
 
-NiCo is a program for managing your NixOS configuration. It runs locally in your browser and works directly on your real `.nix` files — no database, no intermediate format, nothing hidden. Whatever NiCo writes stays plain Nix that works without it.
+NiCo (NixOS Configurator) is a local, browser-based GUI for editing and building your NixOS configuration – `configuration.nix`, flakes and Home Manager. It works directly on your real `.nix` files — no database, no intermediate format, nothing hidden. Whatever NiCo writes stays plain Nix that works without it.
 
 You can edit your configuration in two ways, and switch between them per file — before the panel would rewrite a file, NiCo shows what would change and asks:
 
@@ -113,7 +113,7 @@ NiCo edits real files, so it is built to never lose what is in them.
 
 ## Requirements
 
-- NixOS
+- NixOS on `x86_64-linux` or `aarch64-linux`
 - A browser
 - Git – recommended: without it there are no checkpoints and the time machine's *Config* side stays empty; before an import or a restructure NiCo makes a ZIP backup instead. A fresh NixOS install has none; add `programs.git.enable = true;` to your config by hand and rebuild
 
@@ -302,6 +302,9 @@ including moves from the unstable to the stable channel and back.
   (see the help on making it panel-ready).
 - NiCo runs on NixOS and edits the config of the machine it runs on and its
   sibling hosts; it does not deploy to remote machines.
+- A config that builds can still lock you out – a wrong password, a missing
+  user in a group you need. The way back is the previous generation in the
+  boot menu (or *Use this generation* in the time machine).
 
 Contributions, bug reports, and feedback are welcome.
 
