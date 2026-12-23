@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### New Features
+
+- Import from a repository (GitHub, GitLab, Codeberg or an own address) – for one more machine, at the first start and in the admin area under "Transfer the config". NiCo checks the connection first, fetches into a directory of its own inside the config, checks that it holds a config Nix can read and only then swaps it in – an existing config is backed up as ZIP with its checkpoints first. The files arrive unchanged, with checkpoints, remote and branch, so uploading and downloading work right away. Help 5.6 explains it, including public repositories over HTTPS, deploy keys and passphrases
+- The start dialog lists the four ways a config comes in as rows with ⓘ – this machine, a directory, a ZIP backup, a repository
+- The hardware dialog offers "New host …" when the config has no host for this machine yet (with a flake.nix NiCo manages), prefilled with this machine's name
+- A repository address pasted from the browser (https://github.com/name/repo) becomes the SSH address, in the remote dialog too; an address ending in .git stays as it is
+
 ## 0.32.0 (2026-12-23)
 
 ### New Features

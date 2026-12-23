@@ -110,12 +110,44 @@
         </div>
       </div>
 
-      <div class="confirm-buttons" id="import-main-buttons">
-        <button id="import-look-btn" class="btn-primary" data-i18n="import.lookEtc"></button>
-        <button id="import-apply-btn" class="btn-primary hidden" data-i18n="import.apply"></button>
-        <button id="import-manual-btn" data-i18n="import.manualBtn"></button>
-        <button id="import-zip-btn" data-i18n="admin.zipImport"></button>
-        <button id="import-skip-btn" data-i18n="import.skip"></button>
+      <!-- Where the config comes from: one row per way, label with ⓘ, the
+           button on the right - the admin rows (Martin, 2026-12-23: four
+           ways no longer fit as a row of buttons). -->
+      <div id="import-main-buttons" class="import-sources">
+        <div class="settings-action-row">
+          <span class="settings-label">
+            <span data-i18n="import.srcEtc">Dieser Rechner (/etc/nixos)</span>
+            <button type="button" class="info-tip" data-tip="import.srcEtcInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+          </span>
+          <span class="settings-buttons">
+            <button type="button" id="import-look-btn" class="btn-primary btn-small" data-i18n="import.lookEtc"></button>
+            <button type="button" id="import-apply-btn" class="btn-primary btn-small hidden" data-i18n="import.apply"></button>
+          </span>
+        </div>
+        <div class="settings-action-row">
+          <span class="settings-label">
+            <span data-i18n="import.srcDir">Ein Verzeichnis</span>
+            <button type="button" class="info-tip" data-tip="import.srcDirInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+          </span>
+          <button type="button" id="import-manual-btn" class="btn-secondary btn-small" data-i18n="import.manualBtn"></button>
+        </div>
+        <div class="settings-action-row">
+          <span class="settings-label">
+            <span data-i18n="import.srcZip">Eine ZIP-Sicherung</span>
+            <button type="button" class="info-tip" data-tip="import.srcZipInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+          </span>
+          <button type="button" id="import-zip-btn" class="btn-secondary btn-small" data-i18n="admin.zipImport"></button>
+        </div>
+        <div class="settings-action-row">
+          <span class="settings-label">
+            <span data-i18n="import.srcGit">Ein Git-Repository</span>
+            <button type="button" class="info-tip" data-tip="import.srcGitInfo" data-help="k5-6" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+          </span>
+          <button type="button" id="import-git-btn" class="btn-secondary btn-small" data-i18n="import.gitBtn"></button>
+        </div>
+        <div class="confirm-buttons import-sources-skip">
+          <button type="button" id="import-skip-btn" data-i18n="import.skip"></button>
+        </div>
       </div>
 
       <div id="import-manual-row" class="import-manual-row hidden">
@@ -2580,6 +2612,14 @@
                 <button type="button" class="info-tip" data-tip="admin.importHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
               </span>
               <button type="button" id="admin-import-btn" class="action-btn btn-red btn-small"
+                      data-i18n="admin.adm.importBtn">Importieren</button>
+            </div>
+            <div class="settings-action-row">
+              <span class="settings-label">
+                <span data-i18n="admin.adm.gitImportLabel">Config aus einem Git-Repository</span>
+                <button type="button" class="info-tip" data-tip="import.srcGitInfo" data-help="k5-6" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+              </span>
+              <button type="button" id="admin-git-import-btn" class="action-btn btn-red btn-small"
                       data-i18n="admin.adm.importBtn">Importieren</button>
             </div>
             <div class="settings-action-row">

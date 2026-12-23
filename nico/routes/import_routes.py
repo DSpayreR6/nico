@@ -648,3 +648,114 @@ def register(app, ctx):
     # /api/import/from-path stood here, called by nothing. It would have
     # merged the fields of any file into the root configuration.nix
     # (revision 2026-11-10, T16).
+
+    # ------------------------------------------------------ repository import
+    # A config from a Git repository (Martin, 2026-12-21/23): a new machine
+    # takes the config another one uploaded. Unlike every other import the
+    # files arrive unchanged, with history and remote, and the local branch is
+    # git's own - the two separate histories of "ZIP + set a remote" cannot
+    # arise. The clone lands in importer.CLONE_DIR first and replaces the
+    # config only once it is known to hold one.
+
+    def _clone_url(body) -> str:
+        url = body.get("url")
+        url = url.strip() if isinstance(url, str) else ""
+        # A leading dash would be an option to git; a line break no address.
+        if not url or url.startswith("-") or any(c in url for c in "\r\n\0"):
+            return ""
+        return url
+
+    @app.route("/api/import/git/check", methods=["POST"])
+    def import_git_check():
+        """Can this machine read the repository? Read only (`git ls-remote`).
+        Also says whether the import would replace something, so the backup
+        question comes before anything is downloaded."""
+        if err := _check_csrf(): return err
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        url = _clone_url(request.get_json(silent=True) or {})
+        if not url:
+            return jsonify({"error": "ERR_INVALID_URL"}), 400
+        ok, code, raw = git_manager.test_remote_url(nixos_dir, url)
+        if not ok:
+            return jsonify({"ok": False, "error_code": code, "raw": raw})
+        from datetime import datetime as _dt
+        return jsonify({
+            "ok":           True,
+            "needs_backup": importer.has_config_files(nixos_dir),
+            "zip_name":     f"nixos-config-{_dt.now().strftime('%Y-%m-%d-%H%M%S')}.zip",
+        })
+
+    @app.route("/api/import/git/apply", methods=["POST"])
+    def import_git_apply():
+        """
+        Clone into CLONE_DIR, check it, then replace the config with it.
+          - no configuration.nix / flake.nix at the top: nothing changes
+          - files Nix cannot read: listed, taken only with accept_parse
+          - something to replace and not confirmed: nothing changes
+        Then checkpoint and ZIP of the old state (history included), the
+        swap, and the hardware question as after every import.
+        """
+        if err := _check_csrf(): return err
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        url = _clone_url(body)
+        if not url:
+            return jsonify({"error": "ERR_INVALID_URL"}), 400
+        confirmed    = body.get("confirmed") is True
+        accept_parse = body.get("accept_parse") is True
+
+        import shutil
+        root  = Path(nixos_dir).resolve()
+        clone = root / importer.CLONE_DIR
+        old   = importer.has_old_config(nixos_dir)
+        if importer.has_config_files(nixos_dir) and not confirmed:
+            return jsonify({"needs_backup_confirmation": True})
+
+        def _drop_clone():
+            shutil.rmtree(clone, ignore_errors=True)
+
+        _drop_clone()          # a leftover of an interrupted attempt
+        ok, code, raw = git_manager.clone_repo(url, str(clone), str(root))
+        if not ok:
+            _drop_clone()
+            return jsonify({"error": "ERR_CLONE_FAILED", "error_code": code, "raw": raw})
+
+        if not any((clone / n).is_file() for n in ("configuration.nix", "flake.nix")):
+            _drop_clone()
+            return jsonify({"error": "ERR_CLONE_NO_CONFIG"}), 400
+
+        if not accept_parse:
+            from .. import validator
+            broken = validator._rule_nix_parses(str(clone), {}, False)
+            if broken:
+                _drop_clone()
+                return jsonify({"needs_parse_confirmation": True,
+                                "files": [{"file": f.params[0], "detail": f.detail}
+                                          for f in broken]})
+
+        zip_name = ""
+        if old:
+            if (err := _backup_checkpoint(nixos_dir, "NiCo: backup before repository import")):
+                _drop_clone()
+                return jsonify({"error": err}), 500
+            try:
+                zip_name = importer.backup_to_zip(nixos_dir, whole=True)
+            except OSError as exc:
+                _drop_clone()
+                return jsonify({"error": "ERR_BACKUP_FAILED", "detail": str(exc)}), 500
+            _stash_hardware(nixos_dir)
+
+        try:
+            importer.replace_with_clone(root)
+        except OSError as exc:
+            # The old config is in the ZIP; the clone may be half moved.
+            return jsonify({"error": "ERR_CLONE_SWAP", "detail": str(exc),
+                            "zip_name": zip_name}), 500
+
+        from .hardware import decision_json
+        return jsonify({"success": True, "zip_name": zip_name,
+                        "hardware": decision_json(nixos_dir)})

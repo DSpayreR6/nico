@@ -40,6 +40,7 @@
             <a href="#k5-3">5.3 Dépôt distant et envoi</a>
             <a href="#k5-4">5.4 Fichiers externes et entretien de la gestion de versions</a>
             <a href="#k5-5">5.5 Configurer l’accès SSH</a>
+            <a href="#k5-6">5.6 Récupérer la configuration sur une nouvelle machine</a>
           </div>
         </li>
         <li>
@@ -380,7 +381,14 @@ ssh -T git@github.com
 # 5. Sur une nouvelle machine seulement : récupérer le dépôt (remplacer NAME et REPO)
 git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
           <p>Une clé, ce sont deux fichiers : <code>~/.ssh/id_ed25519</code> est secret, reste sur la machine et n’est jamais transmis ; <code>~/.ssh/id_ed25519.pub</code> est la partie publique. Seul son contenu – une ligne qui commence par <code>ssh-ed25519</code> – va sur GitHub : dans le dépôt sous Settings → Deploy keys avec « Allow write access » (pour ce dépôt seulement), ou dans ton compte sous Settings → SSH and GPG keys. Une clé que tu as conservée peut être copiée dans les deux fichiers ; ensuite, exécute l’étape 2. Si GitHub refuse (« Permission denied »), <code>ssh -vT git@github.com</code> affiche à « Offering public key » l’empreinte qui doit figurer sur GitHub ; si elle ne correspond pas, une nouvelle clé est le plus rapide. GitHub supprime les clés inutilisées depuis un an.</p>
-          <p>Quand le test répond « Hi …! You've successfully authenticated », clique sur <strong>Configurer</strong> à « Dépôt distant » dans NiCo : choisis la plateforme, saisis comme utilisateur ton nom GitHub (pas ton adresse e-mail) et le nom du dépôt. Sur une <strong>nouvelle machine</strong>, ne restaure pas une sauvegarde ZIP pour configurer le dépôt distant ensuite – cela donne deux historiques séparés, et l’envoi ou la récupération échoue. Récupère plutôt le dépôt avec l’étape 5, fais pointer le répertoire de la configuration de NiCo dessus, place le fichier matériel de cette machine dans son hôte et lance le rebuild.</p>
+          <p>Quand le test répond « Hi …! You've successfully authenticated », clique sur <strong>Configurer</strong> à « Dépôt distant » dans NiCo : choisis la plateforme, saisis comme utilisateur ton nom GitHub (pas ton adresse e-mail) et le nom du dépôt. Sur une <strong>nouvelle machine</strong>, ne restaure pas une sauvegarde ZIP pour configurer le dépôt distant ensuite – cela donne deux historiques séparés, et l’envoi ou la récupération échoue. Récupère plutôt le dépôt dans NiCo (5.6) ; l’étape 5 est le chemin sans NiCo.</p>
+        </div>
+        <div class="subchapter" id="k5-6">
+          <h3><span class="sub-num">5.6</span><span>Récupérer la configuration sur une nouvelle machine</span></h3>
+          <p>Une autre machine reçoit ta configuration depuis le dépôt où une première l’a envoyée. Au premier démarrage, choisis <strong>Un dépôt</strong> sous « D’où vient ta configuration ? » ; plus tard, le même chemin se trouve dans l’espace d’administration sous « Transférer la config ». Indique la plateforme, ton nom GitHub et le dépôt – ou colle l’adresse du navigateur sous « URL personnalisée » : NiCo en fait l’adresse SSH. <strong>Vérifier et récupérer</strong> ne fait d’abord que lire le dépôt ; si cela échoue, la raison s’affiche et rien ne change.</p>
+          <p>NiCo récupère le dépôt dans un répertoire à part à l’intérieur de la configuration (<code>.nico-clone</code>) et vérifie là qu’un <code>configuration.nix</code> ou un <code>flake.nix</code> se trouve en haut et que Nix peut lire chaque fichier. Ce n’est qu’ensuite qu’ils sont échangés. Si une configuration est déjà là, NiCo demande d’abord et la sauvegarde avec ses points de contrôle dans un fichier ZIP du répertoire de la configuration. Les fichiers arrivent tels quels, avec les points de contrôle, le dépôt distant et la branche – l’envoi et la récupération fonctionnent tout de suite.</p>
+          <p>Ensuite NiCo demande quel hôte est cette machine et y place son fichier matériel. S’il n’y en a pas encore, <strong>Nouvel hôte …</strong> l’ajoute dans <code>flake.nix</code> (seulement avec un <code>flake.nix</code> géré par NiCo). Au prochain rebuild, la machine prend le nom de cet hôte, <code>nixos</code> devient par exemple <code>nix-vm</code>. Si un utilisateur de la configuration existe déjà ici avec un autre numéro, le Validator le signale avant le build.</p>
+          <p>Pour l’accès : un dépôt privé a besoin d’une clé SSH (5.5). Un dépôt public se récupère aussi sans clé – saisis sous « URL personnalisée » l’adresse HTTPS qui se termine par <code>.git</code> (sur GitHub sous Code → HTTPS) ; l’envoi ne fonctionne pas avec elle. Une deploy key a besoin de « Allow write access », sinon la récupération fonctionne mais pas l’envoi. NiCo et NiCo Tray ne peuvent pas demander de phrase de passe : une clé avec phrase de passe ne fonctionne que si elle est chargée dans le ssh-agent ; sinon, laisse la phrase de passe vide en créant la clé.</p>
         </div>
       </section>
 
@@ -391,7 +399,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>Importer</span></h3>
-          <p>Importe une configuration NixOS depuis un répertoire ou un ZIP. Les champs reconnus sont repris et les fragments restants sont conservés dans un Nix-Brick. Si le répertoire de destination contient des fichiers, une sauvegarde précède l’import.</p>
+          <p>Importe une configuration NixOS depuis un répertoire ou un ZIP – ou la récupère depuis un dépôt (5.6). Les champs reconnus sont repris et les fragments restants sont conservés dans un Nix-Brick. Si le répertoire de destination contient des fichiers, une sauvegarde précède l’import.</p>
         </div>
 
         <div class="subchapter">

@@ -40,6 +40,7 @@
             <a href="#k5-3">5.3 リモートリポジトリとアップロード</a>
             <a href="#k5-4">5.4 設定外のファイルとバージョン管理の保守</a>
             <a href="#k5-5">5.5 SSH アクセスの設定</a>
+            <a href="#k5-6">5.6 新しいマシンに設定を取得する</a>
           </div>
         </li>
         <li>
@@ -380,7 +381,14 @@ ssh -T git@github.com
 # 5. 新しいマシンのみ: リポジトリを取得 (NAME と REPO を置き換える)
 git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
           <p>鍵は 2 つのファイルです。<code>~/.ssh/id_ed25519</code> は秘密で、マシンから出さず誰にも渡しません。<code>~/.ssh/id_ed25519.pub</code> が公開部分です。GitHub に登録するのはその内容（<code>ssh-ed25519</code> で始まる 1 行）だけです。リポジトリの Settings → Deploy keys で「Allow write access」を付ける（そのリポジトリ専用）か、アカウントの Settings → SSH and GPG keys に登録します。保存してある鍵は 2 つのファイルにコピーし、手順 2 を実行すれば使えます。GitHub に拒否された場合（「Permission denied」）、<code>ssh -vT git@github.com</code> の「Offering public key」に GitHub 側に登録されているべきフィンガープリントが表示されます。一致しなければ新しい鍵を作るのが早道です。GitHub は 1 年間使われていない鍵を削除します。</p>
-          <p>テストで「Hi …! You've successfully authenticated」と出たら、NiCo の「リモートリポジトリ」で <strong>設定</strong> を押し、プラットフォームを選び、ユーザーに GitHub の名前（メールアドレスではなく）とリポジトリ名を入力します。<strong>新しいマシン</strong>では、ZIP バックアップを戻してからリモートを設定しないでください。履歴が 2 つに分かれ、ダウンロードやアップロードが失敗します。代わりに手順 5 でリポジトリを取得し、NiCo の設定ディレクトリをそこに向け、このマシンのハードウェアファイルをそのホストに置いて rebuild します。</p>
+          <p>テストで「Hi …! You've successfully authenticated」と出たら、NiCo の「リモートリポジトリ」で <strong>設定</strong> を押し、プラットフォームを選び、ユーザーに GitHub の名前（メールアドレスではなく）とリポジトリ名を入力します。<strong>新しいマシン</strong>では、ZIP バックアップを戻してからリモートを設定しないでください。履歴が 2 つに分かれ、ダウンロードやアップロードが失敗します。代わりに NiCo でリポジトリを取得します（5.6）。手順 5 は NiCo を使わない方法です。</p>
+        </div>
+        <div class="subchapter" id="k5-6">
+          <h3><span class="sub-num">5.6</span><span>新しいマシンに設定を取得する</span></h3>
+          <p>別のマシンは、最初のマシンがアップロードしたリポジトリから設定を受け取ります。初回起動時に「設定はどこから取り込みますか？」で <strong>リポジトリ</strong> を選びます。後からは管理エリアの「config の移行」に同じ方法があります。プラットフォーム、GitHub の名前、リポジトリを入力するか、「独自の URL」にブラウザのアドレスを貼り付けます。NiCo が SSH アドレスに直します。<strong>確認して取得</strong> は、まずリポジトリを読むだけです。失敗したら理由が表示され、何も変わりません。</p>
+          <p>NiCo はリポジトリを設定内の専用ディレクトリ（<code>.nico-clone</code>）に取得し、最上位に <code>configuration.nix</code> か <code>flake.nix</code> があるか、Nix がすべてのファイルを読めるかをそこで確認します。それから初めて入れ替えます。既に設定がある場合は先に確認し、チェックポイントごと ZIP ファイルとして設定ディレクトリにバックアップします。ファイルはそのまま届き、チェックポイント、リモートリポジトリ、ブランチも引き継ぐので、アップロードとダウンロードはすぐに使えます。</p>
+          <p>続いて NiCo は、このマシンがどのホストかを尋ね、そこにハードウェアファイルを置きます。まだ無い場合は <strong>新しいホスト …</strong> で <code>flake.nix</code> に追加します（NiCo が管理する <code>flake.nix</code> の場合のみ）。次の rebuild でマシンはそのホストの名前になります。たとえば <code>nixos</code> が <code>nix-vm</code> になります。設定のユーザーがここに別の番号で既にいる場合は、Validator が build の前に知らせます。</p>
+          <p>アクセスについて: 非公開リポジトリには SSH 鍵が必要です（5.5）。公開リポジトリは鍵なしでも取得できます。「独自の URL」に <code>.git</code> で終わる HTTPS アドレスを入力します（GitHub では Code → HTTPS）。この場合アップロードはできません。Deploy key には「Allow write access」が必要で、無いとダウンロードはできてもアップロードはできません。NiCo と NiCo Tray はパスフレーズを尋ねられません。パスフレーズ付きの鍵は ssh-agent に読み込まれているときだけ使えます。そうでなければ、鍵を作るときにパスフレーズを空にしてください。</p>
         </div>
       </section>
 
@@ -391,7 +399,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>インポート</span></h3>
-          <p>ディレクトリまたは ZIP から既存の NixOS 設定を取り込みます。認識した値はフォームに入り、それ以外の部分は Nix-Brick として残ります。取り込み先が空でなければ、最初にバックアップします。</p>
+          <p>ディレクトリまたは ZIP から既存の NixOS 設定を取り込みます。リポジトリから取得することもできます（5.6）。認識した値はフォームに入り、それ以外の部分は Nix-Brick として残ります。取り込み先が空でなければ、最初にバックアップします。</p>
         </div>
 
         <div class="subchapter">

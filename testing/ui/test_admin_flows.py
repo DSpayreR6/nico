@@ -141,7 +141,7 @@ try:
     red = d.execute_script("""return [...document.querySelectorAll('[data-admin-panel=administration] .btn-red')].map(b => b.id)""")
     # What replaces or removes something is red (Martin, 2026-11-25).
     check("rot: alle Importe, Lösen", sorted(red) == sorted([
-        "admin-zip-import-btn", "admin-import-btn",
+        "admin-zip-import-btn", "admin-import-btn", "admin-git-import-btn",
         "admin-settings-import-btn", "admin-detach-btn"]), red)
     d.execute_script("closeAdmin()")
 

@@ -141,6 +141,7 @@ const _PUSH_ERR_MSGS = {
   // Not push failures but states in which pushing cannot work at all.
   ERR_NO_GIT_REPO:  'errors.ERR_NO_GIT_REPO',
   ERR_NO_REMOTE:    'errors.ERR_NO_REMOTE',
+  ERR_GIT_NOT_FOUND: 'errors.ERR_GIT_NOT_FOUND',
 };
 
 function _showGitPushErrorModal(msg, errorCode) {
@@ -440,6 +441,11 @@ function bindUI() {
     zipBtn?.scrollIntoView({ block: 'center' });
     zipBtn?.click();
   });
+  // From a Git repository (Martin, 2026-12-23): its window opens on top;
+  // the start dialog closes only when the import went through.
+  on('import-git-btn', 'click', async () => {
+    if (await gitImportFlow()) document.getElementById('import-overlay').classList.add('hidden');
+  });
 
   // Form → live preview + section visibility update
   on('config-form', 'input',  schedulePreviewUpdate);
@@ -717,6 +723,7 @@ function bindUI() {
   initDirImport();
   initImportManual();
   initZipImport();
+  initGitImport();
   initSettingsImport();
   on('admin-detach-btn', 'click', detachConfig);
   initAdminTabs();

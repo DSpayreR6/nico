@@ -1286,7 +1286,24 @@ def test_remote_url(nixos_dir: str, url: str) -> tuple[bool, str, str]:
     only, nothing changes. Returns (ok, error_code, raw_output); the codes
     are those of classify_push_error. Asked before a remote is saved, so a
     wrong name or a missing key is said there, not at the first upload."""
+    if url.startswith("-"):
+        return False, "BAD_REPO_NAME", ""      # would be read as an option
     rc, out = _run(["ls-remote", "--heads", url], cwd=nixos_dir, timeout=30, remote=True)
+    if rc == 127:
+        return False, "ERR_GIT_NOT_FOUND", out
+    if rc != 0:
+        return False, classify_push_error(out), out
+    return True, '', out
+
+
+def clone_repo(url: str, dest: str, cwd: str) -> tuple[bool, str, str]:
+    """Clone `url` into `dest` (must not exist or be empty). Returns
+    (ok, error_code, raw_output), the codes those of classify_push_error.
+    A config repository is small; the timeout is generous for a slow line.
+    `--` keeps a URL starting with a dash from being read as an option."""
+    rc, out = _run(["clone", "--quiet", "--", url, dest], cwd=cwd, timeout=600, remote=True)
+    if rc == 127:
+        return False, "ERR_GIT_NOT_FOUND", out
     if rc != 0:
         return False, classify_push_error(out), out
     return True, '', out

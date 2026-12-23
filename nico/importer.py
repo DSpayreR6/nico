@@ -2123,10 +2123,14 @@ def link_leaves_dir(f: Path, root: Path) -> bool:
         return True
 
 
-def backup_to_zip(nixos_dir: str | Path) -> str:
+def backup_to_zip(nixos_dir: str | Path, *, whole: bool = False) -> str:
     """Packt alle relevanten Nicht-ZIP-Dateien in nixos_dir in eine ZIP.
     ZIP-Dateien und versteckte Verzeichnisse werden ausgelassen.
     Gibt den Dateinamen (relativ) zurück.
+
+    whole: hidden files and `.git` too, the clone directory left out - the
+    backup before a repository replaces the directory as a whole
+    (replace_with_clone), history included.
     """
     import zipfile as _zipfile
     from datetime import datetime as _dt
@@ -2143,7 +2147,8 @@ def backup_to_zip(nixos_dir: str | Path) -> str:
     from . import configfiles
     # The one walk of the config (configfiles.py, revision 2026-11-25):
     # links out of the directory are left out and named in the archive.
-    found = configfiles.scan(root, nix_only=False)
+    found = (configfiles.scan(root, nix_only=False, hidden=True, skip_top=(CLONE_DIR,))
+             if whole else configfiles.scan(root, nix_only=False))
     skipped = [x.file for x in found.left if x.kind == "link_out"]
     with _zipfile.ZipFile(zip_path, "x", _zipfile.ZIP_DEFLATED) as zf:
         for rel, f in found.files:
@@ -2993,6 +2998,68 @@ def replace_nix_tree(dst: str | Path, files: dict[str, bytes]) -> list[str]:
             restored = False
         raise ImportWriteError(str(exc), restored) from exc
     return written
+
+
+# Where a repository is cloned before it replaces the config (Martin,
+# 2026-12-23): inside the config directory, so NiCo writes nothing outside
+# it, and hidden, so no walk of the config sees it. Git clones only into an
+# empty directory; cloning here first means a failed clone, a repository
+# without a config or a refused question leaves the old config untouched.
+CLONE_DIR = ".nico-clone"
+
+
+def has_old_config(nixos_dir: str | Path) -> bool:
+    """Anything a repository import would replace: files, or a history.
+    Backed up whenever true."""
+    return dir_has_non_zip_files(nixos_dir) or (Path(nixos_dir) / ".git").exists()
+
+
+def has_config_files(nixos_dir: str | Path) -> bool:
+    """A config worth asking about: a .nix file other than this machine's
+    hardware-configuration.nix. The first start leaves a repository, a
+    .gitignore, maybe config.json and the hardware file - asking "replace
+    your config?" there would ask about nothing; they go into the backup
+    without a question."""
+    return any(Path(rel).name != "hardware-configuration.nix"
+               for rel, _ in configfiles.scan(nixos_dir).files)
+
+
+def replace_with_clone(dst: str | Path) -> None:
+    """Make the clone in dst/CLONE_DIR the config: everything else in dst
+    goes, the clone's entries move up, CLONE_DIR is removed.
+
+    Backup ZIPs directly in dst stay (the one just made among them). The
+    directory itself stays the same, so a link /etc/nixos -> dst keeps
+    pointing at it. Entries are moved with rename, the same file system.
+    The caller has made the backup before: a failure halfway leaves the
+    old config in that ZIP, and the error says so.
+    """
+    dst = Path(dst)
+    clone = dst / CLONE_DIR
+    if not (clone / ".git").is_dir():
+        raise ImportReadError("ERR_CLONE_MISSING")
+    for entry in sorted(dst.iterdir()):
+        if entry.name == CLONE_DIR:
+            continue
+        if entry.is_file() and not entry.is_symlink() and entry.suffix.lower() == ".zip":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()          # a link itself, never what it points to
+    for entry in sorted(clone.iterdir()):
+        target = dst / entry.name
+        if os.path.lexists(target):
+            # Only a backup ZIP can still be there; the repository's file of
+            # that name would replace it - the backup wins, the clone's copy
+            # stays in the history.
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+            continue
+        os.rename(entry, target)
+    clone.rmdir()
 
 
 def _own_nix_entries(root: Path) -> list[tuple[str, Path]]:

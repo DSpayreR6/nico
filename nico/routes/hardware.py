@@ -58,7 +58,21 @@ def decision_json(nixos_dir: str) -> dict:
         # ones it just replaced.
         "sources":          hardware.candidate_sources(nixos_dir),
         "targets":          hardware.candidate_targets(nixos_dir),
+        # A config from elsewhere may have no host for this machine at all
+        # (Martin, 2026-12-23): the dialog then offers "New host ..." - only
+        # where NiCo can add one, a flake.nix it manages.
+        "can_add_host":     _can_add_host(root),
     }
+
+
+def _can_add_host(root: Path) -> bool:
+    from .. import configfiles
+    from ..core import flake_is_managed
+    flake = root / "flake.nix"
+    try:
+        return flake.is_file() and flake_is_managed(configfiles.read_text(flake))
+    except OSError:
+        return False
 
 
 def register(app, ctx):

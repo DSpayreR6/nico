@@ -40,6 +40,7 @@
             <a href="#k5-3">5.3 Remote-Repository und Hochladen</a>
             <a href="#k5-4">5.4 Fremddateien und Pflege der Versionierung</a>
             <a href="#k5-5">5.5 SSH-Zugang einrichten</a>
+            <a href="#k5-6">5.6 Config auf einen neuen Rechner holen</a>
           </div>
         </li>
         <li>
@@ -383,7 +384,14 @@ ssh -T git@github.com
 # 5. Nur auf einem neuen Rechner: Repository holen (NAME und REPO ersetzen)
 git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
           <p>Ein Schlüssel besteht aus zwei Dateien: <code>~/.ssh/id_ed25519</code> ist geheim, bleibt auf dem Rechner und wird nie weitergegeben; <code>~/.ssh/id_ed25519.pub</code> ist der öffentliche Teil. Nur dessen Inhalt – eine Zeile, die mit <code>ssh-ed25519</code> beginnt – kommt zu GitHub: im Repository unter Settings → Deploy keys mit „Allow write access“ (gilt nur für dieses Repository) oder im Konto unter Settings → SSH and GPG keys. Einen gespeicherten Schlüssel kannst du in die beiden Dateien kopieren und dann Schritt 2 ausführen. Lehnt GitHub ab („Permission denied“), zeigt <code>ssh -vT git@github.com</code> bei „Offering public key“ den Fingerabdruck, der bei GitHub stehen muss; passt er nicht, ist ein neuer Schlüssel der schnellste Weg. GitHub löscht Schlüssel, die ein Jahr nicht benutzt wurden.</p>
-          <p>Meldet der Test „Hi …! You've successfully authenticated“, in NiCo bei „Remote-Repository“ auf <strong>Einrichten</strong>: Plattform wählen, als Benutzer den GitHub-Namen eintragen (nicht die E-Mail-Adresse), dazu den Namen des Repositorys. Auf einem <strong>neuen Rechner</strong> nicht eine ZIP-Sicherung einspielen und danach das Remote einrichten – das ergibt zwei getrennte Verläufe, und holen oder hochladen scheitert. Stattdessen das Repository mit Schritt 5 holen, in NiCo das Config-Verzeichnis darauf stellen, die Hardware-Datei dieses Rechners in seinen Host legen und bauen.</p>
+          <p>Meldet der Test „Hi …! You've successfully authenticated“, in NiCo bei „Remote-Repository“ auf <strong>Einrichten</strong>: Plattform wählen, als Benutzer den GitHub-Namen eintragen (nicht die E-Mail-Adresse), dazu den Namen des Repositorys. Auf einem <strong>neuen Rechner</strong> nicht eine ZIP-Sicherung einspielen und danach das Remote einrichten – das ergibt zwei getrennte Verläufe, und holen oder hochladen scheitert. Stattdessen das Repository in NiCo holen (5.6); Schritt 5 ist der Weg ohne NiCo.</p>
+        </div>
+        <div class="subchapter" id="k5-6">
+          <h3><span class="sub-num">5.6</span><span>Config auf einen neuen Rechner holen</span></h3>
+          <p>Ein weiterer Rechner bekommt deine Config aus dem Repository, in das ein anderer hochgeladen hat. Beim ersten Start wählst du bei „Woher kommt deine Config?“ <strong>Ein Repository</strong>; später steht derselbe Weg im Admin-Bereich unter „Config übertragen“. Plattform, GitHub-Namen und Repository eintragen – oder unter „Eigene URL“ die Adresse aus dem Browser einfügen, NiCo macht daraus die SSH-Adresse. <strong>Prüfen und laden</strong> liest das Repository zuerst nur; scheitert das, steht der Grund da, und es ändert sich nichts.</p>
+          <p>NiCo lädt das Repository in ein eigenes Verzeichnis innerhalb der Config (<code>.nico-clone</code>) und prüft dort, ob oben eine <code>configuration.nix</code> oder <code>flake.nix</code> liegt und ob Nix jede Datei lesen kann. Erst dann wird getauscht. Liegt schon eine Config da, fragt NiCo vorher und sichert sie samt Sicherungspunkten als ZIP-Datei im Config-Verzeichnis. Die Dateien kommen unverändert an, mit Sicherungspunkten, Remote-Repository und Branch – hochladen und holen funktionieren sofort.</p>
+          <p>Danach fragt NiCo, welcher Host dieser Rechner ist, und legt seine Hardware-Datei dorthin. Gibt es noch keinen, legt <strong>Neuer Host …</strong> ihn in der <code>flake.nix</code> an (nur bei einer <code>flake.nix</code>, die NiCo verwaltet). Mit dem nächsten Rebuild bekommt der Rechner den Namen dieses Hosts, aus <code>nixos</code> wird zum Beispiel <code>nix-vm</code>. Gibt es einen Benutzer der Config hier schon mit einer anderen Nummer, meldet das der Validator vor dem Bau.</p>
+          <p>Zum Zugang: Ein privates Repository braucht einen SSH-Schlüssel (5.5). Ein öffentliches lässt sich auch ohne Schlüssel holen – unter „Eigene URL“ die HTTPS-Adresse mit <code>.git</code> am Ende eintragen (bei GitHub unter Code → HTTPS); hochladen geht damit nicht. Ein Deploy Key braucht „Allow write access“, sonst geht holen, aber nicht hochladen. NiCo und NiCo Tray können nicht nach einer Passphrase fragen: Ein Schlüssel mit Passphrase funktioniert nur, wenn er im ssh-agent geladen ist; sonst beim Anlegen die Passphrase leer lassen.</p>
         </div>
       </section>
 
@@ -394,7 +402,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>Import</span></h3>
-          <p>Eine bestehende NixOS-Konfiguration aus einem Verzeichnis oder einer ZIP-Datei einlesen. Erkannte Felder werden übernommen, unbekannte Abschnitte als Nix-Brick gesichert. Ist das Zielverzeichnis nicht leer, wird vor dem Import ein Backup angelegt.</p>
+          <p>Eine bestehende NixOS-Konfiguration aus einem Verzeichnis oder einer ZIP-Datei einlesen – oder aus einem Repository holen (5.6). Erkannte Felder werden übernommen, unbekannte Abschnitte als Nix-Brick gesichert. Ist das Zielverzeichnis nicht leer, wird vor dem Import ein Backup angelegt.</p>
         </div>
 
         <div class="subchapter">

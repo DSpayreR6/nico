@@ -166,12 +166,16 @@ def _link_breaks_on_move(path: Path, root: Path) -> bool:
 
 
 def scan(root: str | Path, *, nix_only: bool = True, move: bool = False,
-         refs: bool = False) -> Scan:
+         refs: bool = False, hidden: bool = False,
+         skip_top: tuple[str, ...] = ()) -> Scan:
     """Walk the config directory. nix_only: only `.nix` files (format check,
     categorize, detach); otherwise every file (backup ZIP, export, move).
     move: also report what breaks when the directory moves. refs: also read
     the .nix files for paths in the code (the list shown before an action;
-    the action itself only needs the files)."""
+    the action itself only needs the files). hidden: hidden files and
+    directories too, `.git` included - only for the backup before a
+    repository replaces the whole directory (importer.replace_with_clone).
+    skip_top: names directly under root that are left out entirely."""
     root = Path(root).resolve()
     out = Scan()
     for dirpath, dirnames, filenames in os.walk(root):
@@ -179,8 +183,13 @@ def scan(root: str | Path, *, nix_only: bool = True, move: bool = False,
         # Hidden directories are never part of the walk; symlinked ones are
         # looked at as entries below, never descended into.
         keep = []
+        top = here == root
+        if top and skip_top:
+            filenames[:] = [n for n in filenames if n not in skip_top]
         for name in sorted(dirnames):
-            if name.startswith("."):
+            if top and name in skip_top:
+                continue
+            if name.startswith(".") and not hidden:
                 continue
             p = here / name
             if p.is_symlink():
@@ -189,7 +198,7 @@ def scan(root: str | Path, *, nix_only: bool = True, move: bool = False,
             keep.append(name)
         dirnames[:] = keep
         for name in sorted(filenames):
-            if name.startswith("."):
+            if name.startswith(".") and not hidden:
                 continue
             p = here / name
             rel = p.relative_to(root).as_posix()

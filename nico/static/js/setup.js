@@ -320,6 +320,14 @@ async function showImportOverlay(requireEtcNixos = false) {
   lookBtn?.classList.remove('hidden');
   if (lookBtn) lookBtn.onclick = _lookIntoEtcNixos;
   document.getElementById('import-intro-text').textContent = t('import.introAsk');
+  // Without git there is nothing to clone with: the row stays, greyed, and
+  // says why.
+  const gitBtn = document.getElementById('import-git-btn');
+  if (gitBtn) {
+    const st = await fetch('/api/git/status').then(r => r.json()).catch(() => ({}));
+    gitBtn.disabled = st.git_installed === false;
+    gitBtn.title = gitBtn.disabled ? t('errors.ERR_GIT_NOT_FOUND') : '';
+  }
   document.getElementById('import-overlay').classList.remove('hidden');
 }
 

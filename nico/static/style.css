@@ -2175,6 +2175,10 @@ textarea:focus {
 .import-result .import-err {
   color: var(--red);
 }
+/* Start dialog: the ways a config comes in, as admin rows (2026-12-23). */
+.import-sources { margin-top: 6px; }
+.import-sources .settings-action-row { font-size: 13px; }
+.import-sources-skip { justify-content: flex-end; margin-top: 16px; }
 .import-manual-row {
   border-top: 1px solid var(--surface1);
   margin-top: 12px;

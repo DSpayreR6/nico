@@ -491,16 +491,27 @@ async function _dirsFlow() {
   }
 }
 
-/** "Set up" next to the remote: platform, user and repository – or an own
- *  URL – in a window, with the address it will use shown below. */
-async function _remoteFlow() {
-  const rs   = _remoteState || {};
-  const flow = openFlowDialog(t('git.setRemoteTitle'));
-  const node = document.createElement('div');
-  node.innerHTML = `
-    <p class="dialog-info">${rs.remote_url ? '' : escHtml(t('git.setRemoteHint'))}</p>
-    <p class="dialog-info">${escHtml(t('git.setRemoteSshFirst'))}
-      <a href="/help#k5-5" target="_blank" rel="noopener" class="flow-help-link">${escHtml(t('git.sshHelpLink'))}</a></p>
+/**
+ * A browser address of a repository page becomes its SSH address
+ * (https://github.com/name/repo → git@github.com:name/repo.git). An address
+ * ending in .git is a clone address and stays as it is - HTTPS included,
+ * which reads a public repository without a key (Martin, 2026-12-23).
+ */
+function normalizeRepoUrl(url) {
+  const u = String(url || '').trim();
+  if (/\.git\/?$/.test(u)) return u.replace(/\/$/, '');
+  const m = u.match(/^https?:\/\/(github\.com|gitlab\.com|codeberg\.org)\/([^/\s?#]+)\/([^/\s?#]+)/);
+  return m ? `git@${m[1]}:${m[2]}/${m[3]}.git` : u;
+}
+
+/**
+ * The address of a repository: platform, name and repository, or an own
+ * address. One form for "Set up remote" and "Import from a Git repository"
+ * (global functions, not one per dialog). Returns { el, build, userHasAt }.
+ */
+function repoAddressForm(url = '') {
+  const el = document.createElement('div');
+  el.innerHTML = `
     <select class="settings-path-input flow-remote-platform">
       <option value="github">GitHub</option>
       <option value="gitlab">GitLab</option>
@@ -513,13 +524,12 @@ async function _remoteFlow() {
       <input type="text" class="settings-path-input flow-remote-repo" placeholder="nixos-config" spellcheck="false" autocomplete="off">
     </div>
     <input type="text" class="settings-path-input flow-remote-url" placeholder="git@github.com:user/nixos-config.git" spellcheck="false" autocomplete="off">
-    <div class="flow-remote-preview"></div>
-    <p class="admin-hint">${escHtml(t('git.setRemoteRestartHint'))}</p>`;
-  const $ = sel => node.querySelector(sel);
+    <div class="flow-remote-preview"></div>`;
+  const $ = sel => el.querySelector(sel);
   const HOSTS = { github: 'github.com', gitlab: 'gitlab.com', codeberg: 'codeberg.org' };
   const build = () => {
     const platform = $('.flow-remote-platform').value;
-    if (platform === 'custom') return $('.flow-remote-url').value.trim();
+    if (platform === 'custom') return normalizeRepoUrl($('.flow-remote-url').value);
     const user = $('.flow-remote-user').value.trim();
     const repo = $('.flow-remote-repo').value.trim();
     return user && repo ? `git@${HOSTS[platform]}:${user}/${repo}.git` : '';
@@ -532,7 +542,6 @@ async function _remoteFlow() {
   };
   // Prefill from the current remote: a known host is split into user and
   // repository, anything else goes into the own-URL field.
-  const url = rs.remote_url || '';
   const m = url.match(/^git@(github\.com|gitlab\.com|codeberg\.org):([^/]+)\/(.+?)(?:\.git)?$/)
          || url.match(/^https?:\/\/(github\.com|gitlab\.com|codeberg\.org)\/([^/]+)\/(.+?)(?:\.git)?$/);
   if (m) {
@@ -543,9 +552,32 @@ async function _remoteFlow() {
     $('.flow-remote-platform').value = 'custom';
     $('.flow-remote-url').value = url;
   }
-  node.addEventListener('input', refresh);
-  node.addEventListener('change', refresh);
+  el.addEventListener('input', refresh);
+  el.addEventListener('change', refresh);
   refresh();
+  // A user name with @ is an email address (Martin, VM 2026-12-22).
+  const userHasAt = () => $('.flow-remote-platform').value !== 'custom'
+    && $('.flow-remote-user').value.includes('@');
+  return { el, build, userHasAt };
+}
+
+/** "Set up" next to the remote: platform, user and repository – or an own
+ *  URL – in a window, with the address it will use shown below. */
+async function _remoteFlow() {
+  const rs   = _remoteState || {};
+  const flow = openFlowDialog(t('git.setRemoteTitle'));
+  const node = document.createElement('div');
+  node.innerHTML = `
+    <p class="dialog-info">${rs.remote_url ? '' : escHtml(t('git.setRemoteHint'))}</p>
+    <p class="dialog-info">${escHtml(t('git.setRemoteSshFirst'))}
+      <a href="/help#k5-5" target="_blank" rel="noopener" class="flow-help-link">${escHtml(t('git.sshHelpLink'))}</a></p>`;
+  const addr = repoAddressForm(rs.remote_url || '');
+  node.appendChild(addr.el);
+  const restart = document.createElement('p');
+  restart.className = 'admin-hint';
+  restart.textContent = t('git.setRemoteRestartHint');
+  node.appendChild(restart);
+  const build = addr.build;
 
   let error = '';
   let checkFailed = false;   // the last check could not read the repository
@@ -558,8 +590,7 @@ async function _remoteFlow() {
     if (go !== 'ok' && go !== 'force') return flow.close();
     const newUrl = build();
     if (!newUrl) { error = t('git.remoteMissing'); continue; }
-    // A user name with @ is an email address (Martin, VM 2026-12-22).
-    if ($('.flow-remote-platform').value !== 'custom' && $('.flow-remote-user').value.includes('@')) {
+    if (addr.userHasAt()) {
       error = t('git.setRemoteUserAt'); checkFailed = false; continue;
     }
     flow.busy(t(go === 'force' ? 'git.setRemoteSaving' : 'git.setRemoteChecking'));

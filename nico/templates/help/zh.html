@@ -40,6 +40,7 @@
             <a href="#k5-3">5.3 远程仓库和上传</a>
             <a href="#k5-4">5.4 无关文件与版本控制维护</a>
             <a href="#k5-5">5.5 设置 SSH 访问</a>
+            <a href="#k5-6">5.6 把配置获取到新电脑</a>
           </div>
         </li>
         <li>
@@ -380,7 +381,14 @@ ssh -T git@github.com
 # 5. 仅在新电脑上：获取仓库（替换 NAME 和 REPO）
 git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
           <p>密钥由两个文件组成：<code>~/.ssh/id_ed25519</code> 是私密的，留在本机，绝不外传；<code>~/.ssh/id_ed25519.pub</code> 是公开部分。只有它的内容（以 <code>ssh-ed25519</code> 开头的一行）登记到 GitHub：在仓库的 Settings → Deploy keys 中勾选“Allow write access”（只对这个仓库有效），或在账户的 Settings → SSH and GPG keys 中。保存过的密钥可以复制到这两个文件里，然后执行第 2 步。若 GitHub 拒绝（“Permission denied”），<code>ssh -vT git@github.com</code> 会在“Offering public key”处显示必须登记在 GitHub 上的指纹；不一致时，最快的办法是新建密钥。GitHub 会删除一年未使用的密钥。</p>
-          <p>测试显示“Hi …! You've successfully authenticated”后，在 NiCo 的“远程仓库”处点击<strong>设置</strong>：选择平台，用户填写 GitHub 用户名（不是电子邮箱），再填写仓库名。在<strong>新电脑</strong>上，不要先恢复 ZIP 备份再设置远程仓库——那样会产生两段分开的历史，下载或上传都会失败。应改用第 5 步获取仓库，在 NiCo 中把配置目录指向它，把本机的硬件文件放进它的主机，然后 rebuild。</p>
+          <p>测试显示“Hi …! You've successfully authenticated”后，在 NiCo 的“远程仓库”处点击<strong>设置</strong>：选择平台，用户填写 GitHub 用户名（不是电子邮箱），再填写仓库名。在<strong>新电脑</strong>上，不要先恢复 ZIP 备份再设置远程仓库——那样会产生两段分开的历史，下载或上传都会失败。应改为在 NiCo 中获取仓库（5.6）；第 5 步是不用 NiCo 的方式。</p>
+        </div>
+        <div class="subchapter" id="k5-6">
+          <h3><span class="sub-num">5.6</span><span>把配置获取到新电脑</span></h3>
+          <p>另一台电脑从第一台上传到的仓库获取你的配置。首次启动时，在“你的配置从哪里来？”中选择<strong>一个仓库</strong>；之后在管理区域的“迁移 config”中也有同样的方式。填写平台、GitHub 用户名和仓库，或者在“自定义 URL”中粘贴浏览器里的地址，NiCo 会把它转换为 SSH 地址。<strong>检查并获取</strong>首先只读取仓库；如果失败，会显示原因，不会有任何更改。</p>
+          <p>NiCo 把仓库获取到配置内的单独目录（<code>.nico-clone</code>），并在那里检查顶层是否有 <code>configuration.nix</code> 或 <code>flake.nix</code>，以及 Nix 能否读取每个文件。之后才进行替换。如果已经有配置，NiCo 会先询问，并把它连同检查点备份为配置目录中的 ZIP 文件。文件原样到达，包括检查点、远程仓库和分支——上传和下载可以立即使用。</p>
+          <p>然后 NiCo 会询问这台电脑是哪个主机，并把它的硬件文件放到那里。如果还没有，<strong>新主机 …</strong> 会把它添加到 <code>flake.nix</code>（仅限由 NiCo 管理的 <code>flake.nix</code>）。下次 rebuild 后，电脑会使用该主机的名称，例如 <code>nixos</code> 变为 <code>nix-vm</code>。如果配置中的某个用户在这里已以不同编号存在，Validator 会在构建前提示。</p>
+          <p>关于访问：私有仓库需要 SSH 密钥（5.5）。公开仓库也可以不用密钥获取——在“自定义 URL”中填写以 <code>.git</code> 结尾的 HTTPS 地址（GitHub 上在 Code → HTTPS 下）；这样无法上传。Deploy key 需要“Allow write access”，否则可以下载但不能上传。NiCo 和 NiCo Tray 无法询问密码短语：带密码短语的密钥只有在 ssh-agent 中已加载时才能使用；否则创建密钥时请把密码短语留空。</p>
         </div>
       </section>
 
@@ -391,7 +399,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>导入</span></h3>
-          <p>可从目录或 ZIP 文件读取已有 NixOS 配置。识别出的字段填入表单，无法识别的部分保留为 Nix-Brick。如果目标目录非空，会先备份再导入。</p>
+          <p>可从目录或 ZIP 文件读取已有 NixOS 配置，也可从仓库获取（5.6）。识别出的字段填入表单，无法识别的部分保留为 Nix-Brick。如果目标目录非空，会先备份再导入。</p>
         </div>
 
         <div class="subchapter">

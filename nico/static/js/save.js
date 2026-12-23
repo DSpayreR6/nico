@@ -796,6 +796,115 @@ async function _leftOutOrNull(flow) {
   return left.length ? leftOutNode(left) : null;
 }
 
+// ── Import from a Git repository ────────────────────────────────────────────
+// A new machine takes the config another one uploaded (Martin, 2026-12-21/23).
+// Little text in the window, the details in help 5.6 (opens in a new tab, the
+// window stays). Steps: address → connection check (read only) → backup
+// question if a config is there → clone into a folder inside the config,
+// checked there → swap → hardware question. Resolves true when imported.
+
+const _GIT_HELP = '/help#k5-6';
+
+function _gitHelpLink() {
+  return `<a href="${_GIT_HELP}" target="_blank" rel="noopener" class="flow-help-link">${escHtml(t('info.helpLink'))}</a>`;
+}
+
+async function gitImportFlow() {
+  const flow   = openFlowDialog(t('import.gitTitle'));
+  const cancel = { label: t('admin.zipCancel'), value: 'cancel' };
+  const node   = document.createElement('div');
+  node.innerHTML = `<p class="dialog-info">${escHtml(t('import.gitHint'))} ${_gitHelpLink()}</p>`;
+  const addr = repoAddressForm('');
+  node.appendChild(addr.el);
+
+  // 1. Address and connection check.
+  let error = '', failed = false, url = '', check = null;
+  for (;;) {
+    const go = await flow.step({ node, error, buttons: [cancel,
+      { label: t(failed ? 'git.setRemoteRetry' : 'import.gitCheckBtn'), value: 'ok', primary: true }] });
+    if (go !== 'ok') { flow.close(); return false; }
+    url = addr.build();
+    if (!url) { error = t('git.remoteMissing'); continue; }
+    if (addr.userHasAt()) { error = t('git.setRemoteUserAt'); failed = false; continue; }
+    flow.busy(t('git.setRemoteChecking'));
+    const res = await csrfFetch('/api/import/git/check', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    }).catch(() => null);
+    check = res ? await res.json().catch(() => ({})) : {};
+    if (check.ok) break;
+    failed = true;
+    error = check.error_code
+      ? t('import.gitCheckFailed', t(_PUSH_ERR_MSGS[check.error_code] || 'git.pushErr.UNKNOWN'))
+      : tErr(check.error) || t('toast.error');
+  }
+
+  // 2. A config is there: the backup question, with how the swap works.
+  let confirmed = false;
+  if (check.needs_backup) {
+    const left = await _leftOutOrNull(flow);
+    if (left === false) { flow.close(); return false; }
+    const ok = await flow.step({ text: t('import.gitBackupConfirm', check.zip_name), node: left,
+      buttons: [cancel, { label: t('import.backupYes'), value: 'ok', primary: true }] });
+    if (ok !== 'ok') { flow.close(); return false; }
+    confirmed = true;
+  }
+
+  // 3. Clone, check, swap.
+  let acceptParse = false, out = null;
+  for (;;) {
+    flow.busy(t('import.gitCloning'));
+    const res = await csrfFetch('/api/import/git/apply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, confirmed, accept_parse: acceptParse }),
+    }).catch(() => null);
+    out = res ? await res.json().catch(() => ({})) : {};
+    if (out.needs_parse_confirmation) {
+      const list = document.createElement('div');
+      list.innerHTML = (out.files || []).map(f =>
+        `<p class="dialog-info"><code>${escHtml(f.file)}</code></p>
+         <pre class="help-code" style="white-space:pre-wrap">${escHtml(f.detail || '')}</pre>`).join('');
+      const v = await flow.step({ text: t('import.gitParseAsk'), node: list, buttons: [cancel,
+        { label: t('import.gitParseAnyway'), value: 'ok', primary: true }] });
+      if (v !== 'ok') { flow.close(); return false; }
+      acceptParse = true;
+      continue;
+    }
+    break;
+  }
+  if (!out.success) {
+    let msg;
+    if (out.error === 'ERR_CLONE_FAILED') {
+      msg = t('import.gitCheckFailed', t(_PUSH_ERR_MSGS[out.error_code] || 'git.pushErr.UNKNOWN'));
+    } else if (out.error === 'ERR_CLONE_SWAP') {
+      msg = t('import.gitSwapFailed', out.zip_name || '');
+    } else {
+      msg = tErr(out.error) || t('toast.error');
+    }
+    await _flowFailed(flow, msg);
+    return false;
+  }
+  flow.close();
+  _importEditMode = null;   // the repository brings its own settings
+  await refreshAfterImport();
+
+  // 4. Which host is this machine - the same question as after every import.
+  // Reading this machine's hardware needs its release (hostread.py); after a
+  // clone the question matters too much to skip it silently.
+  let hw = out.hardware;
+  if (hw && hw.allowed === false
+      && await askHostRead('read_host_hardware', t('import.gitAskHardware'))) {
+    hw = await csrfFetch('/api/hardware/check').then(r => r.json()).catch(() => null);
+  }
+  await checkHardwareMatch(hw);
+  showToast(out.zip_name ? t('import.gitSuccessBackup', out.zip_name) : t('import.gitSuccess'), 'success');
+  return true;
+}
+
+function initGitImport() {
+  on('admin-git-import-btn', 'click', () => gitImportFlow());
+}
+
 /** Last step of a failed process: the message and Close. */
 async function _flowFailed(flow, msg) {
   await flow.step({ error: msg || t('toast.error'),

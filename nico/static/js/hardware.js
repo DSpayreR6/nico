@@ -126,6 +126,8 @@ function _hwTargetOptions(data) {
  * machine's disks would look like a repair and leave the config unbootable.
  */
 const HW_KEEP = '__keep__';
+const HW_NEW  = '__new__';
+const HOST_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 
 function _hwSourceOptions(data) {
   const keep = `<option value="${HW_KEEP}">${escHtml(t('hw.keepFile'))}</option>`;
@@ -160,10 +162,22 @@ async function _showHardwareDialog(data) {
 
   // With a single possible place there is nothing to choose: the line above
   // already names the machine, and a dropdown holding one entry is noise.
-  const targetBlock = targets.length > 1
+  // A config from elsewhere may have no host for this machine (Martin,
+  // 2026-12-23): "New host ..." where NiCo can add one (a flake.nix it
+  // manages), prefilled with this machine's name.
+  const canAdd = !!data.can_add_host;
+  const known  = new Set(targets.map(e => e.host).filter(Boolean));
+  const suggest = data.this_host && !known.has(data.this_host) ? data.this_host : '';
+  const targetBlock = targets.length > 1 || canAdd
     ? `<div style="margin:10px 0">
          <label for="hw-host" style="display:block;margin-bottom:4px">${escHtml(t('hw.pickLabel'))}</label>
-         <select id="hw-host" style="max-width:100%">${placeholder}${_hwTargetOptions(data)}</select>
+         <select id="hw-host" style="max-width:100%">${placeholder}${_hwTargetOptions(data)}${
+           canAdd ? `<option value="${HW_NEW}">${escHtml(t('hw.newHost'))}</option>` : ''}</select>
+         <div id="hw-new-row" style="display:none;margin-top:6px">
+           <input type="text" id="hw-new-name" maxlength="40" spellcheck="false" autocomplete="off"
+                  placeholder="${escHtml(t('fl.hosts.addPlaceholder'))}" value="${escHtml(suggest)}">
+           <div class="admin-hint" style="margin:4px 0 0">${escHtml(t('hw.newHostHint'))}</div>
+         </div>
        </div>`
     : '';
 
@@ -215,13 +229,20 @@ async function _showHardwareDialog(data) {
     const srcSel  = overlay.querySelector('#hw-source');
     const btn     = overlay.querySelector('#hw-apply');
 
+    const newRow  = overlay.querySelector('#hw-new-row');
+    const newName = overlay.querySelector('#hw-new-name');
     const chosenTarget = () => {
       if (!hostSel) return targets[0] || null;
+      if (hostSel.value === HW_NEW) {
+        const name = newName.value.trim();
+        return HOST_NAME_RE.test(name) ? { host: name, exists: false, isNew: true } : null;
+      }
       return hostSel.selectedIndex > 0 ? targets[hostSel.selectedIndex - 1] : null;
     };
 
     // "Keep the file that is there" only means something where a file is.
     const sync = () => {
+      if (newRow) newRow.style.display = hostSel.value === HW_NEW ? 'block' : 'none';
       const tgt  = chosenTarget();
       const keep = srcSel.querySelector(`option[value="${HW_KEEP}"]`);
       if (keep) {
@@ -231,6 +252,8 @@ async function _showHardwareDialog(data) {
       btn.disabled = !tgt || srcSel.selectedIndex <= 0;
     };
     hostSel?.addEventListener('change', sync);
+    newName?.addEventListener('input', sync);
+    const added = new Set();
     srcSel.addEventListener('change', sync);
     sync();
 
@@ -241,6 +264,18 @@ async function _showHardwareDialog(data) {
       const tgt    = chosenTarget();
       const keep   = srcSel.value === HW_KEEP;
       try {
+        if (tgt && tgt.isNew && !added.has(tgt.host)) {
+          // The host first - the same route as "+ Add host" in the flake
+          // panel - then its hardware config.
+          const r = await csrfFetch('/api/flake/host/add', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: tgt.host }),
+          });
+          const j = await r.json();
+          if (j.error === 'ERR_HOST_EXISTS') throw new Error(t('fl.hosts.errExists'));
+          if (!r.ok || j.error) throw new Error(tErr(j.error));
+          added.add(tgt.host);   // a failed apply below must not add it twice
+        }
         const res = await csrfFetch('/api/hardware/apply', {
           method:  'POST',
           headers: { 'Content-Type': 'application/json' },
