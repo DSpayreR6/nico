@@ -250,6 +250,9 @@ function _loadAdminSettings() {
   // When NiCo Tray looks for updates on this machine (N5, per host)
   const audSel = document.getElementById('auto-update-mode-select');
   if (audSel) {
+    // This machine's update mode: only with its own config open.
+    audSel.disabled = !_ownConfig;
+    audSel.title = _ownConfig ? '' : t('errors.ERR_NOT_OWN_CONFIG');
     csrfFetch('/api/autoupgrade/mode').then(r => r.json()).then(d => {
       if (!d.mode) return;
       audSel.value = d.mode;
@@ -694,6 +697,8 @@ async function loadAdminSymlinkStatus() {
   const removeBtn = document.getElementById('admin-symlink-remove-btn');
   removeBtn?.classList.add('hidden');
   label.textContent = '…';
+  // /etc/nixos belongs to this machine's own config (Config-Verwaltung).
+  if (!_ownConfig) { label.textContent = t('errors.ERR_NOT_OWN_CONFIG'); return; }
 
   try {
     const res  = await csrfFetch('/api/symlink/status');

@@ -36,8 +36,10 @@
         <p class="setup-hint" data-i18n="setup.dirHint">
           Vorhandenes Verzeichnis wählen (…) oder neuen Pfad eintippen – NiCo legt es dann an.
         </p>
+        <p id="setup-add-other-hint" class="setup-hint hidden" data-i18n="cfgmgr.addHint"></p>
         <div id="setup-error" class="setup-error hidden"></div>
         <button id="setup-btn" class="btn-primary" data-i18n="setup.btn">Einrichten</button>
+        <button id="setup-cancel-btn" type="button" class="btn-secondary hidden" data-i18n="dialog.cancel">Abbrechen</button>
       </div>
 
       <div id="setup-confirm" class="hidden">
@@ -229,6 +231,15 @@
                       data-i18n="header.nixosGitNoRemote">Hochladen/Holen: kein Remote eingerichtet</button>
               <button id="nixos-diff-btn" class="nixos-action nixos-blue hidden"
                       data-i18n="header.nixosDiff">Diff (letzter Sicherungspunkt)</button>
+            </div>
+          </div>
+          <!-- Tools (Martin, 2026-12-23): Config-Verwaltung -->
+          <div class="help-menu" id="misc-menu">
+            <button id="misc-btn" class="btn-header-icon"
+                    data-i18n-title="header.miscTitle"
+                    title="Tools"><span class="ni-icon ni-icon-boxes" aria-hidden="true"></span></button>
+            <div id="misc-dropdown" class="help-dropdown hidden">
+              <button id="cfgmgr-btn" data-i18n="header.cfgMgr">Config-Verwaltung</button>
             </div>
           </div>
           <button id="admin-btn" class="btn-header-icon"
@@ -2821,6 +2832,7 @@
   <script src="/static/js/setup.js?v={{ static_v }}"></script>
   <script src="/static/js/git.js?v={{ static_v }}"></script>
   <script src="/static/js/hardware.js?v={{ static_v }}"></script>
+  <script src="/static/js/configs.js?v={{ static_v }}"></script>
   <script src="/static/js/admin.js?v={{ static_v }}"></script>
   <script src="/static/js/users.js?v={{ static_v }}"></script>
   <script src="/static/js/save.js?v={{ static_v }}"></script>

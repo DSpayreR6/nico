@@ -26,14 +26,20 @@ def _file_json(f: hardware.HwFile, root: Path) -> dict:
     }
 
 
-def decision_json(nixos_dir: str) -> dict:
+def decision_json(nixos_dir: str, as_own: bool = False) -> dict:
     """The current hardware situation of a config directory, for the frontend.
 
     Without the release to read this machine's hardware (hostread.py) nothing
     is compared: `allowed` false, not blocking - the frontend offers the
     release instead of a verdict (Martin, 2026-11-21).
     """
-    from .. import hostread
+    from .. import config_manager, hostread
+    # Another config describes another machine's disks (Config-Verwaltung,
+    # 2026-12-23): nothing to compare with this one, nothing asked - unless
+    # it is about to become this machine's own (as_own).
+    if not as_own and not config_manager.is_own(nixos_dir):
+        return {"allowed": True, "not_own": True, "action": "", "blocking": False,
+                "files": [], "sources": [], "targets": []}
     if not hostread.allowed(hostread.HARDWARE):
         return {"allowed": False, "action": "", "blocking": False,
                 "files": [], "sources": [], "targets": []}
@@ -85,7 +91,7 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
-        return jsonify(decision_json(nixos_dir))
+        return jsonify(decision_json(nixos_dir, as_own=request.args.get("as_own") == "1"))
 
     @app.route("/api/hardware/apply", methods=["POST"])
     def hardware_apply():

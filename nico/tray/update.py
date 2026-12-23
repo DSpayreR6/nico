@@ -64,7 +64,11 @@ def start_unit() -> tuple[bool, str]:
 
 
 def config_dir() -> str:
-    return str(config_manager.get_app_settings().get("nixos_config_dir") or "")
+    """This machine's own config - whichever one is open in NiCo
+    (Config-Verwaltung, 2026-12-23): updates from the remote build this
+    machine, never a config NiCo opened for someone else."""
+    return config_manager.own_config_dir() or str(
+        config_manager.get_app_settings().get("nixos_config_dir") or "")
 
 
 def _git(nixos_dir: str, *args: str, timeout: int = 10) -> tuple[int, str]:

@@ -583,6 +583,8 @@ function showSetupOverlay() {
   document.getElementById('setup-input-section')?.classList.remove('hidden');
   document.getElementById('setup-confirm')?.classList.add('hidden');
   document.getElementById('setup-symlink-step')?.classList.add('hidden');
+  document.getElementById('setup-add-other-hint')?.classList.add('hidden');
+  document.getElementById('setup-cancel-btn')?.classList.add('hidden');
   _pendingSetupData = null;
   document.getElementById('nixos-dir-input')?.focus();
 }

@@ -103,6 +103,7 @@ async function checkStatus() {
         : (data.version || '');
     }
     if (data.setup_complete) {
+      _ownConfig = data.own_config !== false;
       // A rebuild that is still running (or whose result has not been seen yet)
       // leaves the working tree dirty on purpose – flake.lock and written .nix
       // files are committed by the monitor once the build is done. The start
@@ -118,6 +119,7 @@ async function checkStatus() {
           if (!ok) return;
         }
         showApp(data.nixos_config_dir);
+        applyConfigRole(data);
         // Verzeichnis vorhanden, aber kein configuration.nix / flake.nix
         await showImportOverlay(false);
       } else {
@@ -128,6 +130,7 @@ async function checkStatus() {
           if (!ok) return;
         }
         showApp(data.nixos_config_dir);
+        applyConfigRole(data);
         await loadConfig().catch(e => console.error('loadConfig:', e));
         Sidebar.setActiveFile('configuration.nix', 'configuration.nix');
         // After the start guard, never next to it: two stacked overlays leave
@@ -137,6 +140,8 @@ async function checkStatus() {
         // this is the only moment NiCo sees a foreign hardware config before
         // the user reaches the rebuild button.
         if (!rebuildOwnsWorktree) await checkHardwareMatch();
+        await warnIfEtcPointsHere();
+        await offerMakeOwnAfterStart(data);
         if (_gitSync || _gitStatusOnly) checkGitStatus();
         if (_gitSync) checkGitRemoteStatus();
         if (_gitSync) csrfFetch('/api/git/log').then(r => r.json()).then(d => {
@@ -173,7 +178,8 @@ async function handleSetup(createIfMissing = false) {
     res  = await csrfFetch('/api/setup', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ nixos_config_dir: dir, create_if_missing: createIfMissing }),
+      body:    JSON.stringify({ nixos_config_dir: dir, create_if_missing: createIfMissing,
+                               add_other: _setupAddOther }),
     });
     data = await res.json();
   } catch (e) {
@@ -187,6 +193,21 @@ async function handleSetup(createIfMissing = false) {
   if (!res.ok || data.error) {
     errorEl.textContent = tErr(data.error) || t('setup.errUnknown');
     errorEl.classList.remove('hidden');
+    return;
+  }
+
+  // Another config (Config-Verwaltung): import offer without /etc/nixos,
+  // no symlink question, then a fresh start for it - the page still holds
+  // the config that was open before.
+  if (_setupAddOther) {
+    _ownConfig = false;
+    const st = await csrfFetch('/api/status').then(r => r.json()).catch(() => ({}));
+    if (st.needs_import) {
+      await showImportOverlay(false);
+      await _waitForOverlayHidden('import-overlay');
+    }
+    rememberMakeOwn(data.nixos_config_dir);
+    location.reload();
     return;
   }
 
@@ -316,6 +337,10 @@ async function showImportOverlay(requireEtcNixos = false) {
 
   // Apply only after a look into /etc/nixos found something.
   document.getElementById('import-apply-btn')?.classList.add('hidden');
+  // /etc/nixos is this machine's running config: not a source for another
+  // one (Config-Verwaltung, 2026-12-23). "Ein Verzeichnis" still reaches it.
+  document.getElementById('import-look-btn')?.closest('.settings-action-row')
+    ?.classList.toggle('hidden', !_ownConfig);
   const lookBtn = document.getElementById('import-look-btn');
   lookBtn?.classList.remove('hidden');
   if (lookBtn) lookBtn.onclick = _lookIntoEtcNixos;

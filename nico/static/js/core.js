@@ -1120,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 // document handler would close it again at once - and so the click never
 // closed the others: NixOS, help and language menu stayed open side by side
 // (Martin, VM test 2026-11-26). Every menu opens through here instead.
-const MENU_IDS = ['nixos-dropdown', 'help-dropdown', 'lang-dropdown', 'tools-dropdown'];
+const MENU_IDS = ['nixos-dropdown', 'help-dropdown', 'lang-dropdown', 'tools-dropdown', 'misc-dropdown'];
 
 /** Close every menu except `keepId` (and the context menu of the tree). */
 function closeMenusExcept(keepId = null) {

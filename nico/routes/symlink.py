@@ -17,6 +17,7 @@ ETC_NIXOS = Path("/etc/nixos")
 
 
 def register(app, ctx):
+    from .configs import not_own_error as _not_own_error
     _check_csrf    = ctx["check_csrf"]
     _require_setup = ctx["require_setup"]
     _nixos_dir     = ctx["nixos_dir"]
@@ -58,6 +59,9 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
+        # Only for this machine's own config (Config-Verwaltung, 2026-12-23).
+        if (not_own := _not_own_error()) is not None:
+            return not_own
 
         body = request.get_json(silent=True) or {}
         copy_files = bool(body.get("copy_files", False))
@@ -134,6 +138,9 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
+        # Only for this machine's own config (Config-Verwaltung, 2026-12-23).
+        if (not_own := _not_own_error()) is not None:
+            return not_own
 
         body = request.get_json(silent=True) or {}
         sudo_password = body.get("sudo_password", "")
@@ -174,6 +181,9 @@ def register(app, ctx):
         Entfernt den Symlink /etc/nixos und stellt /etc/nixos.bak als Verzeichnis wieder her.
         """
         if err := _check_csrf(): return err
+        # Only for this machine's own config (Config-Verwaltung, 2026-12-23).
+        if (not_own := _not_own_error()) is not None:
+            return not_own
 
         body = request.get_json(silent=True) or {}
         sudo_password = body.get("sudo_password", "")

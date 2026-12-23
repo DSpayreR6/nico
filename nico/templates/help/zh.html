@@ -27,6 +27,7 @@
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 选项信息和建议</a>
             <a href="#k3-7">3.7 NiCo Tray 与从远程仓库更新</a>
+            <a href="#k3-8">3.8 配置管理：本机配置与其他配置</a>
           </div>
         </li>
         <li>
@@ -226,6 +227,16 @@
             <p>GNOME 只有安装 AppIndicator 扩展后才会在面板上显示图标。没有它，NiCo Tray 会发出通知后退出。此时面板的桌面部分会显示 <strong>添加 AppIndicator</strong> 按钮。</p>
           </div>
         </div>
+        <div class="subchapter" id="k3-8">
+          <h3><span class="sub-num">3.8</span><span>配置管理：本机配置与其他配置</span></h3>
+          <p>NiCo 可以维护多个配置，例如家人电脑的配置。在 <strong>工具 → 配置管理</strong> 中，顶部单独显示 <strong>本机配置</strong>：这台电脑由它构建。下面是 <strong>其他配置</strong>。<strong>打开</strong> 切换配置。NiCo 会先保存，再为新配置重新启动，并像启动时一样执行所有检查。<strong>设置新配置</strong> 会再次启动助手；NiCo 会先询问新配置是用于另一台电脑，还是要成为这台电脑新的本机配置，例如在临时配置之后从仓库获取正式配置时。新的本机配置要在硬件检查之后才会被设为本机配置。此时没有来源 <strong>这台电脑 (/etc/nixos)</strong>；想以正在运行的配置为模板，请选择 <strong>一个目录</strong>。</p>
+          <ul class="help-list">
+            <li><strong>其他配置下锁定：</strong>Rebuild、<code>/etc/nixos</code> 以及这台电脑何时查找更新。编辑、Validator、Dry-Run 和上传都可以。另一台电脑通过来自远程仓库的更新获取该状态（3.7）</li>
+            <li><strong>读取这台电脑的检查</strong>（硬件、用户、世代）在其他配置下会被跳过。Validator 会在提示中说明</li>
+            <li><strong>NiCo Tray</strong> 始终使用本机配置，不管当前打开的是哪个</li>
+          </ul>
+          <p><strong>设为本机配置</strong> 显示在当前打开的其他配置上。NiCo 会先检查它是否适合这台电脑的硬件；不适合则一切保持原样。原来的本机配置随后变成其他配置。<strong>移除</strong> 只是把其他配置从列表中去掉，文件保留。</p>
+        </div>
       </section>
 
       <section class="chapter" id="kapitel-4">
@@ -410,7 +421,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>脱离</span></h3>
-          <p>NiCo 会解除与配置目录的关联。先自动生成 ZIP 备份，再移除 <code>.nix</code> 文件中的标记注释，保留 Nix 代码，同时移除来自远程仓库的更新及免密码规则，从下一次 Rebuild起不再生效，并删除 <code>config.json</code> 或旧版 <code>nico.json</code>。最终得到不含 NiCo 痕迹的普通 Nix 配置，可手动维护或使用其他工具。</p>
+          <p>NiCo 会解除与配置目录的关联。先自动生成 ZIP 备份，再移除 <code>.nix</code> 文件中的标记注释，保留 Nix 代码，同时移除来自远程仓库的更新及免密码规则，从下一次 Rebuild起不再生效，并删除 <code>config.json</code> 或旧版 <code>nico.json</code>。最终得到不含 NiCo 痕迹的普通 Nix 配置，可手动维护或使用其他工具。如果解除的是其他配置（3.8），NiCo 之后会重新打开本机配置。</p>
         </div>
       </section>
 

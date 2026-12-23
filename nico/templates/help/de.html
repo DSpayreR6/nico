@@ -27,6 +27,7 @@
             <a href="#k3-5">3.5 Generationen</a>
             <a href="#k3-6">3.6 Infos und Vorschläge zu Optionen</a>
             <a href="#k3-7">3.7 NiCo Tray und Updates vom Remote-Repository</a>
+            <a href="#k3-8">3.8 Config-Verwaltung: eigene und fremde Configs</a>
           </div>
         </li>
         <li>
@@ -229,6 +230,16 @@
             <p>GNOME zeigt Symbole in der Leiste nur mit der Erweiterung AppIndicator. Ohne sie beendet sich NiCo Tray mit einer Meldung. Im Panel steht dann im Desktop-Abschnitt der Knopf <strong>AppIndicator hinzufügen</strong>.</p>
           </div>
         </div>
+        <div class="subchapter" id="k3-8">
+          <h3><span class="sub-num">3.8</span><span>Config-Verwaltung: eigene und fremde Configs</span></h3>
+          <p>NiCo kann mehrere Configs betreuen, etwa die eines Familienrechners. Unter <strong>Tools → Config-Verwaltung</strong> steht oben, abgesetzt, die <strong>Eigene Config</strong>: Aus ihr wird dieser Rechner gebaut. Darunter stehen die <strong>Fremde Configs</strong>. <strong>Öffnen</strong> wechselt die Config. NiCo speichert vorher und startet für die neue Config neu, mit allen Prüfungen wie beim Start. <strong>Neue Config einrichten</strong> startet den Assistenten noch einmal; zuerst fragt NiCo, ob die neue Config für einen anderen Rechner ist oder die neue eigene dieses Rechners werden soll, etwa wenn nach einer Übergangs-Config die richtige aus dem Repository kommt. Eine neue eigene legt NiCo erst nach der Hardware-Prüfung fest. Bei ihr fehlt die Quelle <strong>Dieser Rechner (/etc/nixos)</strong>; wer die laufende Config als Vorlage will, wählt <strong>Ein Verzeichnis</strong>.</p>
+          <ul class="help-list">
+            <li><strong>Bei einer fremden Config gesperrt:</strong> Rebuild, <code>/etc/nixos</code> und wann dieser Rechner nach Updates sucht. Bearbeiten, Validator, Dry-Run und Hochladen gehen. Der andere Rechner holt den Stand mit den Updates vom Remote-Repository (3.7)</li>
+            <li><strong>Prüfungen, die diesen Rechner lesen</strong> (Hardware, Benutzer, Generationen), entfallen bei einer fremden Config. Der Validator sagt das in einem Hinweis</li>
+            <li><strong>NiCo Tray</strong> arbeitet immer mit der eigenen Config, egal welche gerade offen ist</li>
+          </ul>
+          <p><strong>Als eigene festlegen</strong> steht bei der offenen fremden Config. NiCo prüft vorher, ob sie zur Hardware dieses Rechners passt; passt sie nicht, bleibt alles, wie es war. Die bisherige eigene Config wird dann zur fremden. <strong>Entfernen</strong> nimmt eine fremde Config nur aus der Liste, ihre Dateien bleiben.</p>
+        </div>
       </section>
 
       <section class="chapter" id="kapitel-4">
@@ -413,7 +424,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>Entkoppeln</span></h3>
-          <p>NiCo löst die Verbindung zum Config-Verzeichnis. Vorher wird automatisch ein ZIP-Backup angelegt. Dann entfernt NiCo seine Marker-Kommentare aus den <code>.nix</code>-Dateien (der Nix-Inhalt bleibt erhalten) und die Zeilen für die Updates vom Remote-Repository samt der Regel ohne Passwort – sie gelten ab dem nächsten Rebuild nicht mehr. Danach löscht NiCo <code>config.json</code> bzw. eine alte <code>nico.json</code>. Das Verzeichnis ist danach eine reine Nix-Konfiguration ohne NiCo-Spuren und kann manuell oder mit einem anderen Tool weiterverwendet werden.</p>
+          <p>NiCo löst die Verbindung zum Config-Verzeichnis. Vorher wird automatisch ein ZIP-Backup angelegt. Dann entfernt NiCo seine Marker-Kommentare aus den <code>.nix</code>-Dateien (der Nix-Inhalt bleibt erhalten) und die Zeilen für die Updates vom Remote-Repository samt der Regel ohne Passwort – sie gelten ab dem nächsten Rebuild nicht mehr. Danach löscht NiCo <code>config.json</code> bzw. eine alte <code>nico.json</code>. Das Verzeichnis ist danach eine reine Nix-Konfiguration ohne NiCo-Spuren und kann manuell oder mit einem anderen Tool weiterverwendet werden. Entkoppelst du eine fremde Config (3.8), öffnet NiCo danach wieder die eigene.</p>
         </div>
       </section>
 

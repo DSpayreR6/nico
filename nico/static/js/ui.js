@@ -748,6 +748,7 @@ function bindUI() {
   on('dryrun-close-btn', 'click', () => document.getElementById('dryrun-overlay').classList.add('hidden'));
 
   // Help dropdown
+  initConfigManager();
   on('help-btn', 'click', (e) => {
     e.stopPropagation();
     toggleMenu('help-dropdown');

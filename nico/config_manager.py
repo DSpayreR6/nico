@@ -374,6 +374,106 @@ def get_nixos_config_dir() -> str | None:
     return val if val else None
 
 
+# ── Several configs on one machine (Martin, 2026-12-23) ──────────────────────
+# "configs" lists the config directories this machine knows, "own_config" is
+# the one this machine is built from. Both are per machine and stay in the app
+# settings (three levels: a path of this machine never goes into config.json).
+# nixos_config_dir stays the *open* one, so every route works as before; what
+# concerns this machine - rebuild, /etc/nixos, NiCo Tray, updates from the
+# remote, the machine-reading Validator rules - asks own_config.
+#
+# An installation from before has neither key: its one config is the own one,
+# a list of one entry (_configs_state fills it in on first read).
+
+def _norm(path: str) -> str:
+    try:
+        return str(Path(path).expanduser().resolve())
+    except (OSError, RuntimeError):
+        return str(path)
+
+
+def _configs_state(settings: dict | None = None) -> tuple[list[str], str]:
+    s = settings if settings is not None else get_app_settings()
+    raw = s.get("configs")
+    configs = [p for p in raw if isinstance(p, str) and p] if isinstance(raw, list) else []
+    own = s.get("own_config") if isinstance(s.get("own_config"), str) else ""
+    active = s.get("nixos_config_dir") or ""
+    if "own_config" not in s and active:
+        own = active                      # installed before: its config is the own one
+    if active and _norm(active) not in {_norm(p) for p in configs}:
+        configs.insert(0, active)
+    if own and _norm(own) not in {_norm(p) for p in configs}:
+        configs.insert(0, own)
+    return configs, own
+
+
+def list_configs() -> dict:
+    """{active, own, configs: [{path, name, own, active, exists}]} - own first."""
+    configs, own = _configs_state()
+    active = get_nixos_config_dir() or ""
+    out = []
+    for p in configs:
+        out.append({"path": p, "name": Path(p).name or p,
+                    "own": bool(own) and _norm(p) == _norm(own),
+                    "active": bool(active) and _norm(p) == _norm(active),
+                    "exists": Path(p).is_dir()})
+    out.sort(key=lambda e: not e["own"])
+    return {"active": active, "own": own, "configs": out}
+
+
+def own_config_dir() -> str:
+    """The config this machine is built from, "" when there is none yet."""
+    return _configs_state()[1]
+
+
+def is_own(path: str) -> bool:
+    """True when `path` is this machine's own config, or there is none yet."""
+    own = own_config_dir()
+    return not own or _norm(path) == _norm(own)
+
+
+def active_is_own() -> bool:
+    """True when the open config is this machine's own. With no own config
+    yet (fresh setup) the open one counts as own."""
+    active = get_nixos_config_dir()
+    own = own_config_dir()
+    if not active:
+        return True
+    return not own or _norm(active) == _norm(own)
+
+
+def register_config(path: str, *, own: bool) -> None:
+    """Put `path` on the list (once) and open it; own=True also makes it the
+    machine's own config."""
+    configs, cur_own = _configs_state()
+    if _norm(path) not in {_norm(p) for p in configs}:
+        configs.append(path)
+    save_app_settings({"configs": configs, "nixos_config_dir": path,
+                       "own_config": path if own or not cur_own else cur_own})
+
+
+def replace_config_path(old: str, new: str) -> None:
+    """A config moved (Config verschieben): its entry and, if it was the own
+    one, own_config follow it."""
+    configs, own = _configs_state()
+    configs = [new if _norm(p) == _norm(old) else p for p in configs]
+    upd = {"configs": configs}
+    if own and _norm(own) == _norm(old):
+        upd["own_config"] = new
+    save_app_settings(upd)
+
+
+def forget_config(path: str) -> None:
+    """Take `path` off the list - no file is touched. The own config loses
+    its role, the open one is left for the caller to change."""
+    configs, own = _configs_state()
+    configs = [p for p in configs if _norm(p) != _norm(path)]
+    upd = {"configs": configs}
+    if own and _norm(own) == _norm(path):
+        upd["own_config"] = ""
+    save_app_settings(upd)
+
+
 # ── Config-level settings ({nixos_dir}/config.json) ───────────────────────────
 # Configuration-specific settings that travel with the config directory.
 

@@ -27,6 +27,7 @@
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 Informations et suggestions sur les options</a>
             <a href="#k3-7">3.7 NiCo Tray et mises à jour depuis le dépôt distant</a>
+            <a href="#k3-8">3.8 Gestion des configurations : propre et autres</a>
           </div>
         </li>
         <li>
@@ -226,6 +227,16 @@
             <p>GNOME n’affiche les icônes de la barre qu’avec l’extension AppIndicator. Sans elle, NiCo Tray se ferme avec une notification. Le panneau affiche alors le bouton <strong>Ajouter AppIndicator</strong> dans la section du bureau.</p>
           </div>
         </div>
+        <div class="subchapter" id="k3-8">
+          <h3><span class="sub-num">3.8</span><span>Gestion des configurations : propre et autres</span></h3>
+          <p>NiCo peut gérer plusieurs configurations, par exemple celle d'un ordinateur de la famille. Sous <strong>Outils → Gestion des configurations</strong> figure en haut, à part, la <strong>Configuration propre</strong> : cette machine est construite à partir d'elle. En dessous se trouvent les <strong>Autres configurations</strong>. <strong>Ouvrir</strong> change de configuration. NiCo enregistre d'abord et redémarre pour la nouvelle configuration, avec toutes les vérifications comme au démarrage. <strong>Configurer une nouvelle configuration</strong> relance l'assistant ; NiCo demande d'abord si la nouvelle configuration est pour une autre machine ou doit devenir la nouvelle configuration propre de cette machine, par exemple quand la vraie vient du dépôt après une configuration provisoire. NiCo ne la définit comme propre qu'après la vérification du matériel. Pour elle, la source <strong>Cette machine (/etc/nixos)</strong> manque ; pour partir de la configuration en service, choisis <strong>Un répertoire</strong>.</p>
+          <ul class="help-list">
+            <li><strong>Bloqué pour une autre configuration :</strong> le Rebuild, <code>/etc/nixos</code> et le moment où cette machine cherche des mises à jour. Modifier, le Validator, Dry-Run et envoyer fonctionnent. L'autre machine récupère l'état avec les mises à jour depuis le dépôt distant (3.7)</li>
+            <li><strong>Les vérifications qui lisent cette machine</strong> (matériel, utilisateurs, générations) sont omises pour une autre configuration. Le Validator le signale dans une remarque</li>
+            <li><strong>NiCo Tray</strong> travaille toujours avec la configuration propre, quelle que soit celle qui est ouverte</li>
+          </ul>
+          <p><strong>Définir comme propre</strong> est proposé pour l'autre configuration ouverte. NiCo vérifie d'abord qu'elle correspond au matériel de cette machine ; sinon, tout reste comme avant. L'ancienne configuration propre devient alors une autre configuration. <strong>Retirer</strong> enlève seulement une autre configuration de la liste ; ses fichiers restent.</p>
+        </div>
       </section>
 
       <section class="chapter" id="kapitel-4">
@@ -410,7 +421,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>Détacher</span></h3>
-          <p>NiCo se détache du répertoire de configuration. Il crée d’abord une sauvegarde ZIP, puis retire ses commentaires de marquage des fichiers <code>.nix</code> en conservant le code Nix, ainsi que les lignes des mises à jour depuis le dépôt distant et la règle sans mot de passe, qui ne s’appliquent plus à partir de le prochain Rebuild. Il supprime <code>config.json</code> ou l’ancien <code>nico.json</code>. Tu peux ensuite utiliser la configuration Nix sans trace de NiCo, à la main ou avec un autre outil.</p>
+          <p>NiCo se détache du répertoire de configuration. Il crée d’abord une sauvegarde ZIP, puis retire ses commentaires de marquage des fichiers <code>.nix</code> en conservant le code Nix, ainsi que les lignes des mises à jour depuis le dépôt distant et la règle sans mot de passe, qui ne s’appliquent plus à partir de le prochain Rebuild. Il supprime <code>config.json</code> ou l’ancien <code>nico.json</code>. Tu peux ensuite utiliser la configuration Nix sans trace de NiCo, à la main ou avec un autre outil. Si tu détaches une autre configuration (3.8), NiCo rouvre ensuite la configuration propre.</p>
         </div>
       </section>
 

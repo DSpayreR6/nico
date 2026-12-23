@@ -263,7 +263,13 @@ def register(app, ctx):
                     target.unlink()
                     removed_json.append(rel_name)
 
-            config_manager.save_app_settings({"nixos_config_dir": ""})
+            # Off the list too (Config-Verwaltung, 2026-12-23). Another
+            # config hands over to the own one; the own one leaves setup.
+            was_own = config_manager.active_is_own()
+            config_manager.forget_config(nixos_dir)
+            own = config_manager.own_config_dir()
+            next_dir = own if (not was_own and own and Path(own).is_dir()) else ""
+            config_manager.save_app_settings({"nixos_config_dir": next_dir})
         except OSError:
             return jsonify({"error": "ERR_DETACH_FAILED"}), 500
 
@@ -272,7 +278,7 @@ def register(app, ctx):
             "backup": backup_name,
             "cleaned_files": cleaned_files,
             "removed_json": removed_json,
-            "restart_setup": True,
+            "restart_setup": not next_dir,
         })
 
     @app.route("/api/config/flake", methods=["POST"])

@@ -354,11 +354,20 @@ def run_validation(
     # skipped, and said once per release at the end (Martin, 2026-11-21).
     skipped: dict[str, list[str]] = {}
     released = {k: hostread.allowed(k) for k in hostread.KINDS}
+    # Another config (Config-Verwaltung, Martin 2026-12-23) describes someone
+    # else's machine: rules that compare it with this one would judge it by
+    # the wrong disks, users and release. Left out and said once.
+    from . import config_manager
+    own = config_manager.is_own(nixos_dir)
+    machine_skipped: list[str] = []
 
     for rule in ALL_RULES:
         if not enabled_rules.get(rule.id, True):
             continue
         if rule.flake_only and not is_flake:
+            continue
+        if not own and (rule.reads or rule.host_local):
+            machine_skipped.append(rule.id)
             continue
         if rule.reads and not released.get(rule.reads, False):
             skipped.setdefault(rule.reads, []).append(rule.id)
@@ -376,7 +385,7 @@ def run_validation(
                 detail=str(exc),
             ))
 
-    if build_here and host and enabled_rules.get("hardware_matches", True) \
+    if build_here and own and host and enabled_rules.get("hardware_matches", True) \
             and released.get(hostread.HARDWARE, False):
         try:
             findings.extend(_hardware_built_here(nixos_dir, host))
@@ -385,6 +394,15 @@ def run_validation(
 
     for kind, rule_ids in skipped.items():
         findings.append(_host_read_off(kind, rule_ids))
+    if machine_skipped:
+        labels = ", ".join(RULE_MAP[r].label for r in machine_skipped if r in RULE_MAP)
+        findings.append(Finding(
+            rule_id=OTHER_CONFIG, severity="info",
+            message="Prüfungen dieses Rechners entfallen – die Config gehört zu einem anderen Rechner.",
+            message_key="validator.f.other_config", params=[],
+            detail=f"Übersprungen: {labels}.",
+            detail_key="validator.d.other_config", detail_params=[],
+        ))
 
     return [
         {"rule_id": f.rule_id, "severity": f.severity,
@@ -397,6 +415,7 @@ def run_validation(
 
 
 HOST_READ_OFF = "host_read_off"
+OTHER_CONFIG = "other_config"
 
 
 def _host_read_off(kind: str, rule_ids: list) -> Finding:

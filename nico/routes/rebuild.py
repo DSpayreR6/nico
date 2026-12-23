@@ -1097,6 +1097,7 @@ def lock_restore_offered(nixos_dir: str, update_flake: bool, success: bool,
 
 
 def register(app, ctx):
+    from .configs import not_own_error as _not_own_error
     _check_csrf    = ctx["check_csrf"]
     _require_setup = ctx["require_setup"]
     _sudo_nonces   = ctx["sudo_nonces"]
@@ -1207,6 +1208,9 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
+        # Only for this machine's own config (Config-Verwaltung, 2026-12-23).
+        if (not_own := _not_own_error()) is not None:
+            return not_own
         import shutil as _shutil_f
         # Without flock the end of the command cannot be seen; the rebuild in
         # the monitor needs none (decision Martin 2026-11-26).
@@ -1431,6 +1435,9 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
+        # Only for this machine's own config (Config-Verwaltung, 2026-12-23).
+        if (not_own := _not_own_error()) is not None:
+            return not_own
 
         # A second start while the first is still being set up gets the
         # same answer as one during the build; a move, dry run, update …
@@ -2232,6 +2239,9 @@ def register(app, ctx):
         nixos_dir, err = _require_setup()
         if err:
             return err
+        # Only for this machine's own config (Config-Verwaltung, 2026-12-23).
+        if (not_own := _not_own_error()) is not None:
+            return not_own
         if not bool(config_manager.get_app_settings().get("prefetch_dry_run", True)):
             return jsonify({"skipped": True})
 
@@ -2469,6 +2479,9 @@ def register(app, ctx):
         host = validator.running_host()
         if request.method == "POST":
             if err := _check_csrf(): return err
+            # This machine's update mode belongs to its own config.
+            if (not_own := _not_own_error()) is not None:
+                return not_own
             value = (request.get_json(silent=True) or {}).get("mode")
             if value not in autoupgrade.MODES:
                 return jsonify({"error": "ERR_INVALID_MODE"}), 400

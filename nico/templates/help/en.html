@@ -27,6 +27,7 @@
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 Option info and suggestions</a>
             <a href="#k3-7">3.7 NiCo Tray and updates from the remote repository</a>
+            <a href="#k3-8">3.8 Config management: own and other configs</a>
           </div>
         </li>
         <li>
@@ -229,6 +230,16 @@
             <p>GNOME shows panel icons only with the AppIndicator extension. Without it NiCo Tray quits with a notification. The panel then shows the button <strong>Add AppIndicator</strong> in the desktop section.</p>
           </div>
         </div>
+        <div class="subchapter" id="k3-8">
+          <h3><span class="sub-num">3.8</span><span>Config management: own and other configs</span></h3>
+          <p>NiCo can look after several configs, for example the one of a family computer. Under <strong>Tools → Config management</strong>, set apart at the top, is the <strong>Own config</strong>: this machine is built from it. Below are the <strong>Other configs</strong>. <strong>Open</strong> switches the config. NiCo saves first and starts again for the new config, with all checks as at a start. <strong>Set up a new config</strong> runs the assistant once more; first NiCo asks whether the new config is for another machine or is to become this machine's new own config, for example when the real one comes from the repository after an interim config. NiCo makes a new own config the own one only after the hardware check. For it the source <strong>This machine (/etc/nixos)</strong> is missing; to use the running config as a template, choose <strong>A directory</strong>.</p>
+          <ul class="help-list">
+            <li><strong>Locked for another config:</strong> Rebuild, <code>/etc/nixos</code> and when this machine looks for updates. Editing, the Validator, Dry-Run and uploading work. The other machine fetches the state with the updates from the remote repository (3.7)</li>
+            <li><strong>Checks that read this machine</strong> (hardware, users, generations) are left out for another config. The Validator says so in a note</li>
+            <li><strong>NiCo Tray</strong> always works with the own config, whichever one is open</li>
+          </ul>
+          <p><strong>Make own config</strong> is offered for the open other config. NiCo first checks whether it fits this machine's hardware; if it does not, everything stays as it was. The previous own config then becomes another config. <strong>Remove</strong> only takes another config off the list; its files stay.</p>
+        </div>
       </section>
 
       <section class="chapter" id="kapitel-4">
@@ -413,7 +424,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>Detach</span></h3>
-          <p>NiCo detaches from the config directory. A ZIP backup is created automatically first. NiCo then removes its marker comments from the <code>.nix</code> files (the Nix content itself is preserved) and the lines for updates from the remote repository with the rule without a password – they stop applying from the next rebuild on. Then NiCo deletes <code>config.json</code> or an old <code>nico.json</code>. Afterwards the directory is a plain Nix configuration without any NiCo traces and can be used manually or with another tool.</p>
+          <p>NiCo detaches from the config directory. A ZIP backup is created automatically first. NiCo then removes its marker comments from the <code>.nix</code> files (the Nix content itself is preserved) and the lines for updates from the remote repository with the rule without a password – they stop applying from the next rebuild on. Then NiCo deletes <code>config.json</code> or an old <code>nico.json</code>. Afterwards the directory is a plain Nix configuration without any NiCo traces and can be used manually or with another tool. If you detach another config (3.8), NiCo opens the own config again afterwards.</p>
         </div>
       </section>
 

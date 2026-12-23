@@ -8,6 +8,8 @@
 - The start dialog lists the four ways a config comes in as rows with ⓘ – this machine, a directory, a ZIP backup, a repository
 - The hardware dialog offers "New host …" when the config has no host for this machine yet (with a flake.nix NiCo manages), prefilled with this machine's name
 - A repository address pasted from the browser (https://github.com/name/repo) becomes the SSH address, in the remote dialog too; an address ending in .git stays as it is
+- Config management (new *Tools* icon in the header): the own config of this machine on top, set apart, the other configs looked after for other machines below. *Open* switches – NiCo saves first and starts again with all start checks; *Set up a new config* runs the assistant once more – for another machine, or as the new own config of this machine (made the own one after the hardware check), without /etc/nixos as a source and without the symlink question; *Make own config* only after the hardware check for this machine; *Remove* only takes a config off the list. Help 3.8
+- With another config open, Rebuild, /etc/nixos and the update mode of this machine are locked, the Validator leaves out the checks that read this machine (with a note), and NiCo Tray keeps working with the own config. Detaching another config goes back to the own one
 
 ## 0.32.0 (2026-12-23)
 

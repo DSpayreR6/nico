@@ -4664,3 +4664,18 @@ body.pro-mode .pro-hidden { display: none !important; }
   white-space: normal;
 }
 .info-tip-help:hover { text-decoration: underline; }
+
+/* Config-Verwaltung (2026-12-23): the own config on top, set apart; the
+   others below. Rows are the settings rows of the admin area. */
+.badge-other-config { color: var(--peach); font-weight: 600; }
+.cfgmgr-dialog { width: min(640px, calc(100vw - 32px)); }
+.cfgmgr { max-height: 60vh; overflow-y: auto; }
+.cfgmgr-head { margin-top: 14px; }
+.cfgmgr-head:first-child { margin-top: 0; }
+.cfgmgr-own { padding: 2px 10px 10px; border: 1px solid var(--surface1);
+              border-radius: 6px; background: var(--mantle); }
+.cfgmgr-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cfgmgr-path { font-size: 11px; color: var(--overlay0); overflow-wrap: anywhere; }
+.cfgmgr-missing { font-size: 11px; color: var(--red); }
+.cfgmgr-row .settings-buttons { display: flex; gap: 6px; flex-shrink: 0; }
+#setup-cancel-btn { margin-left: 8px; }

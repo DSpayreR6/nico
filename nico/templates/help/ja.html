@@ -27,6 +27,7 @@
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 オプション情報と候補</a>
             <a href="#k3-7">3.7 NiCo Tray とリモートリポジトリからの更新</a>
+            <a href="#k3-8">3.8 設定の管理：自分の設定と他の設定</a>
           </div>
         </li>
         <li>
@@ -226,6 +227,16 @@
             <p>GNOME は AppIndicator 拡張機能がないとパネルにアイコンを表示しません。拡張機能がないと NiCo Tray は通知を出して終了します。その場合、パネルのデスクトップのセクションに <strong>AppIndicator を追加</strong> ボタンが表示されます。</p>
           </div>
         </div>
+        <div class="subchapter" id="k3-8">
+          <h3><span class="sub-num">3.8</span><span>設定の管理：自分の設定と他の設定</span></h3>
+          <p>NiCo は複数の設定を管理できます。たとえば家族のコンピューターの設定です。<strong>ツール → 設定の管理</strong> の上部には、区切って <strong>自分の設定</strong> が表示されます。このマシンはこの設定からビルドされます。その下に <strong>他の設定</strong> が並びます。<strong>開く</strong> で設定を切り替えます。NiCo は先に保存し、新しい設定で起動し直し、起動時と同じすべてのチェックを行います。<strong>新しい設定をセットアップ</strong> はアシスタントをもう一度開始し、まず NiCo が、新しい設定が別のマシン用か、このマシンの新しい自分の設定にするかを尋ねます。たとえば仮の設定のあとで本来の設定をリポジトリから取得する場合です。新しい自分の設定は、ハードウェアの確認後にはじめて自分の設定になります。その場合、ソース <strong>このマシン (/etc/nixos)</strong> はありません。動作中の設定をひな形にするには <strong>ディレクトリ</strong> を選びます。</p>
+          <ul class="help-list">
+            <li><strong>他の設定ではロック：</strong>Rebuild、<code>/etc/nixos</code>、このマシンが更新を探すタイミング。編集、Validator、Dry-Run、アップロードはできます。もう一方のマシンはリモートリポジトリからの更新でその状態を取得します（3.7）</li>
+            <li><strong>このマシンを読み取るチェック</strong>（ハードウェア、ユーザー、世代）は、他の設定では省略されます。Validator がその旨を表示します</li>
+            <li><strong>NiCo Tray</strong> は、どの設定を開いていても常に自分の設定で動作します</li>
+          </ul>
+          <p><strong>自分の設定にする</strong> は、開いている他の設定に表示されます。NiCo は先に、このマシンのハードウェアに合うかを確認します。合わなければ何も変わりません。これまでの自分の設定は他の設定になります。<strong>外す</strong> は他の設定を一覧から外すだけで、ファイルは残ります。</p>
+        </div>
       </section>
 
       <section class="chapter" id="kapitel-4">
@@ -410,7 +421,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>切り離す</span></h3>
-          <p>設定ディレクトリとの関連付けを解除します。自動で ZIP バックアップを作成してから、<code>.nix</code> ファイルのマーカーコメントを取り除きます。Nix コードは保持しますが、リモートリポジトリからの更新の行とパスワード不要のルールは削除され、次回の Rebuildから無効になります。さらに<code>config.json</code> または旧 <code>nico.json</code> を削除します。NiCo の痕跡がない Nix 設定として手動や他のツールで扱えます。</p>
+          <p>設定ディレクトリとの関連付けを解除します。自動で ZIP バックアップを作成してから、<code>.nix</code> ファイルのマーカーコメントを取り除きます。Nix コードは保持しますが、リモートリポジトリからの更新の行とパスワード不要のルールは削除され、次回の Rebuildから無効になります。さらに<code>config.json</code> または旧 <code>nico.json</code> を削除します。NiCo の痕跡がない Nix 設定として手動や他のツールで扱えます。他の設定を切り離した場合（3.8）、NiCo はその後自分の設定を開き直します。</p>
         </div>
       </section>
 

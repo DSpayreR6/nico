@@ -367,6 +367,9 @@ def create_app() -> Flask:
                 "setup_complete":    True,
                 "needs_import":      not has_config,
                 "nixos_config_dir":  nixos_dir,
+                # Own config or another one (Config-Verwaltung, 2026-12-23).
+                "own_config":        config_manager.active_is_own(),
+                "config_name":       p.name,
                 "git_sync":          app_s.get("git_sync", True),
                 "git_status_only":   app_s.get("git_status_only", False),
                 "root_fstype":       _root_fstype(),
@@ -555,6 +558,9 @@ def create_app() -> Flask:
         data = request.get_json(silent=True) or {}
         raw = data.get("nixos_config_dir", "").strip()
         create_if_missing = bool(data.get("create_if_missing", False))
+        # "Set up another config" (Config-Verwaltung, Martin 2026-12-23): it
+        # joins the list as another config; the own one stays this machine's.
+        add_other = data.get("add_other") is True
 
         path, path_err = _validate_user_path(raw)
         if path_err:
@@ -574,7 +580,7 @@ def create_app() -> Flask:
 
         config_manager.init_nico_dir(str(path))
         config_manager.migrate_nico_json(str(path))  # Migrate old nico.json → config.json
-        config_manager.save_app_settings({"nixos_config_dir": str(path)})
+        config_manager.register_config(str(path), own=not add_other)
 
         # Auto-copy hardware-configuration.nix from /etc/nixos/ if available
         hw_copied = False
@@ -584,7 +590,9 @@ def create_app() -> Flask:
         # and only with the release to read this machine's hardware
         # (hostread.py) – otherwise the hardware check offers it later.
         from . import hostread
-        if hostread.allowed(hostread.HARDWARE) and hw_src.is_file() and not hw_dst.exists():
+        # Not for another config: this machine's disks are not its business.
+        if (not add_other and hostread.allowed(hostread.HARDWARE)
+                and hw_src.is_file() and not hw_dst.exists()):
             try:
                 import shutil as _shutil
                 # copy2 writes through a link at the target, a dangling
@@ -751,6 +759,7 @@ def create_app() -> Flask:
             # and nobody told where (revision 2026-11-25, F5).
             try:
                 config_manager.save_app_settings({"nixos_config_dir": new})
+                config_manager.replace_config_path(str(Path(old)), new)
                 path_saved = True
             except OSError:
                 path_saved = False

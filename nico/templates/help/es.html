@@ -27,6 +27,7 @@
             <a href="#k3-5">3.5 Generations</a>
             <a href="#k3-6">3.6 Información y sugerencias de opciones</a>
             <a href="#k3-7">3.7 NiCo Tray y actualizaciones desde el repositorio remoto</a>
+            <a href="#k3-8">3.8 Gestión de configuraciones: propia y otras</a>
           </div>
         </li>
         <li>
@@ -226,6 +227,16 @@
             <p>GNOME solo muestra iconos en la barra con la extensión AppIndicator. Sin ella, NiCo Tray se cierra con un aviso. El panel muestra entonces el botón <strong>Añadir AppIndicator</strong> en la sección del escritorio.</p>
           </div>
         </div>
+        <div class="subchapter" id="k3-8">
+          <h3><span class="sub-num">3.8</span><span>Gestión de configuraciones: propia y otras</span></h3>
+          <p>NiCo puede mantener varias configuraciones, por ejemplo la de un equipo de la familia. En <strong>Herramientas → Gestión de configuraciones</strong> aparece arriba, aparte, la <strong>Configuración propia</strong>: a partir de ella se construye este equipo. Debajo están las <strong>Otras configuraciones</strong>. <strong>Abrir</strong> cambia de configuración. NiCo guarda antes y vuelve a arrancar para la nueva configuración, con todas las comprobaciones como al inicio. <strong>Configurar una configuración nueva</strong> inicia el asistente otra vez; primero NiCo pregunta si la configuración nueva es para otro equipo o debe ser la nueva configuración propia de este equipo, por ejemplo cuando, tras una configuración provisional, la definitiva llega del repositorio. NiCo solo la hace propia tras la comprobación del hardware. En ella falta la fuente <strong>Este equipo (/etc/nixos)</strong>; quien quiera usar la configuración en marcha como plantilla elige <strong>Un directorio</strong>.</p>
+          <ul class="help-list">
+            <li><strong>Bloqueado con otra configuración:</strong> el Rebuild, <code>/etc/nixos</code> y cuándo busca este equipo actualizaciones. Editar, el Validator, Dry-Run y subir funcionan. El otro equipo obtiene el estado con las actualizaciones desde el repositorio remoto (3.7)</li>
+            <li><strong>Las comprobaciones que leen este equipo</strong> (hardware, usuarios, generaciones) se omiten con otra configuración. El Validator lo indica en un aviso</li>
+            <li><strong>NiCo Tray</strong> trabaja siempre con la configuración propia, sea cual sea la que esté abierta</li>
+          </ul>
+          <p><strong>Hacerla propia</strong> aparece en la otra configuración abierta. NiCo comprueba antes si encaja con el hardware de este equipo; si no encaja, todo queda como estaba. La configuración propia anterior pasa a ser otra. <strong>Quitar</strong> solo saca otra configuración de la lista; sus archivos se quedan.</p>
+        </div>
       </section>
 
       <section class="chapter" id="kapitel-4">
@@ -410,7 +421,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
 
         <div class="subchapter">
           <h3><span>Desvincular</span></h3>
-          <p>NiCo se desvincula del directorio de configuración. Primero crea una copia ZIP automáticamente. Después quita sus comentarios de marcado de los archivos <code>.nix</code>, conservando el código Nix, y las líneas de las actualizaciones desde el repositorio remoto junto con la regla sin contraseña, que dejan de aplicarse a partir de el próximo Rebuild. Luego elimina <code>config.json</code> o el antiguo <code>nico.json</code>. Queda una configuración Nix sin rastros de NiCo que puedes mantener a mano o con otra herramienta.</p>
+          <p>NiCo se desvincula del directorio de configuración. Primero crea una copia ZIP automáticamente. Después quita sus comentarios de marcado de los archivos <code>.nix</code>, conservando el código Nix, y las líneas de las actualizaciones desde el repositorio remoto junto con la regla sin contraseña, que dejan de aplicarse a partir de el próximo Rebuild. Luego elimina <code>config.json</code> o el antiguo <code>nico.json</code>. Queda una configuración Nix sin rastros de NiCo que puedes mantener a mano o con otra herramienta. Si desacoplas otra configuración (3.8), NiCo vuelve a abrir después la configuración propia.</p>
         </div>
       </section>
 

@@ -645,6 +645,8 @@ function _rebuildPreparing() {
 let _rebuildFlowActive = false;
 
 async function openRebuild(mode = 'switch') {
+  // Synchronous: the preparing window must appear in the click's own step.
+  if (!_ownConfig) { nicoAlert(t('errors.ERR_NOT_OWN_CONFIG')); return; }
   if (_rebuildFlowActive) {
     showToast(t('rebuild.preparing.busy'), 'error');
     return;
