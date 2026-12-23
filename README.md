@@ -101,11 +101,11 @@ NiCo edits real files, so it is built to never lose what is in them.
 
 **Program**
 
-- **Version control** – remote upload and download, a checkpoint and its upload in one step, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them
-- **NiCo Tray** – a small icon in the panel: grey when NiCo is not running, green when it is, yellow blinking while a rebuild or update runs, red when one failed. It opens and quits NiCo and starts with your login if you like (a setting per machine)
+- **Version control** – remote upload and download, a checkpoint and its upload in one step, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them. Setting up a remote checks the connection first and points to the SSH help; a local branch named differently from the remote one (master/main) can be renamed in one step
+- **NiCo Tray** – a small icon in the panel: grey when NiCo is not running, green when it is, yellow blinking while a rebuild or update runs, red when one failed. It opens and quits NiCo and starts with your login if you like (a setting per machine). On GNOME it needs the AppIndicator extension, which NiCo offers to add; the help says what XFCE and COSMIC need
 - **Updates from the remote repository** – a machine builds what another one uploaded: NiCo Tray fetches the new state, lets the Validator check it and starts the update service – on click, at login with a question, or automatically. *Switch now* activates a version waiting for the next start; an update cut off by switching off is noticed and offered again
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
-- **Help** – built-in help in all seven languages, ⓘ tips, and wiki links
+- **Help** – built-in help in all seven languages, ⓘ tips (some with a link into the help), and wiki links
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
 - **Local only** – binds to `127.0.0.1`, no telemetry. On its own NiCo contacts only your own Git remote (if you set one up, to compare at start – can be switched off) and, once you allow it, the public nixpkgs channel list. Everything else – flake update, rebuild, upload, updating NiCo – happens only when you click
 
