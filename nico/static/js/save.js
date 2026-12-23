@@ -813,7 +813,11 @@ async function gitImportFlow() {
   const flow   = openFlowDialog(t('import.gitTitle'));
   const cancel = { label: t('admin.zipCancel'), value: 'cancel' };
   const node   = document.createElement('div');
-  node.innerHTML = `<p class="dialog-info">${escHtml(t('import.gitHint'))} ${_gitHelpLink()}</p>`;
+  // The key itself is set up in help 5.5; 5.6 is the import (Martin,
+  // 2026-12-23: after "private repository" the only link led to 5.6).
+  node.innerHTML = `<p class="dialog-info">${escHtml(t('import.gitHint'))}
+    <a href="/help#k5-5" target="_blank" rel="noopener" class="flow-help-link">${escHtml(t('git.sshHelpLink'))}</a></p>
+    <p class="dialog-info">${_gitHelpLink()}</p>`;
   const addr = repoAddressForm('');
   node.appendChild(addr.el);
 

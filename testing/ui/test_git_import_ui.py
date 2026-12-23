@@ -112,6 +112,9 @@ try:
     time.sleep(0.8)
     check("Fenster mit Hinweis und Hilfe-Link", DE["import.gitHint"][:30] in dialog_text()
           and d.execute_script("return !!document.querySelector('.overlay a[href=\"/help#k5-6\"]')"))
+    check("SSH-Link führt zu 5.5", d.execute_script(
+        "return [...document.querySelectorAll('.overlay a[href=\"/help#k5-5\"]')].some(a => a.textContent === arguments[0])",
+        DE["git.sshHelpLink"]))
     set_custom_url(str(bare) + "-gibtsnicht")
     click_button(DE["import.gitCheckBtn"])
     wait_for("return [...document.querySelectorAll('.flow-error')].length > 0")
