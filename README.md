@@ -8,7 +8,7 @@ You can edit your configuration in two ways, and switch between them per file �
 
 - **Panel mode** — forms for the options NiCo knows on the left, the resulting file live in the middle. A good way in if you are new to NixOS, but not limited to simple setups: multi-host flakes, Home Manager per user, users and groups, services, boot, file systems and snapshots all have their forms. Whatever the forms do not cover stays in the file as a *Nix-Brick* — hand-written Nix that NiCo never touches. On top of the text-mode features, the panel adds the Validator's suggestions for settings it can take over.
 
-And there is more around both: importing an existing config from `/etc/nixos`, a directory or a ZIP, with a hardware check against this machine; export and ZIP backups; Git with remote upload and a guard against files that do not belong to the config; a one-click detach that leaves plain Nix; built-in help and an interface in seven languages.
+And there is more around both: importing an existing config from `/etc/nixos`, a directory, a ZIP or a repository, with a hardware check against this machine; export and ZIP backups; Git with remote upload and a guard against files that do not belong to the config; several configs side by side – your own and the ones you look after for others; a one-click detach that leaves plain Nix; built-in help and an interface in seven languages.
 
 Built by a non-developer with Claude Code and OpenAI Codex. Several of its features — updating single flake inputs, limiting the resources a build may use, the summary after a rebuild — came out of that collaboration.
 
@@ -96,12 +96,13 @@ NiCo edits real files, so it is built to never lose what is in them.
 - **Text mode** – edit any file as plain Nix with syntax colours, search, matching brackets and unmatched ones marked; after saving, a line Nix cannot read is marked at the exact character. Option info and suggestions come from the options your config really has – NixOS, Home Manager and your own modules – evaluated offline: mouse or F1 for the info window, typing or Ctrl+Space for the list, Tab to take an entry. Ctrl+S saves in panel and text mode; *Keyboard shortcuts* in the help menu lists every key
 - **Panel** – edit the options NiCo knows on the left, see the resulting `.nix` file live in the middle; the ⓘ beside a field shows the NixOS option behind it
 - **Nix-Brix** – free Nix sections NiCo never modifies: create, rename, move, split them across hosts and modules
-- **Import existing configs** – from `/etc/nixos`, a directory or a ZIP; you choose first: *Text mode / panel optional* (NiCo works like an editor and rewrites nothing, any file can go to the panel later), *Text mode / no panel*, or *Panel mode*, where recognized options become form fields and everything else is preserved as Nix-Brix, with automatic backups
+- **Import existing configs** – from `/etc/nixos`, a directory, a ZIP or a repository (GitHub, GitLab, Codeberg or your own server: the connection is checked, the repository is fetched and checked in a directory of its own, and only then swapped in, with checkpoints and remote); you choose first: *Text mode / panel optional* (NiCo works like an editor and rewrites nothing, any file can go to the panel later), *Text mode / no panel*, or *Panel mode*, where recognized options become form fields and everything else is preserved as Nix-Brix, with automatic backups
 - **Detach anytime** – one click removes all NiCo markers and leaves a plain Nix config (with a ZIP backup)
 
 **Program**
 
 - **Version control** – remote upload and download, a checkpoint and its upload in one step, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them. Setting up a remote checks the connection first and points to the SSH help; a local branch named differently from the remote one (master/main) can be renamed in one step
+- **Config management** – under *Tools*: the own config of this machine on top, the configs you look after for other machines below. Switching runs every start check again; *Set up a new config* starts the assistant once more, for another machine or as the new own config of this one – made the own one only after the hardware check. With another config open, Rebuild and `/etc/nixos` are locked, the Validator leaves out the checks that read this machine, and NiCo Tray stays with the own config
 - **NiCo Tray** – a small icon in the panel: grey when NiCo is not running, green when it is, yellow blinking while a rebuild or update runs, red when one failed. It opens and quits NiCo and starts with your login if you like (a setting per machine). On GNOME it needs the AppIndicator extension, which NiCo offers to add; the help says what XFCE and COSMIC need
 - **Updates from the remote repository** – a machine builds what another one uploaded: NiCo Tray fetches the new state, lets the Validator check it and starts the update service – on click, at login with a question, or automatically. *Switch now* activates a version waiting for the next start; an update cut off by switching off is noticed and offered again
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
@@ -197,8 +198,8 @@ for you.
 
 On first start NiCo walks you through the setup: choose the directory for your
 configuration – an existing one, or a new path NiCo creates –, import an
-existing config from `/etc/nixos`, another directory or a ZIP, or skip and start
-fresh; choose text mode or the panel; and let NiCo check the hardware
+existing config from `/etc/nixos`, another directory, a ZIP or a repository, or
+skip and start fresh; choose text mode or the panel; and let NiCo check the hardware
 configuration against this machine. If you like, it also points `/etc/nixos` at
 the new directory, so `nixos-rebuild` uses it.
 
