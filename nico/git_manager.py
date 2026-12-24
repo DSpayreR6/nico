@@ -624,6 +624,49 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
     return True, msg, skipped
 
 
+NICO_OWN_FILES = ("config.json", ".gitignore")
+
+
+def commit_new_nico_files(nixos_dir: str) -> tuple[bool, str]:
+    """Commit config.json and .gitignore when NiCo just created them.
+
+    Both are written by dialogs (hygiene: complete .gitignore; foreign files:
+    keep/exclude; settings) that do not make a checkpoint. Left untracked,
+    they made the start guard report "dirty" on the next load, and its
+    "discard" (git reset --hard) cannot remove an untracked file - the
+    dialog came back after every reload (Martin, 2026-12-24, other config).
+
+    Only these two files, only when untracked: a change to a tracked
+    config.json waits for the next checkpoint as before. `commit --only`
+    leaves anything else marked for the next commit where it is. Skipped
+    without a first commit (init_repo makes it) and when the index holds a
+    selection made outside NiCo (finding 11)."""
+    if not is_git_repo(nixos_dir):
+        return True, ""
+    rc, _ = _run(["rev-parse", "-q", "--verify", "HEAD"], cwd=nixos_dir)
+    if rc != 0:
+        return True, ""
+    rc, untracked = _run_paths(["ls-files", "--others", "--exclude-standard", "--"]
+                               + list(NICO_OWN_FILES), cwd=nixos_dir)
+    if rc != 0:
+        return False, _err(ERR_GIT_FAILED, "git ls-files")
+    new = [f for f in NICO_OWN_FILES if f in untracked]
+    if not new:
+        return True, ""
+    if index_marked_outside(nixos_dir):
+        return True, ""
+    rc, out = _run(["add", "--"] + new, cwd=nixos_dir)
+    if rc != 0:
+        return False, _err(ERR_GIT_FAILED_OUT, "git add", out)
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M")
+    rc, out = _run(["commit", "-m", f"NiCo: {', '.join(new)} added ({ts})",
+                    "--only", "--"] + new, cwd=nixos_dir)
+    if rc != 0:
+        return False, _err(ERR_GIT_FAILED_OUT, "git commit", out)
+    remember_index(nixos_dir)
+    return True, ""
+
+
 class BackupError(Exception):
     """The state before a write could not be secured; nothing may be written."""
 
@@ -1526,7 +1569,11 @@ def check_start_guard(nixos_dir: str, fetch: bool = True) -> dict:
                 if not (l.startswith("??") and not is_config_file(l[2:].strip().strip('"')))]
 
     rc, status_out = _run(["status", "--porcelain"], cwd=nixos_dir)
-    dirty = bool(_relevant_status_lines(status_out.splitlines())) if rc == 0 else False
+    _relevant = _relevant_status_lines(status_out.splitlines()) if rc == 0 else []
+    dirty = bool(_relevant)
+    # Changes "discard" (reset --hard) can undo. New files it cannot: with
+    # only those the dialog offers a checkpoint instead (2026-12-24, loop).
+    dirty_tracked = any(not l.startswith("??") for l in _relevant)
 
     rc, upstream = _run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=nixos_dir)
     if rc != 0 or not upstream:
@@ -1628,6 +1675,7 @@ def check_start_guard(nixos_dir: str, fetch: bool = True) -> dict:
         "local_branch":   local_branch.strip(),
         "remote_branch":  remote_branch.strip(),
         "dirty_files":    dirty_files,
+        "dirty_tracked":  dirty_tracked,
         "ahead_commits":  ahead_commits,
         "behind_commits": behind_commits,
         "last_local":     last_local,

@@ -168,6 +168,10 @@ def register(app, ctx):
             return jsonify({"error": "ERR_INVALID_MODE"}), 400
 
         config_manager.save_config_settings(nixos_dir, patch)
+        # A config.json created just now goes into git at once (start guard
+        # loop, 2026-12-24); best effort, the next checkpoint takes it anyway.
+        from .. import git_manager
+        git_manager.commit_new_nico_files(nixos_dir)
         return jsonify({"success": True})
 
     @app.route("/api/validate/rules", methods=["GET"])

@@ -1,5 +1,11 @@
 # NiCo – Changelog
 
+## Unreleased
+
+### Bug Fixes
+
+- Start dialog "changed locally": *Discard* no longer comes back after every reload when only new files are there (config.json, .gitignore, a new .nix) – discarding cannot remove a new file. The dialog now offers *Keep as checkpoint* (local, nothing is uploaded) and shows *Discard* only when there is something it can undo. config.json and .gitignore created by the cleanup and foreign-file dialogs or the settings now go into a checkpoint right away
+
 ## 0.33.0 (2026-12-23)
 
 ### New Features

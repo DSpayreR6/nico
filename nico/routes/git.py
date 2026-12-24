@@ -291,6 +291,8 @@ def register(app, ctx):
             ok, msg = git_manager.write_gitignore(nixos_dir, content)
         else:
             ok, msg = git_manager.create_gitignore(nixos_dir)
+        if ok:
+            git_manager.commit_new_nico_files(nixos_dir)
         return jsonify({"success": ok, "message": msg})
 
     # ── Fremddateien (foreign-file guard) ─────────────────────────────────
@@ -331,6 +333,8 @@ def register(app, ctx):
         ok2, msg2 = git_manager.exclude_foreign_files(nixos_dir, exclude)
         if not (ok0 and ok1 and ok2):
             return jsonify({"success": False, "error": msg1 or msg2 or "ERR_DELETE_FAILED"}), 500
+        # "exclude" may have created .gitignore (start guard loop, 2026-12-24)
+        git_manager.commit_new_nico_files(nixos_dir)
         return jsonify({"success": True, "deleted": deleted})
 
     @app.route("/api/git/foreign-cleanup", methods=["POST"])
@@ -358,6 +362,8 @@ def register(app, ctx):
         ok, msg = git_manager.untrack_foreign_files(nixos_dir, untrack)
         if not ok:
             return jsonify({"success": False, "error": msg}), 500
+        # "keep" may have created config.json (start guard loop, 2026-12-24)
+        git_manager.commit_new_nico_files(nixos_dir)
         return jsonify({"success": True, "deleted": deleted})
 
     # ── Git-Hygiene (start check) ─────────────────────────────────────────
@@ -432,6 +438,8 @@ def register(app, ctx):
         if "gitignore" in actions:
             ok, msg = git_manager.create_gitignore(nixos_dir)
             (done if ok else failed).append("gitignore" if ok else f"gitignore: {msg}")
+            if ok:   # a new .gitignore goes into git at once (2026-12-24)
+                git_manager.commit_new_nico_files(nixos_dir)
 
         if "old_log" in actions:
             try:

@@ -126,15 +126,27 @@ function showGitStartGuard(check, configDir) {
       // Remote-Reset würde hier ungepushte lokale Commits mitvernichten –
       // stattdessen nur unkommittierte Änderungen verwerfen (Commits bleiben).
       const hasAhead  = (check.ahead || 0) > 0;
+      // New files (config.json, .gitignore, a new .nix) survive "discard" –
+      // reset --hard only undoes tracked files, so with nothing else the
+      // dialog came back after every reload (2026-12-24). A local checkpoint
+      // ends it; "discard" only where there is something it can undo.
+      const commitCard = `
+        <div class="git-guard-card">
+          <div class="git-guard-card-info">
+            <div class="git-guard-card-title">${escHtml(t('git.guard.s2.commitTitle'))}</div>
+            <div class="git-guard-card-desc">${escHtml(t('git.guard.s2.commitDesc'))}</div>
+          </div>
+          <button type="button" data-card="commit" class="action-btn btn-green">${escHtml(t('git.guard.s2.commitBtn'))}</button>
+        </div>`;
       const fetchCard = check.state === 'dirty'
-        ? `
+        ? (check.dirty_tracked === false ? '' : `
         <div class="git-guard-card">
           <div class="git-guard-card-info">
             <div class="git-guard-card-title">${escHtml(t('git.guard.s2.discardTitle'))}</div>
             <div class="git-guard-card-desc">${escHtml(t('git.guard.s2.discardDesc'))}</div>
           </div>
           <button type="button" data-card="discard" class="action-btn btn-green">${escHtml(t('git.guard.s2.discardBtn'))}</button>
-        </div>`
+        </div>`) + commitCard
         : `
         <div class="git-guard-card${hasAhead ? ' git-guard-card--warn' : ''}">
           <div class="git-guard-card-info">
@@ -293,7 +305,15 @@ function showGitStartGuard(check, configDir) {
             fetch:   'git.guard.s2.fetchError',
             send:    'git.guard.s2.sendError',
             discard: 'git.guard.s2.discardError',
+            commit:  'git.guard.s2.commitError',
           };
+          if (cardId === 'commit') {
+            const r = await csrfFetch('/api/git/commit', { method: 'POST' });
+            const d = await r.json();
+            if (!d.success) throw new Error(d.message || '');
+            location.reload();
+            return;
+          }
           // discard: only uncommitted changes are dropped, local commits survive
           if (cardId === 'discard') {
             const r = await csrfFetch('/api/git/discard-local', { method: 'POST' });
