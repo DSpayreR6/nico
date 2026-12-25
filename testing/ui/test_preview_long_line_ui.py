@@ -15,6 +15,10 @@ Geprüft, mit einem Abschnitt und einem Nix-Brick mit überlanger Zeile:
   3. ganz nach rechts gerollt sind beide Zeilenenden sichtbar;
   4. die Zeilennummern bleiben dabei links stehen;
   5. alle Blöcke sind gleich breit (Hintergründe brechen nicht ab).
+  6. das ⋮-Menü jedes Nix-Bricks liegt im sichtbaren Bereich, links und
+     rechts gerollt, und öffnet sich (Martin, 2026-12-25: seit der einen
+     Leiste lag es rechts neben der längsten Zeile – Bricks ließen sich
+     nicht mehr löschen).
 
 Läuft mit der Wegwerf-Config von make_test_config.py (Profil standard).
 """
@@ -123,6 +127,32 @@ try:
     # A brick's frame takes a few pixels; what matters is that no block
     # stops at the window edge while others run on.
     check("alle Blöcke gleich breit", max(st["widths"]) - min(st["widths"]) <= 4, st["widths"])
+    menu = d.execute_script("""
+      const box = document.querySelector('.preview-content');
+      const b = box.getBoundingClientRect();
+      const out = [];
+      for (const pos of [0, box.scrollWidth]) {
+        box.scrollLeft = pos;
+        for (const w of document.querySelectorAll('#preview-configuration .code-brix')) {
+          w.classList.add('brix-menu-open');            // as on hover
+          const r = w.querySelector('.brix-menu-btn').getBoundingClientRect();
+          out.push(r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1);
+          w.classList.remove('brix-menu-open');
+        }
+      }
+      box.scrollLeft = 0;
+      return out;""")
+    check("⋮ jedes Bricks sichtbar (links und rechts gerollt)", menu and all(menu), menu)
+    opened = d.execute_script("""
+      const w = document.querySelector('#preview-configuration .code-brix');
+      w.classList.add('brix-menu-open');
+      const btn = w.querySelector('.brix-menu-btn');
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!btn.contains(hit)) return 'verdeckt: ' + (hit && hit.className);
+      btn.click();
+      return !w.querySelector('.brix-context-menu').classList.contains('hidden');""")
+    check("⋮ anklickbar, Menü öffnet sich", opened is True, opened)
     d.save_screenshot(os.environ.get("SHOT", "/dev/null"))
 finally:
     d.quit()

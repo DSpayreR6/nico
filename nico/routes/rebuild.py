@@ -2128,6 +2128,14 @@ def register(app, ctx):
 
     # ── Updating an installed NiCo (2026-11-22) ──────────────────────────────
 
+    def _not_installed_code(store):
+        """Why there is nothing to update. ERR_NOT_FROM_PROFILE: NiCo is in
+        the profile, but this one runs from elsewhere - `nix run` or a
+        checkout (Martin, laptop 2026-12-25: the old message said "not
+        installed", which was wrong there). Otherwise ERR_NOT_INSTALLED."""
+        from .. import selfupdate
+        return "ERR_NOT_FROM_PROFILE" if selfupdate.profile_entry(None) else "ERR_NOT_INSTALLED"
+
     @app.route("/api/selfupdate/status")
     def selfupdate_status():
         """Whether this user has NiCo installed with `nix profile` – only
@@ -2149,7 +2157,7 @@ def register(app, ctx):
         store = selfupdate.running_store_path()
         entry = selfupdate.profile_entry(store) if store else None
         if entry is None:
-            return jsonify({"error": "ERR_NOT_INSTALLED"}), 400
+            return jsonify({"error": _not_installed_code(store)}), 400
         return jsonify({"name": entry[0], "url": entry[1]})
 
     @app.route("/api/selfupdate", methods=["POST"])
@@ -2175,7 +2183,7 @@ def register(app, ctx):
         store = selfupdate.running_store_path()
         entry = selfupdate.profile_entry(store) if store else None
         if entry is None:
-            return jsonify({"error": "ERR_NOT_INSTALLED"}), 400
+            return jsonify({"error": _not_installed_code(store)}), 400
         cmd = selfupdate.upgrade_command(entry[0])
 
         def _out(line):

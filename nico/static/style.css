@@ -1466,7 +1466,15 @@ mark.search-match-active {
   display: none;
   gap: 6px;
   align-items: center;
-  position: relative;
+  /* sticky, not relative: the preview is as wide as its longest line (one
+     scrollbar for the whole file), so the end of the head - and ⋮ with it -
+     lay outside the window and bricks could not be deleted (Martin,
+     2026-12-25). Sticky keeps it at the visible right edge; it is still the
+     anchor of the dropdown. */
+  position: sticky;
+  right: 4px;
+  background: var(--brix-bg-solid, var(--base));
+  border-radius: 4px;
 }
 
 .brix-actions button {
