@@ -20,14 +20,97 @@ function _updateGitStatusOnlyVisibility() {
   if (row) row.classList.toggle('hidden', syncOn);
 }
 
-function _loadAdminSettings() {
-  // Load app settings + theme picker
+// ── Settings described in nico/settings_spec.py (stage A, 2026-12-25) ──────
+// Every element with data-setting is loaded and saved here; behaviour beyond
+// "store the value" is named in the spec and implemented once below.
+const _SETTING_OPTIONS = {
+  // Theme list: [{value, label}]
+  themes: () => fetch('/api/themes').then(r => r.json())
+    .then(list => (Array.isArray(list) ? list : []).map(th => ({ value: th.id, label: th.name }))),
+};
+const _SETTING_BEFORE_ON = {
+  // May NiCo push? Checked before an automatic push is switched on.
+  check_write: async () => {
+    const wr = await csrfFetch('/api/git/check-write', { method: 'POST' })
+      .then(r => r.json()).catch(() => null);
+    if (wr && wr.ok) return true;
+    _showGitPushErrorModal(wr?.raw || '', wr?.error_code || 'UNKNOWN');
+    return false;
+  },
+};
+const _SETTING_AFTER = {
+  reload: () => setTimeout(() => location.reload(), 600),
+};
+const _SETTING_URL = { machine: '/api/app/settings', config: '/api/config/settings' };
+
+function _settingValue(el) {
+  return el.type === 'checkbox' ? el.checked : el.value;
+}
+
+function _setSettingValue(el, value) {
+  if (el.type === 'checkbox') el.checked = !!value;
+  else if (el.tagName === 'SELECT') {
+    // A saved value without an option (e.g. theme "auto") keeps the first.
+    if ([...el.options].some(o => o.value === value)) el.value = value;
+  } else el.value = value ?? '';
+}
+
+function _loadSpecSettings() {
+  const els = [...document.querySelectorAll('[data-setting]')];
+  if (!els.length) return;
   Promise.all([
-    fetch('/api/app/settings').then(r => r.json()),
-    fetch('/api/themes').then(r => r.json()),
-  ]).then(([data, themes]) => {
-    const cb = document.getElementById('setting-code-view-plain');
-    if (cb) cb.checked = !!data.code_view_plain;
+    fetch(_SETTING_URL.machine).then(r => r.json()),
+    fetch(_SETTING_URL.config).then(r => r.json()),
+  ]).then(async ([machine, config]) => {
+    for (const el of els) {
+      const { setting: key, store } = el.dataset;
+      const values = store === 'config' ? config : machine;
+      const source = _SETTING_OPTIONS[el.dataset.options];
+      if (source) {
+        const opts = await source().catch(() => []);
+        el.innerHTML = '';
+        opts.forEach(o => {
+          const opt = document.createElement('option');
+          opt.value = o.value;
+          opt.textContent = o.label;
+          el.appendChild(opt);
+        });
+      }
+      _setSettingValue(el, values[key]);
+      if (el.dataset.listenerAttached) continue;
+      el.dataset.listenerAttached = '1';
+      el.dataset.saved = JSON.stringify(_settingValue(el));
+      el.addEventListener('change', async () => {
+        const value = _settingValue(el);
+        const check = _SETTING_BEFORE_ON[el.dataset.beforeOn];
+        if (check && value === true && !(await check())) {
+          _setSettingValue(el, JSON.parse(el.dataset.saved));
+          return;
+        }
+        csrfFetch(_SETTING_URL[store], {
+          method:  'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ [key]: value }),
+        }).then(r => {
+          if (!r.ok) throw new Error();
+          el.dataset.saved = JSON.stringify(value);
+          showToast(t('admin.settings.saved'), 'success');
+          _SETTING_AFTER[el.dataset.after]?.();
+        }).catch(() => {
+          _setSettingValue(el, JSON.parse(el.dataset.saved));
+          showToast(t('toast.error'), 'error');
+        });
+      });
+    }
+  }).catch(() => {});
+}
+
+function _loadAdminSettings() {
+  // Rows built from nico/settings_spec.py: one block for all of them
+  _loadSpecSettings();
+
+  // Load app settings
+  fetch('/api/app/settings').then(r => r.json()).then(data => {
     const cbFlakeLock = document.getElementById('setting-show-flake-lock');
     if (cbFlakeLock) cbFlakeLock.checked = !!data.show_flake_lock;
     const cbRebuildTerminal = document.getElementById('setting-rebuild-terminal');
@@ -90,46 +173,7 @@ function _loadAdminSettings() {
       hiddenSections = data.hidden_sections;
       updateSectionVisibility();
     }
-    // Theme picker
-    const sel = document.getElementById('setting-theme');
-    if (sel && Array.isArray(themes)) {
-      sel.innerHTML = '';
-      themes.forEach(th => {
-        const opt = document.createElement('option');
-        opt.value = th.id;
-        opt.textContent = th.name;
-        if (th.id === (data.theme || 'catppuccin-mocha')) opt.selected = true;
-        sel.appendChild(opt);
-      });
-      if (!sel.dataset.listenerAttached) {
-        sel.dataset.listenerAttached = '1';
-        sel.addEventListener('change', () => {
-          csrfFetch('/api/app/settings', {
-            method:  'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ theme: sel.value }),
-          }).then(() => {
-            showToast(t('admin.settings.saved'), 'success');
-            setTimeout(() => location.reload(), 600);
-          }).catch(() => showToast(t('toast.error'), 'error'));
-        });
-      }
-    }
   }).catch(() => {});
-
-  // Auto-save Checkbox: code_view_plain
-  const cbCodeView = document.getElementById('setting-code-view-plain');
-  if (cbCodeView && !cbCodeView.dataset.listenerAttached) {
-    cbCodeView.dataset.listenerAttached = '1';
-    cbCodeView.addEventListener('change', () => {
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ code_view_plain: cbCodeView.checked }),
-      }).then(() => showToast(t('admin.settings.saved'), 'success'))
-        .catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
 
   // Auto-save Checkbox: rebuild_terminal
   const cbRebuildTerminal = document.getElementById('setting-rebuild-terminal');
@@ -324,11 +368,10 @@ function _loadAdminSettings() {
       // Push-Settings-Sektion einblenden
       const pushRow = document.getElementById('git-push-settings-row');
       if (pushRow) pushRow.classList.remove('hidden');
+      // push_after_rebuild: built from settings_spec.py (_loadSpecSettings)
       const pas = document.getElementById('push-after-save-toggle');
-      const par = document.getElementById('push-after-rebuild-toggle');
       if (pas) pas.checked = !!data.push_after_save;
-      if (par) par.checked = !!data.push_after_rebuild;
-      [['push-after-save-toggle', 'push_after_save'], ['push-after-rebuild-toggle', 'push_after_rebuild']].forEach(([id, key]) => {
+      [['push-after-save-toggle', 'push_after_save']].forEach(([id, key]) => {
         const el = document.getElementById(id);
         if (el && !el.dataset.listenerAttached) {
           el.dataset.listenerAttached = '1';

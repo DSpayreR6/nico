@@ -4,6 +4,7 @@ Domain routes live in nico/routes/ and are registered via routes.register_all;
 all state lives in config_manager – this package only handles HTTP concerns.
 """
 
+import json
 import os
 import re
 import secrets
@@ -16,7 +17,7 @@ from pathlib import Path
 from flask import Flask, g, jsonify, render_template, request
 
 from . import configfiles
-from . import config_manager, git_manager, outside, routes, validator
+from . import config_manager, git_manager, outside, routes, settings_spec, validator
 from .core import apply_import_result as _apply_import_result_core
 from .core import reimport_flake as _reimport_flake_core
 from .core import validate_user_path as _validate_user_path
@@ -81,6 +82,11 @@ def _quit_after_pages() -> None:
     _exit_soon()
 
 _THEMES_DIR = Path(__file__).parent / "static" / "themes"
+# German texts of NiCo itself (not of the config): first paint of the
+# settings rows built from settings_spec.py, read once at start.
+_DE_TEXTS = json.loads(
+    (Path(__file__).parent / "static" / "lang" / "de.json").read_text(encoding="utf-8")  # outside-config
+)
 _DEFAULT_THEME = "catppuccin-mocha"
 _NIXOS_CHANNELS_URL = "https://nix-channels.s3.amazonaws.com?delimiter=/"
 # The only channel list NiCo has without the release to fetch one
@@ -321,6 +327,10 @@ def create_app() -> Flask:
             home_dir=str(Path.home()),
             static_v=_static_v,
             theme_style=_load_theme_css(_theme),
+            # Settings rows built from nico/settings_spec.py; German texts
+            # as first paint, i18n replaces them as everywhere else.
+            settings_by_key=settings_spec.BY_KEY,
+            de=_DE_TEXTS,
         ))
         r.headers["Cache-Control"] = "no-store"
         return r

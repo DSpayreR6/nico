@@ -1,0 +1,48 @@
+{#- One settings row, built from its entry in nico/settings_spec.py
+    (stage A, 2026-12-25). Same markup and classes as the hand-written
+    rows; admin.js loads and saves every [data-setting] element.
+    de: the German texts as the first paint, replaced by i18n like
+    every other data-i18n element. -#}
+{%- macro setting_row(key, style="") -%}
+{%- set e = settings_by_key[key] -%}
+{%- if e.ui in ("both", "web") -%}
+{%- set id = "setting-" ~ key|replace("_", "-") -%}
+{%- if e.kind == "switch" %}
+<label class="toggle-row" for="{{ id }}"{% if style %} style="{{ style }}"{% endif %}>
+  <span class="settings-label">
+    <span data-i18n="{{ e.label }}">{{ de[e.label] }}</span>
+    {%- if e.info %}
+    <button type="button" class="info-tip" data-tip="{{ e.info }}" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+    {%- endif %}
+  </span>
+  <span class="toggle-wrap">
+    <input type="checkbox" id="{{ id }}" data-setting="{{ key }}" data-store="{{ e.store }}"
+           {%- if e.before_on %} data-before-on="{{ e.before_on }}"{% endif %}
+           {%- if e.after %} data-after="{{ e.after }}"{% endif %}>
+    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+  </span>
+</label>
+{%- elif e.kind == "select" %}
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px{% if style %};{{ style }}{% endif %}">
+  {%- if e.info %}
+  <span class="settings-label">
+    <label for="{{ id }}" data-i18n="{{ e.label }}">{{ de[e.label] }}</label>
+    <button type="button" class="info-tip" data-tip="{{ e.info }}" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
+  </span>
+  {%- else %}
+  <label for="{{ id }}" data-i18n="{{ e.label }}">{{ de[e.label] }}</label>
+  {%- endif %}
+  <select id="{{ id }}" class="settings-path-input" style="width:auto;flex-shrink:0"
+          data-setting="{{ key }}" data-store="{{ e.store }}" data-options="{{ e.options }}"
+          {%- if e.after %} data-after="{{ e.after }}"{% endif %}></select>
+</div>
+{%- else %}
+<div class="settings-path-row"{% if style %} style="{{ style }}"{% endif %}>
+  <label for="{{ id }}" data-i18n="{{ e.label }}">{{ de[e.label] }}</label>
+  <input type="text" id="{{ id }}" class="settings-path-input"
+         data-setting="{{ key }}" data-store="{{ e.store }}"
+         {%- if e.after %} data-after="{{ e.after }}"{% endif %}>
+</div>
+{%- endif %}
+{%- endif %}
+{%- endmacro %}

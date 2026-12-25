@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% from "_setting_row.html" import setting_row with context %}<!DOCTYPE html>
 <html lang="de">
 <head>
   <meta charset="UTF-8">
@@ -2229,20 +2229,9 @@
               </div>
               <div class="settings-group-body">
 
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-              <label for="setting-theme" data-i18n="admin.settings.theme">Theme</label>
-              <select id="setting-theme" class="settings-path-input" style="width:auto;flex-shrink:0"></select>
-            </div>
-            <label class="toggle-row" for="setting-code-view-plain" style="margin-top:10px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.codeViewPlain">Vorschau ohne Markierungen starten</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.codeViewPlainInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-code-view-plain">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            <!-- Built from nico/settings_spec.py (stage A, 2026-12-25) -->
+            {{ setting_row("theme") }}
+            {{ setting_row("code_view_plain", "margin-top:10px") }}
             <label class="toggle-row" for="setting-show-flake-lock" style="margin-top:8px">
               <span class="settings-label">
                 <span data-i18n="admin.settings.showFlakeLock">flake.lock im Dateibaum anzeigen</span>
@@ -2506,16 +2495,7 @@
                   <span class="toggle-track"><span class="toggle-thumb"></span></span>
                 </span>
               </label>
-              <label class="toggle-row" for="push-after-rebuild-toggle" style="margin-top:8px">
-                <span class="settings-label">
-                  <span data-i18n="admin.settings.pushAfterRebuild">Nach erfolgreichem Rebuild automatisch hochladen</span>
-                  <button type="button" class="info-tip" data-tip="admin.settings.pushAfterRebuildInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-                </span>
-                <span class="toggle-wrap">
-                  <input type="checkbox" id="push-after-rebuild-toggle">
-                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                </span>
-              </label>
+              {{ setting_row("push_after_rebuild", "margin-top:8px") }}
             </div>
 
             <!-- Moved here from the time machine (Martin, 2026-11-25): settings
