@@ -2,11 +2,11 @@
 
 Only a look and feel test: sample data, no access to NiCo, nothing is
 written. Layout after Martin's description (Norton Commander style):
-  - top: buttons, each bound to an F key
+  - bottom: F keys in the order of the web interface's header menus
   - left: chapters only, cursor up/down, Enter/Space expands
-  - Tab moves to the right side: the fields of the chosen subcategory,
-    or (F3) the file tree with the Nix code
-  - one fixed colour scheme (Catppuccin Mocha, as in the web interface)
+  - three columns: chapters · fields · file box + Nix code
+  - F6: the whole screen for the settings, described as data
+  - one fixed colour scheme, read from NiCo's theme.toml (Adwaita Dark)
 
 Start:
   nix-shell prototypes/nico-terminal/shell.nix --run "python prototypes/nico-terminal/draft.py"
@@ -20,12 +20,14 @@ from rich.syntax import Syntax
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, ScrollableContainer, Vertical, VerticalScroll
-from textual.screen import ModalScreen
+from textual.content import Content
+from textual.screen import ModalScreen, Screen
 from textual.theme import Theme
 from textual.widgets import (
     Button, Input, Label, OptionList, RichLog, Select,
     Static, Switch, Tree,
 )
+from textual.widgets.option_list import Option
 
 # ── Colours: read from NiCo's own theme file, as the web interface does ─────
 THEME_FILE = (pathlib.Path(__file__).resolve().parents[2]
@@ -114,16 +116,25 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
 }
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 
-FILES = ["configuration.nix", "flake.nix", "hosts/nix-desktop/default.nix",
-         "hosts/nix-desktop/hardware-configuration.nix"]
+FILES = [  # a config of realistic size, to see how the picker copes
+    "configuration.nix", "flake.nix", "flake.lock",
+    "hosts/nix-desktop/default.nix", "hosts/nix-desktop/hardware-configuration.nix",
+    "hosts/nix-laptop/default.nix", "hosts/nix-laptop/hardware-configuration.nix",
+    "hosts/nix-vm/default.nix", "hosts/nix-vm/hardware-configuration.nix",
+    "home/martin.nix", "home/guenther.nix",
+    "modules/efi-backup.nix", "modules/printing.nix", "modules/syncthing.nix",
+]
 
-KEYS = [  # (key, label, action, short label for narrow windows)
+# (key, label, action, short label for narrow windows). Order as the
+# header menus of the web interface (Martin 2026-12-25); F1 help and F10
+# quit as in mc and most console programs.
+KEYS = [
     ("f1", "Hilfe", "help", "Hilfe"),
     ("f2", "Speichern", "save", "Speich."),
-    ("f3", "Dateien", "toggle_view", "Dateien"),
-    ("f4", "Prüfen", "validate", "Prüfen"),
-    ("f5", "Rebuild", "rebuild", "Rebuild"),
-    ("f6", "Zeitmaschine", "timemachine", "Zeitm."),
+    ("f3", "Dateien", "toggle_view", "Datei"),
+    ("f4", "NixOS", "nixos", "NixOS"),
+    ("f5", "Tools", "tools", "Tools"),
+    ("f6", "Einstellungen", "settings", "Einst."),
     ("f7", "Verwerfen", "discard", "Verw."),
     ("f10", "Beenden", "quit_app", "Ende"),
 ]
@@ -286,40 +297,354 @@ class FieldBox(VerticalScroll):
     can_focus = False
 
 
-class KeyButton(Button):
-    """F-key button in the top bar: clickable, but Tab skips it."""
+class KeyButton(Static):
+    """F-key in the bottom bar: clickable, Tab skips it. A Static, not a
+    Button - Button keeps one column of padding on each side (line-pad),
+    which the bar cannot afford in a narrow window."""
     can_focus = False
+
+    def __init__(self, action: str) -> None:
+        super().__init__(id=f"key-{action}")
+        self.action = action
+
+    def on_click(self) -> None:
+        self.app.run_action(self.action)
+
+
+class FileLine(Static):
+    """The chosen file as one line; Enter or Space opens the picker."""
+    can_focus = True
+    BINDINGS = [Binding("enter", "open", "Datei wählen"),
+                Binding("space", "open", "Datei wählen", show=False)]
+
+    def action_open(self) -> None:
+        self.app.open_picker()
+
+
+class FilePicker(Tree):
+    """The file tree inside the file box, shown while choosing."""
+    BINDINGS = [Binding("escape", "close", "Schließen"),
+                Binding("right", "expand", show=False),
+                Binding("left", "collapse", show=False)]
+
+    def action_close(self) -> None:
+        self.app.close_picker()
+
+    def action_expand(self) -> None:
+        node = self.cursor_node
+        if node and node.allow_expand:
+            node.expand()
+
+    def action_collapse(self) -> None:
+        node = self.cursor_node
+        if node is None:
+            return
+        if node.allow_expand and node.is_expanded:
+            node.collapse()
+        elif node.parent and node.parent is not self.root:
+            self.move_cursor(node.parent)
+
+
+# ── Menus behind F1, F4, F5 (as the header menus of the web interface) ───────
+MENUS = {
+    "help": [("keys", "Tastenkürzel"), ("docs", "Hilfe (Handbuch)"),
+             ("about", "Über NiCo")],
+    "nixos": [("validate", "Prüfen (Validator)"), ("dryrun", "Dry-Run"),
+              ("rebuild", "Rebuild"), ("logs", "Logs"),
+              ("push", "Hochladen (Push)"), ("pull", "Holen (Pull)"),
+              ("diff", "Unterschiede")],
+    "tools": [("configs", "Config-Verwaltung")],
+}
+
+
+class MenuScreen(ModalScreen[str | None]):
+    """A small menu opened above its F key; ↑/↓, Enter, Esc."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, name: str, x: int, lift: int) -> None:
+        super().__init__()
+        self.menu_name, self.x, self.lift = name, x, lift
+
+    def compose(self) -> ComposeResult:
+        yield OptionList(*[Option(label, id=oid) for oid, label in MENUS[self.menu_name]],
+                         id="menu")
+
+    def on_mount(self) -> None:
+        menu = self.query_one("#menu", OptionList)
+        menu.styles.margin = (0, 0, self.lift, max(0, self.x))
+        menu.highlighted = 0
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option.id)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+# ── Settings, described as data (stage A starts here) ────────────────────────
+# ui: where the entry shows - "both" (default), "web" or "terminal". Rule
+# (Martin 2026-12-25): what changes what NiCo does shows in both; what only
+# changes how one interface looks shows only there. One stored value.
+# store: "machine" (settings.json, stays here) or "config" (config.json).
+SETTINGS = [
+    # group, rubric, entry
+    ("NiCo (dieser Rechner)", "Allgemein", dict(
+        key="config_path", kind="action", label="Config-Pfad",
+        button="Ändern …", value="~/.nixos-config",
+        info="Verzeichnis der Config, mit der NiCo arbeitet.")),
+    ("NiCo (dieser Rechner)", "Allgemein", dict(
+        key="symlink", kind="action", label="Symlink /etc/nixos",
+        button="Anlegen …", value="fehlt",
+        info="/etc/nixos zeigt auf die Config, damit nixos-rebuild sie findet.")),
+    ("NiCo (dieser Rechner)", "Allgemein", dict(
+        key="git_sync", kind="switch", default=True, store="machine",
+        label="Mit dem Remote abgleichen",
+        info="Holt und lädt hoch, wenn eine Remote eingetragen ist.")),
+    ("NiCo (dieser Rechner)", "Allgemein", dict(
+        key="language", kind="select", default="Deutsch", store="machine",
+        options=["Deutsch", "English", "Español", "Français", "日本語", "Русский", "中文"],
+        label="Sprache", info="Sprache von NiCo – nicht die des NixOS-Systems.")),
+    ("NiCo (dieser Rechner)", "Darstellung", dict(
+        key="theme", kind="select", default="Adwaita Dark", store="machine", ui="web",
+        options=["Catppuccin Mocha", "Adwaita Dark", "Breeze Dark"],
+        label="Farbschema", info="Farben der Weboberfläche.")),
+    ("NiCo (dieser Rechner)", "Darstellung", dict(
+        key="code_view_plain", kind="switch", default=False, store="machine",
+        label="Code ohne Farben", info="Nix-Code einfarbig anzeigen.")),
+    ("NiCo (dieser Rechner)", "Rebuild", dict(
+        key="rebuild_summary", kind="switch", default=True, store="machine",
+        label="Zusammenfassung danach",
+        info="Nach dem Rebuild zeigen, welche Pakete sich geändert haben.")),
+    ("NiCo (dieser Rechner)", "Rebuild", dict(
+        key="prefetch_dry_run", kind="switch", default=True, store="machine",
+        label="Vorab-Analyse", info="Vor dem Rebuild prüfen, was gebaut wird.")),
+    ("NiCo (dieser Rechner)", "Rebuild", dict(
+        key="rebuild_terminal", kind="switch", default=False, store="machine", ui="web",
+        label="Im eigenen Terminalfenster",
+        info="Rebuild in einem Terminalfenster statt im Monitor der Seite.")),
+    ("NiCo (dieser Rechner)", "Diesen Rechner lesen", dict(
+        key="read_host_validator", kind="switch", default=False, store="machine",
+        label="Für den Validator",
+        info="/etc/passwd, Mounts, Swap … – Lesen außerhalb der Config.")),
+    ("NiCo (dieser Rechner)", "Diesen Rechner lesen", dict(
+        key="read_host_hardware", kind="switch", default=False, store="machine",
+        label="Für den Hardware-Abgleich",
+        info="hardware-configuration.nix dieses Rechners, Laufwerke.")),
+    ("NiCo (dieser Rechner)", "Diesen Rechner lesen", dict(
+        key="read_host_generations", kind="switch", default=False, store="machine",
+        label="Für die generations", info="Liste der generations, Zeitmaschine.")),
+    ("Config (wandert mit)", "Verzeichnisse", dict(
+        key="hosts_dir", kind="text", default="hosts", store="config",
+        label="Hosts", info="Verzeichnis der Hosts in der Config.")),
+    ("Config (wandert mit)", "Verzeichnisse", dict(
+        key="modules_dir", kind="text", default="modules", store="config",
+        label="Module", info="Verzeichnis der Module.")),
+    ("Config (wandert mit)", "Verzeichnisse", dict(
+        key="hm_dir", kind="text", default="home", store="config",
+        label="Home Manager", info="Verzeichnis der Home-Manager-Dateien.")),
+    ("Config (wandert mit)", "Versionierung", dict(
+        key="push_after_save", kind="switch", default=False, store="config",
+        label="Nach dem Speichern hochladen", info="Sicherungspunkt gleich hochladen.")),
+    ("Config (wandert mit)", "Versionierung", dict(
+        key="push_after_rebuild", kind="switch", default=True, store="config",
+        label="Nach dem Rebuild hochladen", info="Nach erfolgreichem Rebuild hochladen.")),
+    ("Config (wandert mit)", "Versionierung", dict(
+        key="git_foreign_guard", kind="switch", default=True, store="config",
+        label="Fremddateien abfragen",
+        info="Vor dem Sicherungspunkt nach Dateien fragen, die keine Config sind.")),
+    ("Administration", "Übertragen", dict(
+        key="zip_export", kind="action", label="Als ZIP sichern", button="Exportieren …",
+        info="Die ganze Config samt Sicherungspunkten als ZIP.")),
+    ("Administration", "Übertragen", dict(
+        key="config_move", kind="action", label="Config verschieben",
+        button="Verschieben …", info="Das Config-Verzeichnis an einen anderen Ort.")),
+    ("Zeitmaschine", None, dict(key="timemachine", kind="view")),
+]
+UI = "terminal"   # this interface
+
+
+def shown_here(entry: dict) -> bool:
+    return entry.get("ui", "both") in ("both", UI)
+
+
+class SettingsScreen(Screen):
+    """F6: the whole screen for the settings - tree left, entries right."""
+    BINDINGS = [Binding("escape", "back", "Zurück"),
+                Binding("f6", "back", "Zurück", priority=True)]
+
+    def __init__(self, values: dict) -> None:
+        super().__init__()
+        self.values = values          # shared with the app: one stored value
+
+    def compose(self) -> ComposeResult:
+        yield Static("[b $accent]▌NiCo[/] [b]Einstellungen[/]   "
+                     "[$text-muted]Werte werden sofort gespeichert · Esc/F6: zurück[/]",
+                     id="title")
+        with Horizontal(id="body"):
+            tree: Tree[str] = Tree("Einstellungen", id="set-tree")
+            tree.show_root = False
+            tree.border_title = "Einstellungen"
+            groups: dict[str, object] = {}
+            for group, rubric, entry in SETTINGS:
+                if rubric is None:
+                    tree.root.add_leaf(group, data=(group, None))
+                    continue
+                if group not in groups:
+                    groups[group] = tree.root.add(group, data=None, expand=True)
+                node = groups[group]
+                if not any(c.data == (group, rubric) for c in node.children):
+                    node.add_leaf(rubric, data=(group, rubric))
+            yield tree
+            box = FieldBox(Static("Links eine Rubrik wählen.", classes="placeholder"),
+                           id="set-fields")
+            box.border_title = "Rubrik"
+            yield box
+        yield Static("ⓘ", id="info")
+
+    def on_mount(self) -> None:
+        tree = self.query_one("#set-tree", Tree)
+        tree.cursor_line = 1
+        tree.focus()
+
+    async def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
+        if not event.node.data:
+            return
+        group, rubric = event.node.data
+        box = self.query_one("#set-fields", FieldBox)
+        await box.remove_children()
+        box.border_title = rubric or group
+        entries = [e for g, r, e in SETTINGS if g == group and r == rubric]
+        widgets: list = []
+        hidden = [e["label"] for e in entries if not shown_here(e)]
+        for e in entries:
+            if not shown_here(e):
+                continue
+            if e["kind"] == "view":
+                widgets.append(Static("Sicherungspunkte – Enter: Stand ansehen "
+                                      "(im Entwurf ohne Wirkung)", classes="dialog-body"))
+                widgets.append(OptionList(
+                    "24.12. 15:52  NiCo: rebuild succeeded",
+                    "24.12. 15:11  NiCo: local changes",
+                    "23.12. 23:06  NiCo: rebuild succeeded",
+                    "22.12. 12:26  NiCo: local changes", id="s-view"))
+                continue
+            if e["kind"] == "action":
+                w = Button(e["button"], id=f"s-{e['key']}")
+                label = f"{e['label']}" + (f"  [$text-muted]{e['value']}[/]"
+                                           if e.get("value") else "")
+            elif e["kind"] == "switch":
+                w = Switch(value=bool(self.values[e["key"]]), id=f"s-{e['key']}")
+                label = e["label"]
+            elif e["kind"] == "select":
+                w = Select([(o, o) for o in e["options"]], value=self.values[e["key"]],
+                           allow_blank=False, id=f"s-{e['key']}")
+                label = e["label"]
+            else:
+                w = Input(value=str(self.values[e["key"]]), id=f"s-{e['key']}")
+                label = e["label"]
+            widgets.append(Horizontal(Label(label, classes="set-label"), w,
+                                      classes="field-row"))
+        if hidden:
+            widgets.append(Static(f"Nur in der Weboberfläche: {', '.join(hidden)}",
+                                  classes="placeholder"))
+        await box.mount_all(widgets)
+        first = box.query("Input, Select, Switch, Button, OptionList").first(None)
+        if first is not None:
+            first.focus()
+
+    def _entry(self, wid: str | None) -> dict | None:
+        if not wid or not wid.startswith("s-"):
+            return None
+        return next((e for _g, _r, e in SETTINGS if e["key"] == wid[2:]), None)
+
+    def _store(self, wid: str | None, value) -> None:
+        e = self._entry(wid)
+        if e is None or self.values.get(e["key"]) == value:
+            return
+        self.values[e["key"]] = value
+        where = "auf diesem Rechner" if e.get("store") == "machine" else "in der Config"
+        self.query_one("#info", Static).update(
+            f"ⓘ [$success]✓ gespeichert[/] {where}: {e['label']} = "
+            + ({True: "an", False: "aus"}.get(value, value) if isinstance(value, bool)
+               else str(value)))
+
+    def on_switch_changed(self, event: Switch.Changed) -> None:
+        self._store(event.switch.id, event.value)
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        self._store(event.select.id, event.value)
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self._store(event.input.id, event.value)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        e = self._entry(event.button.id)
+        if e:
+            self.app.push_screen(Dialog(e["label"], e["info"] +
+                                        "\n\n(im Entwurf ohne Wirkung)", ok="OK", cancel=None))
+
+    def on_descendant_focus(self, event) -> None:
+        e = self._entry(getattr(event.widget, "id", None))
+        info = self.query_one("#info", Static)
+        if e and "info" in e:
+            where = {"machine": "bleibt auf diesem Rechner",
+                     "config": "wandert mit der Config"}.get(e.get("store", ""), "")
+            info.update(f"ⓘ {e['info']}" + (f"   [$text-muted]({where})[/]" if where else ""))
+        elif getattr(event.widget, "id", None) == "set-tree":
+            info.update("ⓘ ↑/↓ wählen · Enter: Rubrik öffnen · Tab: zu den Einträgen "
+                        "· Esc/F6: zurück")
+
+    def action_back(self) -> None:
+        self.app.pop_screen()
 
 
 NARROW = 110   # below this many columns only one column is shown at a time
+TALL_KEYS = (110, 32)   # from this width and height: three-line F keys
 PANES = ("chapters", "fields", "right")
+FIELDS_EMPTY = ("Links einen Unterpunkt wählen und Enter drücken – "
+                "hier erscheinen dann seine Felder.")
 
 
 # ── App ──────────────────────────────────────────────────────────────────────
 class NicoTerminal(App):
     TITLE = "NiCo Terminal"
     CSS = """
-    #topbar { height: 3; background: $panel; align-horizontal: center; }
-    KeyButton { min-width: 0; width: auto; height: 3; margin: 0;
-                padding: 0; border: none; }  /* line-pad 1 is built in */
-    KeyButton.spaced { margin: 0 1 0 0; }
-    KeyButton:hover { background: $primary 40%; }
     #title { height: 1; background: $primary 25%; padding: 0 1; }
     #body { height: 1fr; }
-    #chapters, #fields, #right { border: round $secondary; }
-    #chapters:focus-within, #fields:focus-within, #right:focus-within {
+    #chapters, #fields, #filebox, #codebox, #set-tree, #set-fields {
+        border: round $secondary; }
+    #chapters:focus-within, #fields:focus-within, #filebox:focus-within,
+    #codebox:focus-within, #set-tree:focus-within, #set-fields:focus-within {
         border: round $accent; }
-    #chapters { width: 30; }
-    #fields { width: 50; display: none; }
+    #chapters, #set-tree { width: 30; }
+    #fields { width: 50; }
     #right { width: 1fr; }
+    #set-fields { width: 1fr; }
+    .placeholder { color: $text-muted; }
     .field-row { height: 3; }
     .field-label { width: 18; padding: 1 1 0 0; }
+    .set-label { width: 34; padding: 1 1 0 0; }
     .field-row Input, .field-row Select { width: 1fr; }
     .sub-title { color: $accent; text-style: bold; padding: 0 0 1 0; }
-    #file-tree { height: 6; border-bottom: solid $secondary; }
-    #code-box { height: 1fr; }
+    /* Switch: off = red on the left, on = green on the right (Martin) */
+    Switch > .switch--slider { color: $error; background: $error 15%; }
+    Switch.-on > .switch--slider { color: $success; background: $success 15%; }
+    #filebox { height: auto; }
+    FileLine { height: 1; padding: 0 1; }
+    FileLine:focus { background: $primary 40%; text-style: bold; }
+    FilePicker { height: 14; display: none; background: $surface; }
+    #codebox { height: 1fr; }
     #code { padding: 0 1; width: auto; }
-    #info { height: 2; background: $panel; padding: 0 1; color: $text-muted; }
+    #info { height: 1; background: $panel; padding: 0 1; color: $text-muted; }
+    #keybar { height: auto; background: $panel; align-horizontal: center; }
+    /* Blue buttons, so they read as buttons (Martin): key in yellow,
+       label in white; the bar itself stays dark. */
+    KeyButton { width: auto; height: 1; margin: 0; padding: 0 1;
+                background: $primary 70%; color: $foreground; }
+    KeyButton.tight { padding: 0; }
+    KeyButton.spaced { margin: 0 1 0 0; }
+    KeyButton.tall { height: 3; padding: 1 2; }
+    KeyButton:hover { background: $primary; }
     .dialog { width: 60; height: auto; max-height: 80%; background: $surface;
               border: thick $accent; padding: 1 2; }
     .dialog.wide { width: 90; }
@@ -329,7 +654,11 @@ class NicoTerminal(App):
     .dialog-buttons Button { margin: 0 0 0 1; }
     #rb-log { height: 14; border: round $secondary; }
     #tm-list { height: 8; }
+    #s-view { height: 8; }
     ModalScreen { align: center middle; }
+    #menu { width: 30; height: auto; border: round $accent; background: $surface; }
+    MenuScreen { align: left bottom; background: $background 30%; }
+    Switch { width: 12; }
     """
     BINDINGS = [Binding(k, a, l, priority=True) for k, l, a, _s in KEYS] + [
         Binding("escape", "back", "Zurück"),
@@ -342,16 +671,19 @@ class NicoTerminal(App):
         super().__init__()
         self.saved = {k: f[3] for k, f in FIELDS.items()}
         self.values = dict(self.saved)
-        self.editing = False         # fields column open
+        self.settings = {e["key"]: e.get("default") for _g, _r, e in SETTINGS}
+        self.editing = False         # fields of a subcategory are shown
         self.pane = "chapters"       # column that has the cursor
         self.current_file = "configuration.nix"
         self.current_key: str | None = None   # field with the cursor
 
+    def m(self, selector: str, kind=None):
+        """Query the main screen, also while a dialog or menu is on top."""
+        base = self.screen_stack[0]
+        return base.query_one(selector, kind) if kind else base.query_one(selector)
+
     # ── Layout
     def compose(self) -> ComposeResult:
-        with Horizontal(id="topbar"):
-            for key, label, action, _short in KEYS:
-                yield KeyButton(f"{key.upper()} {label}", id=f"key-{action}")
         yield Static(id="title")
         with Horizontal(id="body"):
             tree: Tree[str] = Tree("Panel", id="chapters")
@@ -362,27 +694,42 @@ class NicoTerminal(App):
                 for sub in subs:
                     node.add_leaf(sub, data=f"{chapter}/{sub}")
             yield tree
-            box = FieldBox(id="fields")
+            box = FieldBox(Static(FIELDS_EMPTY, classes="placeholder"), id="fields")
             box.border_title = "Felder"
             yield box
-            with Vertical(id="right") as right:
-                right.border_title = "Dateien · Nix-Code"
-                ftree: Tree[str] = Tree("Config", id="file-tree")
-                ftree.show_root = False
-                for f in FILES:
-                    ftree.root.add_leaf(f, data=f)
-                yield ftree
-                with ScrollableContainer(id="code-box"):
+            with Vertical(id="right"):
+                with Vertical(id="filebox") as fb:
+                    fb.border_title = "Datei"
+                    yield FileLine(id="file-line")
+                    yield self._build_picker()
+                with ScrollableContainer(id="codebox") as cb:
+                    cb.border_title = "Nix-Code"
                     yield Static(id="code", expand=False)
         yield Static("ⓘ", id="info")
+        with Horizontal(id="keybar"):
+            for key, label, action, _short in KEYS:
+                yield KeyButton(action)
+
+    def _build_picker(self) -> FilePicker:
+        picker = FilePicker("Config", id="file-picker")
+        picker.show_root = False
+        folders: dict[str, object] = {"": picker.root}
+        for path in FILES:
+            parts = path.split("/")
+            for depth in range(1, len(parts)):
+                key = "/".join(parts[:depth])
+                if key not in folders:
+                    parent = folders["/".join(parts[:depth - 1])]
+                    folders[key] = parent.add(parts[depth - 1] + "/", data=None)
+            folders["/".join(parts[:-1])].add_leaf(parts[-1], data=path)
+        return picker
 
     def on_mount(self) -> None:
         self.register_theme(nico_theme())
         self.theme = "nico-adwaita"
         # A Tree starts with no cursor: the first Enter did nothing.
-        for tid in ("#chapters", "#file-tree"):
-            self.query_one(tid, Tree).cursor_line = 0
-        self.query_one("#chapters", Tree).focus()
+        self.m("#chapters", Tree).cursor_line = 0
+        self.m("#chapters", Tree).focus()
         self._refresh_title()
         self._refresh_code()
         self._layout()
@@ -395,37 +742,49 @@ class NicoTerminal(App):
         return self.size.width < NARROW
 
     def _layout(self) -> None:
-        """Wide: all open columns side by side. Narrow: only the column with
-        the cursor, the others are reached with Enter/Esc/F3 or Ctrl+←/→."""
+        """Wide: three columns side by side. Narrow: only the column with
+        the cursor; the others with Enter/Esc/F3 or Ctrl+←/→."""
         narrow = self._narrow()
-        show = {
-            "chapters": not narrow or self.pane == "chapters",
-            "fields": self.editing and (not narrow or self.pane == "fields"),
-            "right": not narrow or self.pane == "right",
-        }
-        for key, label, action, short in KEYS:
-            btn = self.query_one(f"#key-{action}", KeyButton)
-            btn.label = f"{key.upper()} {short if narrow else label}"
-            btn.set_class(not narrow, "spaced")
-            btn.refresh(layout=True)
+        tall = self.size.width >= TALL_KEYS[0] and self.size.height >= TALL_KEYS[1]
+        texts = [len(k) + 1 + len(sh if narrow else lb) for k, lb, _a, sh in KEYS]
+        n = len(KEYS)
+        # Give up the inner padding first, the gap between buttons last.
+        width, gaps = self.size.width, n - 1
+        tight = sum(texts) + 2 * n + gaps > width
+        spaced = sum(texts) + (0 if tight else 2 * n) + gaps <= width
         for name in PANES:
-            w = self.query_one(f"#{name}")
-            w.display = show[name]
-            if narrow:
-                w.styles.width = "1fr"
-            else:
-                w.styles.width = {"chapters": 30, "fields": 50, "right": "1fr"}[name]
+            w = self.m(f"#{name}")
+            w.display = not narrow or self.pane == name
+            w.styles.width = "1fr" if narrow else \
+                {"chapters": 30, "fields": 50, "right": "1fr"}[name]
+        for key, label, action, short in KEYS:
+            btn = self.m(f"#key-{action}", KeyButton)
+            text = short if narrow else label
+            btn.update(f"[b $warning]{key.upper()}[/] [b]{text}[/]")
+            # Gap between the buttons as long as it fits (blue would merge);
+            # below that no inner padding either.
+            btn.set_class(spaced, "spaced")
+            btn.set_class(tight, "tight")
+            btn.set_class(tall, "tall")
+            btn.refresh(layout=True)
 
     def _refresh_title(self) -> None:
         dirty = self.values != self.saved
         mark = "   [b $warning]● ungespeichert[/]" if dirty else ""
         if self._narrow():
-            self.query_one("#title", Static).update(
-                f"[b $accent]▌NiCo[/] [b]NixOS Configurator[/]   nix-desktop{mark}")
+            # Signpost: which column is shown, and that there are others.
+            names = {"chapters": "Kapitel", "fields": "Felder", "right": "Code"}
+            path = " · ".join(f"[b reverse $accent] {names[p]} [/]" if p == self.pane
+                              else f"[$text-muted]{names[p]}[/]" for p in PANES)
+            self.m("#title", Static).update(
+                f"[b $accent]▌NiCo[/]   {path}   [$text-muted]Strg+←/→[/]{mark}")
             return
-        self.query_one("#title", Static).update(
+        self.m("#title", Static).update(
             "[b $accent]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Entwurf[/]"
             f"   [$foreground]~/.nixos-config · Host nix-desktop[/]{mark}")
+
+    def _info(self, text: str) -> None:
+        self.m("#info", Static).update("ⓘ " + text)
 
     def _refresh_code(self) -> None:
         if self.current_file != "configuration.nix":
@@ -436,51 +795,111 @@ class NicoTerminal(App):
             mark = FIELD_CODE.get(self.current_key or "")
             lines = {n for n, line in enumerate(code.splitlines(), 1)
                      if mark and mark in line}
-        self.query_one("#code", Static).update(
+        self.m("#code", Static).update(
             Syntax(code, "nix", theme="ansi_dark", line_numbers=True,
                    word_wrap=False, highlight_lines=lines))
-        self.query_one("#right").border_title = f"Dateien · {self.current_file}"
+        self.m("#file-line", FileLine).update(
+            f"▸ [b]{self.current_file}[/]   [$text-muted](Enter: andere Datei)[/]")
+
+    # ── File picker: the file box grows while choosing
+    def open_picker(self) -> None:
+        picker = self.m("#file-picker", FilePicker)
+        picker.display = True
+
+        def find(node):
+            for child in node.children:
+                if child.data == self.current_file:
+                    return child
+                hit = find(child)
+                if hit:
+                    return hit
+            return None
+        hit = find(picker.root)
+        if hit:
+            parent = hit.parent
+            while parent is not None and parent is not picker.root:
+                parent.expand()
+                parent = parent.parent
+            self.call_after_refresh(picker.move_cursor, hit)
+        picker.focus()
+        self._info("↑/↓ wählen · →/← Ordner auf/zu · Enter: öffnen · Esc: abbrechen")
+
+    def close_picker(self) -> None:
+        self.m("#file-picker", FilePicker).display = False
+        self.m("#file-line", FileLine).focus()
 
     # ── Moving between columns
     def _go(self, pane: str) -> None:
+        if self.pane == "fields" and pane == "chapters" and self.editing:
+            self.run_worker(self._clear_fields())
         self.pane = pane
         self._layout()
         self._refresh_title()
         if pane == "chapters":
-            self.query_one("#chapters", Tree).focus()
+            self.m("#chapters", Tree).focus()
         elif pane == "fields":
-            first = self.query("#fields Input, #fields Select, #fields Switch").first()
-            first.focus()
+            first = self.screen_stack[0].query(
+                "#fields Input, #fields Select, #fields Switch").first(None)
+            if first is not None:
+                first.focus()
+            else:
+                self.set_focus(None)
         else:
-            self.query_one("#file-tree", Tree).focus()
+            self.m("#file-line", FileLine).focus()
 
     def action_pane(self, step: int) -> None:
-        order = [p for p in PANES if p != "fields" or self.editing]
-        i = order.index(self.pane) if self.pane in order else 0
-        self._go(order[(i + step) % len(order)])
+        i = PANES.index(self.pane)
+        self._go(PANES[(i + step) % len(PANES)])
+
+    def _focusables(self, pane: str) -> list:
+        return [w for w in self.m(f"#{pane}").query("*") if w.focusable and w.display]
+
+    def _edge_step(self, step: int) -> bool:
+        """Narrow window: Tab/Shift+Tab at the edge of a column moves to the
+        next column - the hidden ones cannot take the focus by themselves."""
+        if not self._narrow() or self.screen is not self.screen_stack[0]:
+            return False
+        items = self._focusables(self.pane)
+        at_edge = (not items or self.focused not in items
+                   or (step < 0 and self.focused is items[0])
+                   or (step > 0 and self.focused is items[-1]))
+        if at_edge:
+            self.action_pane(step)
+        return at_edge
+
+    def action_focus_next(self) -> None:
+        if not self._edge_step(1):
+            self.screen.focus_next()
+
+    def action_focus_previous(self) -> None:
+        if not self._edge_step(-1):
+            self.screen.focus_previous()
 
     def action_back(self) -> None:
-        if self.pane == "fields":
-            self._close_fields()
-        elif self.pane == "right":
+        if self.pane in ("fields", "right"):
             self._go("chapters")
 
-    def _close_fields(self) -> None:
+    async def _clear_fields(self) -> None:
+        """Back to the chapters: the fields column empties again."""
         self.editing = False
         self.current_key = None
+        box = self.m("#fields", FieldBox)
+        await box.remove_children()
+        await box.mount(Static(FIELDS_EMPTY, classes="placeholder"))
         self._refresh_code()
-        self._go("chapters")
 
     # ── Chapters → fields
     async def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
-        if event.control.id == "file-tree":
-            self.current_file = event.node.data
-            self._refresh_code()
+        if event.control.id == "file-picker":
+            if event.node.data:          # a file, not a folder
+                self.current_file = event.node.data
+                self._refresh_code()
+                self.close_picker()
             return
-        if not event.node.data:
+        if event.control.id != "chapters" or not event.node.data:
             return            # a chapter: Enter only expands it
         chapter, sub = event.node.data.split("/", 1)
-        box = self.query_one("#fields", FieldBox)
+        box = self.m("#fields", FieldBox)
         await box.remove_children()
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
         for key, label, kind, _default, _info, options in SECTIONS[chapter][sub]:
@@ -500,13 +919,16 @@ class NicoTerminal(App):
         self._go("fields")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        """Enter in a text field: next field; in the last one, close."""
-        fields = list(self.query("#fields Input, #fields Select, #fields Switch"))
+        """Enter in a text field: next field; in the last one, back."""
+        if not (event.input.id or "").startswith("f-"):
+            return
+        fields = list(self.screen_stack[0].query(
+            "#fields Input, #fields Select, #fields Switch"))
         i = fields.index(event.input)
         if i + 1 < len(fields):
             fields[i + 1].focus()
         else:
-            self._close_fields()
+            self._go("chapters")
 
     # ── Field changes, code and the info line
     def _changed(self, widget_id: str | None, value) -> None:
@@ -528,49 +950,105 @@ class NicoTerminal(App):
         self._changed(event.switch.id, event.value)
 
     def on_descendant_focus(self, event) -> None:
+        if event.widget.screen is not self.screen_stack[0]:
+            return
         node, pane = event.widget, None
         while node is not None and pane is None:
             if getattr(node, "id", None) in PANES:
                 pane = node.id
             node = node.parent
         if pane and pane != self.pane:
+            left_fields = self.pane == "fields" and pane == "chapters"
             self.pane = pane
             self._layout()
+            self._refresh_title()
+            # Leaving the fields towards the chapters - Shift+Tab, Esc,
+            # Ctrl+← or the last Enter - empties them (Martin, variant B).
+            if left_fields and self.editing:
+                self.run_worker(self._clear_fields())
         wid = getattr(event.widget, "id", None) or ""
-        info = self.query_one("#info", Static)
         if wid.startswith("f-") and wid[2:] in FIELDS:
             self.current_key = wid[2:]
             self._refresh_code()
-            info.update("ⓘ " + FIELDS[wid[2:]][4] + "   · Enter: weiter · Esc: fertig")
+            self._info(FIELDS[wid[2:]][4] + "   · Enter: weiter · Esc: fertig")
         elif wid == "chapters":
-            info.update("ⓘ ↑/↓ wählen · Enter/Leertaste aufklappen · Enter auf "
-                        "Unterpunkt: bearbeiten · F3: Dateien")
-        elif wid == "file-tree":
-            info.update("ⓘ Enter zeigt den Nix-Code der Datei · Esc: zurück zu den Kapiteln")
+            self._info("↑/↓ wählen · Enter/Leertaste aufklappen · Enter auf "
+                       "Unterpunkt: bearbeiten · F3: Dateien")
+        elif wid == "file-line":
+            self._info("Enter oder Leertaste: Datei wählen · Esc: zurück zu den Kapiteln")
 
-    # ── Top bar buttons = the same actions as the F keys
+    # ── Bottom bar buttons = the same actions as the F keys
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id and event.button.id.startswith("key-"):
             self.run_action(event.button.id[4:])
 
-    # ── Actions
+    # ── F keys
+    def _on_main(self) -> bool:
+        """F keys act on the main screen only (not over a dialog/settings)."""
+        return self.screen is self.screen_stack[0]
+
+    def _open_menu(self, name: str, action: str) -> None:
+        # The same F key closes its menu again (Martin): F4 opens, F4 closes.
+        # Another menu key switches straight to that menu.
+        if isinstance(self.screen, MenuScreen):
+            same = self.screen.menu_name == name
+            self.screen.dismiss(None)
+            if same:
+                return
+            self.call_after_refresh(self._open_menu, name, action)
+            return
+        if not self._on_main():
+            return
+        btn = self.m(f"#key-{action}", KeyButton)
+        lift = self.m("#keybar").outer_size.height
+        self.push_screen(MenuScreen(name, btn.region.x, lift),
+                         lambda choice: self._menu_choice(choice))
+
+    def _menu_choice(self, choice: str | None) -> None:
+        if choice is None:
+            return
+        actions = {"keys": self._show_keys, "validate": self._validate,
+                   "rebuild": self._rebuild}
+        if choice in actions:
+            actions[choice]()
+        else:
+            label = next(l for items in MENUS.values() for oid, l in items if oid == choice)
+            self.notify(f"{label}: im Entwurf nicht belegt.")
+
     def action_help(self) -> None:
+        self._open_menu("help", "help")
+
+    def action_nixos(self) -> None:
+        self._open_menu("nixos", "nixos")
+
+    def action_tools(self) -> None:
+        self._open_menu("tools", "tools")
+
+    def action_settings(self) -> None:
+        if self._on_main():
+            self.push_screen(SettingsScreen(self.settings))
+
+    def _show_keys(self) -> None:
         rows = "\n".join(f"{k.upper():>4}  {l}" for k, l, _a, _s in KEYS)
         self.push_screen(Dialog("Tasten", rows +
-                                "\n\n Enter      aufklappen / bearbeiten / nächstes Feld"
-                                "\n Esc        Felder schließen, zurück zu den Kapiteln"
-                                "\n Tab        nächstes Element"
-                                "\n Strg+←/→   Spalte wechseln (nicht im Textfeld)",
+                                "\n\n Enter        aufklappen / bearbeiten / nächstes Feld"
+                                "\n Esc          zurück zu den Kapiteln"
+                                "\n Tab          nächstes Element (Shift+Tab zurück)"
+                                "\n Strg+←/→     Spalte wechseln, im schmalen Fenster"
+                                "\n              auch blättern (nicht im Textfeld)",
                                 ok="OK", cancel=None))
 
     def action_toggle_view(self) -> None:
-        self._go("right")
+        if self._on_main():
+            self._go("right")
 
     def _changes(self) -> str:
         return "\n".join(f"  {FIELDS[k][1]}: {self.saved[k]} → {v}"
                          for k, v in self.values.items() if v != self.saved[k])
 
     def action_save(self) -> None:
+        if not self._on_main():
+            return
         changes = self._changes()
         if not changes:
             self.notify("Nichts zu speichern.")
@@ -585,38 +1063,39 @@ class NicoTerminal(App):
                                 + changes, ok="Speichern"), done)
 
     def action_discard(self) -> None:
+        if not self._on_main():
+            return
         changes = self._changes()
         if not changes:
             self.notify("Keine ungespeicherten Änderungen.")
             return
 
-        def done(ok: bool) -> None:
+        async def done(ok: bool) -> None:
             if ok:
                 self.values = dict(self.saved)
-                self.query_one("#fields", FieldBox).remove_children()
-                self._close_fields()
+                await self._clear_fields()
+                self._go("chapters")
                 self._refresh_title()
                 self.notify("Verworfen – gespeicherter Stand geladen.")
         self.push_screen(Dialog("Änderungen verwerfen?", changes, ok="Verwerfen"), done)
 
-    def action_validate(self) -> None:
+    def _validate(self) -> None:
         msg = "✓ 14 Regeln geprüft, keine Fehler.\n\n" \
               "Hinweis: generations älter als 90 Tage, aber kein automatisches Aufräumen."
         if not self.values["gc"]:
             msg += "\n⚠ Aufräumen ist aus."
         self.push_screen(Dialog("Prüfen (Validator)", msg, ok="OK", cancel=None))
 
-    def action_rebuild(self) -> None:
+    def _rebuild(self) -> None:
         if self.values != self.saved:
             self.push_screen(Dialog("Rebuild", "Erst speichern – der Rebuild baut, "
                                     "was auf der Platte steht.", ok="OK", cancel=None))
             return
         self.push_screen(RebuildDialog())
 
-    def action_timemachine(self) -> None:
-        self.push_screen(TimeMachine())
-
     def action_quit_app(self) -> None:
+        if not self._on_main():
+            return
         if self.values == self.saved:
             self.exit()
             return
