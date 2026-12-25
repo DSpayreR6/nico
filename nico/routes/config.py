@@ -171,7 +171,7 @@ def register(app, ctx):
         # A config.json created just now goes into git at once (start guard
         # loop, 2026-12-24); best effort, the next checkpoint takes it anyway.
         from .. import git_manager
-        git_manager.commit_new_nico_files(nixos_dir)
+        git_manager.commit_nico_files(nixos_dir)
         return jsonify({"success": True})
 
     @app.route("/api/validate/rules", methods=["GET"])

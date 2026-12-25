@@ -5,6 +5,11 @@
 ### Bug Fixes
 
 - Start dialog "changed locally": *Discard* no longer comes back after every reload when only new files are there (config.json, .gitignore, a new .nix) – discarding cannot remove a new file. The dialog now offers *Keep as checkpoint* (local, nothing is uploaded) and shows *Discard* only when there is something it can undo. config.json and .gitignore created by the cleanup and foreign-file dialogs or the settings now go into a checkpoint right away
+- Same for changes to an existing config.json or .gitignore: keeping foreign files, cleaning up or changing a config setting left config.json changed and the start dialog reported "changed locally" – *Discard* would have dropped the choice just made. NiCo now puts its own change into a checkpoint right away ("NiCo: config.json updated")
+
+### Changes
+
+- A new start always opens this machine's own config, no longer the one used last. Another config is opened on purpose for the session; a restart within the session (update, config moved) keeps it
 
 ## 0.33.0 (2026-12-23)
 
