@@ -310,8 +310,10 @@ class KeyButton(Static):
         super().__init__(id=f"key-{action}")
         self.action = action
 
-    def on_click(self) -> None:
-        self.app.run_action(self.action)
+    async def on_click(self) -> None:
+        # run_action is a coroutine: without await the click did nothing
+        # (Martin, 2026-12-25: F keys not clickable).
+        await self.app.run_action(self.action)
 
 
 class FileLine(Static):
@@ -379,6 +381,21 @@ class MenuScreen(ModalScreen[str | None]):
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         self.dismiss(event.option.id)
+
+    async def on_click(self, event) -> None:
+        """A click beside the menu closes it; on an F key it then acts as
+        that key (F4 on the open NixOS menu closes it, F5 switches)."""
+        if self.query_one("#menu").region.contains(event.screen_x, event.screen_y):
+            return
+        base = self.app.screen_stack[0]
+        try:
+            widget, _ = base.get_widget_at(event.screen_x, event.screen_y)
+        except Exception:
+            widget = None
+        if isinstance(widget, KeyButton):
+            await self.app.run_action(widget.action)   # toggles or switches
+        else:
+            self.dismiss(None)
 
     def action_close(self) -> None:
         self.dismiss(None)
@@ -656,16 +673,21 @@ CONSOLE_CSS = """
 .-console Tree:focus > .tree--cursor { background: ansi_blue; color: ansi_bright_white; }
 .-console OptionList > .option-list--option-highlighted {
     background: ansi_blue; color: ansi_bright_white; }
+/* Input, Select and Switch draw "tall" frames from half blocks (▔ ▁),
+   which the console font lacks: square frames there, same height. */
 .-console Input, .-console Select > SelectCurrent { background: ansi_black;
-    border: tall ansi_white; }
+    border: solid ansi_white; }
 .-console Input:focus, .-console Select:focus > SelectCurrent {
-    border: tall ansi_bright_cyan; }
-.-console Switch { background: ansi_black; border: tall ansi_white; }
-.-console Switch:focus { border: tall ansi_bright_cyan; }
+    border: solid ansi_bright_cyan; }
+.-console Select > SelectOverlay { background: ansi_black; border: solid ansi_bright_cyan; }
+.-console Switch { background: ansi_black; border: solid ansi_white; }
+.-console Switch:focus { border: solid ansi_bright_cyan; }
+.-console #tm-list, .-console #s-view { border: solid ansi_white; }
 .-console Switch > .switch--slider { color: ansi_red; background: ansi_black; }
 .-console Switch.-on > .switch--slider { color: ansi_bright_green; background: ansi_black; }
 .-console Button { background: ansi_blue; color: ansi_bright_white; border: none; }
 .-console Button:focus { background: ansi_cyan; color: ansi_black; }
+.-console .field-row Button { height: 1; margin: 1 0 0 0; }
 """
 
 LOGO = "ansi_bright_yellow" if CONSOLE else "$accent"   # readable on console blue
