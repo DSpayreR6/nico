@@ -1,22 +1,25 @@
-"""NiCo Terminal – draft of the console interface (step 1, 2026-12-25).
+"""NiCo Terminal – the console interface (stage A, step 1, 2026-12-25).
 
-Only a look and feel test: sample data, no access to NiCo, nothing is
-written. Layout after Martin's description (Norton Commander style):
+Layout after Martin's description (Norton Commander style):
   - bottom: F keys in the order of the web interface's header menus
   - left: chapters only, cursor up/down, Enter/Space expands
   - three columns: chapters · fields · file box + Nix code
   - F6: the whole screen for the settings, described as data
-  - one fixed colour scheme, read from NiCo's theme.toml (Adwaita Dark)
+  - one fixed colour scheme, read from NiCo's theme.toml (Adwaita Dark);
+    plain ANSI colours on the Linux text console
 
-Start:
-  nix-shell prototypes/nico-terminal/shell.nix --run "python prototypes/nico-terminal/draft.py"
+Real so far: the settings marked ◆ (nico/settings_spec.py), read and saved
+through the NiCo server (client.py, runtime.py). Chapters, fields, code,
+menus and the other settings are still samples. German only until NiCo
+Terminal is finished; then all seven languages at once (Martin, 2026-12-25).
+
+Start: nico-terminal (python -m nico.terminal)
 """
 from __future__ import annotations
 
 import json
 import os
 import pathlib
-import sys
 import tomllib
 
 from rich.syntax import Syntax
@@ -38,7 +41,7 @@ THEME_FILE = (pathlib.Path(__file__).resolve().parents[2]
 
 
 def nico_theme() -> Theme:
-    v = tomllib.loads(THEME_FILE.read_text(encoding="utf-8"))["vars"]
+    v = tomllib.loads(THEME_FILE.read_text(encoding="utf-8"))["vars"]  # outside-config
     return Theme(
         name="nico-adwaita", dark=True,
         primary=v["accent"], secondary=v["lavender"], accent=v["sky"],
@@ -409,11 +412,13 @@ class MenuScreen(ModalScreen[str | None]):
 # Step 3 (2026-12-25): entries that already stand in nico/settings_spec.py
 # come from there, with their texts from the language file - the same data
 # the web interface builds its rows from. The others are still samples.
+# Stage A step 1 (2026-12-25): these entries are real - read and saved
+# through the NiCo server (client.py); the others are still samples.
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from nico import settings_spec  # noqa: E402
+from .. import settings_spec  # noqa: E402
+from .client import ApiError  # noqa: E402
 
-DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))
+DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
 GROUPS = {"nico": "NiCo (dieser Rechner)", "config": "Config (wandert mit)"}
 
 
@@ -515,9 +520,10 @@ class SettingsScreen(Screen):
     BINDINGS = [Binding("escape", "back", "Zurück"),
                 Binding("f6", "back", "Zurück", priority=True)]
 
-    def __init__(self, values: dict) -> None:
+    def __init__(self, values: dict, client=None) -> None:
         super().__init__()
         self.values = values          # shared with the app: one stored value
+        self.client = client          # None: sample values only (tests, demo)
 
     def compose(self) -> ComposeResult:
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]Einstellungen[/]   "
@@ -553,6 +559,7 @@ class SettingsScreen(Screen):
         if not event.node.data:
             return
         group, rubric = event.node.data
+        self._load_real(group, rubric)
         box = self.query_one("#set-fields", FieldBox)
         await box.remove_children()
         box.border_title = rubric or group
@@ -597,6 +604,25 @@ class SettingsScreen(Screen):
         if first is not None:
             first.focus()
 
+    def _load_real(self, group: str, rubric: str | None) -> None:
+        """Fresh values of the real (◆) entries of a rubric from the server -
+        the browser may have changed them meanwhile only if it ran before."""
+        if self.client is None:
+            return
+        shared = [e for g, r, e in SETTINGS if g == group and r == rubric and e.get("shared")]
+        stores: dict[str, dict] = {}
+        try:
+            for e in shared:
+                if e["store"] not in stores:
+                    stores[e["store"]] = self.client.settings(e["store"])
+                if e["key"] in stores[e["store"]]:
+                    self.values[e["key"]] = stores[e["store"]][e["key"]]
+        except ApiError as err:
+            self._say(f"[$error]✗ Werte nicht gelesen:[/] {err.code}")
+
+    def _say(self, text: str) -> None:
+        self.query_one("#info", Static).update("ⓘ " + text)
+
     def _entry(self, wid: str | None) -> dict | None:
         if not wid or not wid.startswith("s-"):
             return None
@@ -606,12 +632,46 @@ class SettingsScreen(Screen):
         e = self._entry(wid)
         if e is None or self.values.get(e["key"]) == value:
             return
+        if e.get("shared") and self.client is not None:
+            # Through the server, in a thread: check_write asks the remote.
+            self._say("… speichern")
+            self.run_worker(lambda: self._save_real(e, wid, value), thread=True)
+            return
         self.values[e["key"]] = value
+        self._saved(e, value, sample=True)
+
+    def _saved(self, e: dict, value, sample: bool = False) -> None:
         where = "auf diesem Rechner" if e.get("store") == "machine" else "in der Config"
-        self.query_one("#info", Static).update(
-            f"ⓘ [$success]✓ gespeichert[/] {where}: {e['label']} = "
-            + ({True: "an", False: "aus"}.get(value, value) if isinstance(value, bool)
-               else str(value)))
+        shown = ({True: "an", False: "aus"}.get(value, value) if isinstance(value, bool)
+                 else str(value))
+        tail = "   [$text-muted](Beispiel, nicht gespeichert)[/]" if sample else ""
+        self._say(f"[$success]✓ gespeichert[/] {where}: {e['label']} = {shown}{tail}")
+
+    def _save_real(self, e: dict, wid: str, value) -> None:
+        """Worker thread: the named check first (before_on), then the save -
+        as the browser does (admin.js _loadSpecSettings). On a refusal or an
+        error the widget goes back to the stored value."""
+        spec = settings_spec.BY_KEY[e["key"]]
+        try:
+            if spec["before_on"] and value is True:
+                ok, code = self.client.check(spec["before_on"])
+                if not ok:
+                    self.app.call_from_thread(self._revert, wid, e,
+                                              f"Prüfung fehlgeschlagen: {code or '?'}")
+                    return
+            self.client.save_setting(e["store"], e["key"], value)
+        except ApiError as err:
+            self.app.call_from_thread(self._revert, wid, e, err.code)
+            return
+        self.values[e["key"]] = value
+        self.app.call_from_thread(self._saved, e, value)
+
+    def _revert(self, wid: str, e: dict, why: str) -> None:
+        w = self.query_one(f"#{wid}")
+        old = self.values.get(e["key"])
+        with w.prevent(Switch.Changed, Select.Changed, Input.Changed):
+            w.value = old
+        self._say(f"[$error]✗ nicht gespeichert:[/] {why}")
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
         self._store(event.switch.id, event.value)
@@ -634,7 +694,8 @@ class SettingsScreen(Screen):
         if e and "info" in e:
             where = {"machine": "bleibt auf diesem Rechner",
                      "config": "wandert mit der Config"}.get(e.get("store", ""), "")
-            shared = "   [$accent]◆ gemeinsame Beschreibung[/]" if e.get("shared") else ""
+            shared = ("   [$accent]◆ echt, gemeinsame Beschreibung[/]" if e.get("shared")
+                      else "   [$text-muted](Beispiel)[/]")
             info.update(f"ⓘ {e['info']}" + (f"   [$text-muted]({where})[/]" if where else "")
                         + shared)
         elif getattr(event.widget, "id", None) == "set-tree":
@@ -761,8 +822,9 @@ class NicoTerminal(App):
         Binding("ctrl+right", "pane(1)", "Spalte rechts"),
     ]
 
-    def __init__(self) -> None:
+    def __init__(self, client=None) -> None:
         super().__init__()
+        self.client = client      # None: samples only (tests of the layout)
         self.saved = {k: f[3] for k, f in FIELDS.items()}
         self.values = dict(self.saved)
         self.settings = {e["key"]: e.get("default") for _g, _r, e in SETTINGS}
@@ -879,7 +941,7 @@ class NicoTerminal(App):
                 f"[b {LOGO}]▌NiCo[/]   {path}   [$text-muted]Strg+←/→[/]{mark}")
             return
         self.m("#title", Static).update(
-            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Entwurf[/]"
+            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Vorschau – echt nur die ◆-Einstellungen (F6)[/]"
             f"   [$foreground]~/.nixos-config · Host nix-desktop[/]{mark}")
 
     def _info(self, text: str) -> None:
@@ -1125,7 +1187,7 @@ class NicoTerminal(App):
 
     def action_settings(self) -> None:
         if self._on_main():
-            self.push_screen(SettingsScreen(self.settings))
+            self.push_screen(SettingsScreen(self.settings, self.client))
 
     def _show_keys(self) -> None:
         rows = "\n".join(f"{k.upper():>4}  {l}" for k, l, _a, _s in KEYS)
@@ -1202,6 +1264,3 @@ class NicoTerminal(App):
                                 + self._changes(), ok="Ohne Speichern beenden"),
                          lambda ok: self.exit() if ok else None)
 
-
-if __name__ == "__main__":
-    NicoTerminal().run()

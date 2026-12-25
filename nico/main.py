@@ -403,6 +403,17 @@ def main():
         create_app().run(host=HOST, port=port, debug=False)
         return
 
+    # Browser or NiCo Terminal, never both (Martin, 2026-12-25): while NiCo
+    # Terminal runs, no browser NiCo starts - it may use any port, so the
+    # announcement says it, not 8421.
+    from nico import instance
+    running = instance.read()
+    if running and running.get("ui") == "terminal":
+        print("NiCo Terminal läuft bereits (Port %d). Browser und Terminal "
+              "gleichzeitig gibt es nicht – NiCo Terminal mit F10 beenden "
+              "und NiCo dann neu starten." % running["port"])
+        return
+
     if _is_port_free(PREFERRED_PORT):
         port = PREFERRED_PORT
     elif _nico_already_running(PREFERRED_PORT):

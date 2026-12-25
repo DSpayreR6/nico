@@ -252,7 +252,8 @@ check("geschrieben", f.is_file())
 check("nur für den Benutzer lesbar (Verzeichnis 700)", (f.parent.stat().st_mode & 0o777) == 0o700,
       oct(f.parent.stat().st_mode))
 st = instance.read()
-check("gelesen", st == {"pid": os.getpid(), "port": 8421, "version": "1.2.3"}, st)
+check("gelesen", st == {"pid": os.getpid(), "port": 8421, "version": "1.2.3",
+                     "ui": "web"}, st)
 dead = subprocess.Popen(["true"]); dead.wait()
 f.write_text(json.dumps({"pid": dead.pid, "port": 8421, "version": "x"}))
 check("toter Prozess = läuft nicht", instance.read() is None)

@@ -17,6 +17,7 @@
             ps.flask
             ps.tree-sitter
             ps.jeepney    # NiCo Tray: tray over plain D-Bus, pure Python
+            ps.textual    # NiCo Terminal: the console interface (~30 MB)
           ]);
           grammar = pkgs.tree-sitter-grammars.tree-sitter-nix;
           desktopItem = pkgs.makeDesktopItem {
@@ -72,6 +73,14 @@
               # it can start this NiCo and never runs a different version.
               makeWrapper ${pythonEnv}/bin/python $out/bin/nico-tray \
                 --add-flags "-m nico.tray" \
+                --set PYTHONPATH "$out/lib/nico" \
+                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
+
+              # NiCo Terminal, the console interface (2026-12-25): same
+              # Python, same code; runs its own NiCo server, never next to a
+              # browser NiCo (nico/terminal/__main__.py).
+              makeWrapper ${pythonEnv}/bin/python $out/bin/nico-terminal \
+                --add-flags "-m nico.terminal" \
                 --set PYTHONPATH "$out/lib/nico" \
                 --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
 

@@ -1,0 +1,188 @@
+"""Test: NiCo Terminal am echten Backend (Stufe A, Schritt 1, 2026-12-25).
+
+NiCo Terminal startet einen eigenen NiCo-Server im eigenen Prozess und geht
+über dieselben Routen wie der Browser. Browser oder Terminal, nie beides
+(Martin, 2026-12-25). Geprüft:
+  1. eigener Server: meldet sich als „terminal“ an, der Browser bekommt nur
+     die Hinweisseite (kein CSRF-Zeichen darin)
+  2. Einstellungen lesen und speichern über die Routen, beide Speicherorte
+  3. die Prüfung check_write läuft über die Route (ohne Remote: abgelehnt)
+  4. `nico` startet nicht, solange NiCo Terminal läuft
+  5. Übernahme eines Browser-NiCo: mit ungespeicherter Seite abgelehnt,
+     sonst beendet er sich
+  6. die Oberfläche: ◆-Schalter speichert echt; Prüfung abgelehnt →
+     Schalter springt zurück, nichts gespeichert
+  7. Beenden meldet den Server ab
+
+Läuft ohne Browser; Server-Prozesse nur auf freien Ports, Laufzeit- und
+Einstellungsverzeichnis in einem Wegwerf-Ordner.
+"""
+import asyncio, io, json, os, pathlib, subprocess, sys, tempfile, textwrap, time
+import contextlib, urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT))
+
+tmp = pathlib.Path(tempfile.mkdtemp())
+for k, v in {"XDG_CONFIG_HOME": tmp / "xdg", "XDG_CACHE_HOME": tmp / "cache",
+             "XDG_RUNTIME_DIR": tmp / "run"}.items():
+    v.mkdir(parents=True, exist_ok=True)
+    os.environ[k] = str(v)
+(tmp / "xdg" / "nico").mkdir()
+SETTINGS = tmp / "xdg" / "nico" / "settings.json"
+cfg = tmp / "config"
+cfg.mkdir()
+SETTINGS.write_text(json.dumps({"nixos_config_dir": str(cfg), "own_config": str(cfg),
+                                "configs": [str(cfg)], "language": "de",
+                                "options_asked": True, "git_sync": False}), encoding="utf-8")
+CONFIG = cfg / "config.json"
+CONFIG.write_text("{}", encoding="utf-8")
+
+from nico import config_manager, generator, instance  # noqa: E402
+config_manager.APP_SETTINGS_FILE = SETTINGS
+(cfg / "configuration.nix").write_text(
+    generator.generate_configuration_nix({"hostname": "t", "username": "nico"}), encoding="utf-8")
+for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@t"],
+             ["config", "user.name", "t"], ["add", "-A"], ["commit", "-q", "-m", "init"]):
+    subprocess.run(["git"] + args, cwd=cfg, capture_output=True)
+
+from nico.terminal import runtime  # noqa: E402
+from nico.terminal.client import ApiError, Client  # noqa: E402
+
+fails = []
+def check(label, cond, got=None):
+    print(("  OK   " if cond else "  FAIL ") + label + ("" if cond or got is None else f"  (war: {got})"))
+    if not cond: fails.append(label)
+
+def stored(p):
+    return json.loads(p.read_text(encoding="utf-8"))
+
+print("1. Eigener Server")
+server = runtime.Server().start()
+inst = instance.read()
+check("angemeldet als terminal", inst and inst["ui"] == "terminal" and inst["port"] == server.port, inst)
+page = urllib.request.urlopen(f"http://127.0.0.1:{server.port}/", timeout=5).read().decode()
+check("Browser bekommt die Hinweisseite", "NiCo Terminal ist geöffnet" in page, page[:120])
+check("…ohne CSRF-Zeichen", "csrf-token" not in page)
+client = Client(server.port, server.token)
+
+print("\n2. Einstellungen über die Routen")
+check("liest settings.json", client.settings("machine").get("code_view_plain") is False)
+client.save_setting("machine", "code_view_plain", True)
+check("speichert in settings.json", stored(SETTINGS).get("code_view_plain") is True,
+      stored(SETTINGS).get("code_view_plain"))
+client.save_setting("config", "push_after_save", True)
+check("speichert in config.json", stored(CONFIG).get("push_after_save") is True, stored(CONFIG))
+try:
+    Client(server.port, "falsch").save_setting("machine", "code_view_plain", False)
+    check("falsches Zeichen abgelehnt", False)
+except ApiError as e:
+    check("falsches Zeichen abgelehnt", e.code == "ERR_CSRF", e.code)
+
+print("\n3. Prüfung check_write")
+ok, code = client.check("check_write")
+check("ohne Remote abgelehnt", ok is False and bool(code), (ok, code))
+
+print("\n4. `nico` startet nicht neben NiCo Terminal")
+from nico import main as nico_main  # noqa: E402
+out = io.StringIO()
+opened = []
+nico_main._open_browser = lambda port: opened.append(port)
+with contextlib.redirect_stdout(out):
+    t0 = time.monotonic()
+    nico_main.main()
+check("main() kehrt sofort zurück", time.monotonic() - t0 < 5)
+check("meldet NiCo Terminal", "NiCo Terminal läuft bereits" in out.getvalue(), out.getvalue())
+check("öffnet keinen Browser", not opened)
+
+print("\n6. Oberfläche")
+from nico.terminal.app import NicoTerminal  # noqa: E402
+client.save_setting("machine", "code_view_plain", False)
+
+async def ui():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 40)) as p:
+        await p.press("f6"); await p.pause(0.4)
+        await p.press("down", "enter"); await p.pause(0.6)          # Darstellung
+        check("Fokus auf ◆ Vorschau ohne Markierungen", app.focused.id == "s-code_view_plain",
+              app.focused.id)
+        await p.press("space")
+        for _ in range(25):
+            await p.pause(0.2)
+            if stored(SETTINGS).get("code_view_plain") is True:
+                break
+        check("Schalter speichert echt in settings.json",
+              stored(SETTINGS).get("code_view_plain") is True)
+        tree = app.screen.query_one("#set-tree")
+        await p.press("shift+tab"); await p.pause(0.2)
+        while str(tree.cursor_node.label) != "Versionierung":
+            await p.press("down"); await p.pause(0.05)
+        await p.press("enter"); await p.pause(0.6)
+        await p.press("tab"); await p.pause(0.3)
+        check("Fokus auf ◆ Nach dem Rebuild hochladen", app.focused.id == "s-push_after_rebuild",
+              app.focused.id)
+        await p.press("space")
+        for _ in range(40):
+            await p.pause(0.2)
+            if "nicht gespeichert" in str(app.screen.query_one("#info").render()):
+                break
+        check("Prüfung abgelehnt: Schalter wieder aus", app.focused.value is False)
+        check("Prüfung abgelehnt: in config.json nicht eingeschaltet",
+              stored(CONFIG).get("push_after_rebuild") is not True,
+              stored(CONFIG).get("push_after_rebuild"))
+        check("ⓘ-Zeile nennt es", "nicht gespeichert" in str(app.screen.query_one("#info").render()))
+asyncio.run(ui())
+
+print("\n7. Beenden")
+server.stop()
+check("abgemeldet", instance.read() is None, instance.read())
+
+print("\n5. Übernahme eines Browser-NiCo")
+WEB = textwrap.dedent(f"""
+    import sys, json
+    sys.path.insert(0, {str(ROOT)!r})
+    from nico import config_manager, instance
+    config_manager.APP_SETTINGS_FILE = __import__("pathlib").Path({str(SETTINGS)!r})
+    from nico.server import create_app
+    from nico.terminal.runtime import _free_port
+    from werkzeug.serving import make_server
+    port = _free_port()
+    app = create_app()
+    srv = make_server("127.0.0.1", port, app, threaded=True)
+    instance.write(port, "test", ui="web")
+    print(port, app.config["NICO_CSRF"], flush=True)
+    srv.serve_forever()
+""")
+
+def web_nico():
+    p = subprocess.Popen([sys.executable, "-c", WEB], stdout=subprocess.PIPE, text=True,
+                         env=os.environ.copy())
+    port, token = p.stdout.readline().split()
+    return p, int(port), token
+
+proc, port, token = web_nico()
+req = urllib.request.Request(f"http://127.0.0.1:{port}/api/page/state", method="POST",
+                             data=json.dumps({"dirty": True}).encode(),
+                             headers={"X-CSRF-Token": token, "X-NiCo-Tab": "t1",
+                                      "Content-Type": "application/json"})
+urllib.request.urlopen(req, timeout=5).close()
+info = runtime.running()
+check("Browser-NiCo gefunden", info and info["ui"] == "web", info)
+err = runtime.take_over(info, wait=3)
+check("mit ungespeicherter Seite abgelehnt", err == "ERR_TRAY_UNSAVED", err)
+check("…und läuft weiter", proc.poll() is None)
+req = urllib.request.Request(f"http://127.0.0.1:{port}/api/page/state", method="POST",
+                             data=json.dumps({"closed": True}).encode(),
+                             headers={"X-CSRF-Token": token, "X-NiCo-Tab": "t1",
+                                      "Content-Type": "application/json"})
+urllib.request.urlopen(req, timeout=5).close()
+err = runtime.take_over(runtime.running(), wait=10)
+check("sonst beendet er sich", err == "", err)
+try:
+    proc.wait(timeout=5)
+except subprocess.TimeoutExpired:
+    proc.kill()
+check("Prozess ist weg", proc.poll() is not None)
+
+print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {len(fails)}"))
+sys.exit(1 if fails else 0)

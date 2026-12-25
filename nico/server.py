@@ -171,13 +171,35 @@ def _exit_soon() -> None:
     os._exit(0)
 
 
-def create_app() -> Flask:
+# The page a browser gets while NiCo Terminal owns this NiCo (Martin,
+# 2026-12-25: browser or terminal, never both). German and English for now;
+# the other languages come when NiCo Terminal is finished (decision of the
+# same day) - until then it lives on the branch nico-terminal only.
+_TERMINAL_PAGE = {
+    "de": ("NiCo Terminal ist geöffnet",
+           "Dieser NiCo wird gerade in NiCo Terminal bedient. Browser und "
+           "Terminal gleichzeitig gibt es nicht – beende NiCo Terminal (F10) "
+           "und starte NiCo dann neu."),
+    "en": ("NiCo Terminal is open",
+           "This NiCo is in use in NiCo Terminal. Browser and terminal at the "
+           "same time is not possible – quit NiCo Terminal (F10), then start "
+           "NiCo again."),
+}
+
+
+def create_app(ui: str = "web") -> Flask:
+    """ui: the interface that owns this NiCo, "web" or "terminal". With
+    "terminal" the page in a browser is only a notice (_TERMINAL_PAGE)."""
     app = Flask(__name__)
+    app.config["NICO_UI"] = ui
     # Preserve dict insertion order in JSON responses (needed for brick_blocks ordering)
     app.json.sort_keys = False
 
     # One CSRF token per server process – regenerated on each start
     _csrf_token = secrets.token_hex(32)
+    # NiCo Terminal runs this app in its own process and takes the token
+    # from here; the page it would read it from is only a notice then.
+    app.config["NICO_CSRF"] = _csrf_token
 
     # DNS-rebinding guard: NiCo binds to 127.0.0.1, but a hostile domain can
     # resolve to 127.0.0.1 and read API responses from a browser. Reject any
@@ -320,6 +342,20 @@ def create_app() -> Flask:
     @app.route("/")
     def index():
         from flask import make_response
+        if ui == "terminal":
+            import html as _html
+            lang = str(config_manager.get_app_settings().get("language") or "en")
+            title, text = _TERMINAL_PAGE.get(lang, _TERMINAL_PAGE["en"])
+            page = ("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                    f"<title>{_html.escape(title)}</title><style>{_load_theme_css(_DEFAULT_THEME)}"
+                    "body{font-family:sans-serif;background:var(--base);color:var(--text);"
+                    "display:flex;align-items:center;justify-content:center;height:90vh}"
+                    "div{max-width:34em;line-height:1.5}</style></head><body><div>"
+                    f"<h2>{_html.escape(title)}</h2><p>{_html.escape(text)}</p>"
+                    "</div></body></html>")
+            r = make_response(page)
+            r.headers["Cache-Control"] = "no-store"
+            return r
         _theme = config_manager.get_app_settings().get("theme", _DEFAULT_THEME)
         r = make_response(render_template(
             "index.html",
@@ -711,7 +747,8 @@ def create_app() -> Flask:
         # From the tray (NiCo Tray): no page saved first, so unsaved changes
         # in an open page would be lost. The quit button in the page saves
         # its own and is not asked.
-        if request.args.get("from") == "tray" and unsaved_pages():
+        # NiCo Terminal taking over a browser NiCo (2026-12-25): the same.
+        if request.args.get("from") in ("tray", "terminal") and unsaved_pages():
             return jsonify({"error": "ERR_TRAY_UNSAVED"}), 409
         # The write guard has waited for running writes and refused this
         # while an import or restore held the config (writeguard, finding

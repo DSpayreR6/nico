@@ -42,14 +42,19 @@ def _alive(pid: int) -> bool:
     return True
 
 
-def write(port: int, version: str) -> None:
+def write(port: int, version: str, ui: str = "web") -> None:
     """Announce this process. Best effort: without the file the tray shows NiCo
-    as not running, nothing else depends on it."""
+    as not running, nothing else depends on it.
+
+    ui: which interface owns this NiCo, "web" or "terminal" (Martin,
+    2026-12-25: either browser or NiCo Terminal, never both at once). A
+    second `nico` refuses while NiCo Terminal runs; NiCo Terminal offers to
+    end a browser NiCo first."""
     f = instance_file()
     try:
         f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         atomic.write_text(f, json.dumps({"pid": os.getpid(), "port": int(port),
-                                         "version": version}) + "\n")
+                                         "version": version, "ui": ui}) + "\n")
     except OSError:
         pass
 
@@ -70,8 +75,9 @@ def remove() -> None:
 
 
 def read() -> dict | None:
-    """{"pid", "port", "version"} of the running NiCo, or None (no file, a
-    broken one, or a process that is gone)."""
+    """{"pid", "port", "version", "ui"} of the running NiCo, or None (no
+    file, a broken one, or a process that is gone). A file from before "ui"
+    existed belongs to a browser NiCo."""
     try:
         data = json.loads(instance_file().read_text(encoding="utf-8"))  # outside-config
         pid, port = int(data["pid"]), int(data["port"])
@@ -79,4 +85,5 @@ def read() -> dict | None:
         return None
     if not _alive(pid):
         return None
-    return {"pid": pid, "port": port, "version": str(data.get("version", ""))}
+    ui = data.get("ui") if data.get("ui") in ("web", "terminal") else "web"
+    return {"pid": pid, "port": port, "version": str(data.get("version", "")), "ui": ui}
