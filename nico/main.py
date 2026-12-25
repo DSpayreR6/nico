@@ -412,6 +412,13 @@ def main():
         port = _find_free_port(PREFERRED_PORT + 1)
         print(f"Port {PREFERRED_PORT} belegt, verwende Port {port}.")
 
+    # A fresh start opens the own config, not the one used last (Martin,
+    # 2026-12-25). Not for a restart (above) and not while another NiCo
+    # runs (it would change the config under that instance).
+    from . import config_manager
+    if config_manager.open_own_at_start():
+        print("Eigene Config geöffnet.")
+
     print(f"Server running at http://{HOST}:{port}")
     print("Beenden mit Ctrl+C.")
 

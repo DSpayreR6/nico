@@ -442,6 +442,23 @@ def active_is_own() -> bool:
     return not own or _norm(active) == _norm(own)
 
 
+def open_own_at_start() -> bool:
+    """A fresh start opens this machine's own config (Martin, 2026-12-25).
+
+    Until now NiCo opened the config used last: after an evening on another
+    config (the Raspi's, say) the next start showed and synced that one,
+    though most starts mean the own. Another config is opened on purpose,
+    for this session; a restart within the session (update, config moved)
+    keeps it - main.py calls this only for a fresh start. Nothing changes
+    when there is no own config or its directory is gone. True if switched."""
+    configs, own = _configs_state()
+    active = get_nixos_config_dir() or ""
+    if not own or not Path(own).is_dir() or (active and _norm(active) == _norm(own)):
+        return False
+    save_app_settings({"nixos_config_dir": own})
+    return True
+
+
 def register_config(path: str, *, own: bool) -> None:
     """Put `path` on the list (once) and open it; own=True also makes it the
     machine's own config."""

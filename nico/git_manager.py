@@ -627,20 +627,23 @@ def auto_commit(nixos_dir: str, label: str = "") -> tuple[bool, str, list[str]]:
 NICO_OWN_FILES = ("config.json", ".gitignore")
 
 
-def commit_new_nico_files(nixos_dir: str) -> tuple[bool, str]:
-    """Commit config.json and .gitignore when NiCo just created them.
+def commit_nico_files(nixos_dir: str) -> tuple[bool, str]:
+    """Commit config.json and .gitignore after NiCo itself wrote them.
 
     Both are written by dialogs (hygiene: complete .gitignore; foreign files:
-    keep/exclude; settings) that do not make a checkpoint. Left untracked,
-    they made the start guard report "dirty" on the next load, and its
-    "discard" (git reset --hard) cannot remove an untracked file - the
-    dialog came back after every reload (Martin, 2026-12-24, other config).
+    keep/exclude; settings) that do not make a checkpoint. Left uncommitted
+    they made the start guard report "dirty" on the next load:
+      - a new, untracked file: "discard" (git reset --hard) cannot remove it,
+        the dialog came back after every reload (Martin, 2026-12-24, other
+        config);
+      - a change to the tracked file (Martin, 2026-12-25: foreign files kept,
+        git_keep_files in config.json): "discard" would drop what the user
+        just chose, and the foreign-file question would come back.
+    So both are committed right away, new or changed.
 
-    Only these two files, only when untracked: a change to a tracked
-    config.json waits for the next checkpoint as before. `commit --only`
-    leaves anything else marked for the next commit where it is. Skipped
-    without a first commit (init_repo makes it) and when the index holds a
-    selection made outside NiCo (finding 11)."""
+    Only these two files. `commit --only` leaves anything else marked for the
+    next commit where it is. Skipped without a first commit (init_repo makes
+    it) and when the index holds a selection made outside NiCo (finding 11)."""
     if not is_git_repo(nixos_dir):
         return True, ""
     rc, _ = _run(["rev-parse", "-q", "--verify", "HEAD"], cwd=nixos_dir)
@@ -650,17 +653,24 @@ def commit_new_nico_files(nixos_dir: str) -> tuple[bool, str]:
                                + list(NICO_OWN_FILES), cwd=nixos_dir)
     if rc != 0:
         return False, _err(ERR_GIT_FAILED, "git ls-files")
+    rc, changed = _run_paths(["diff", "--name-only", "HEAD", "--"]
+                             + list(NICO_OWN_FILES), cwd=nixos_dir)
+    if rc != 0:
+        return False, _err(ERR_GIT_FAILED, "git diff")
     new = [f for f in NICO_OWN_FILES if f in untracked]
-    if not new:
+    upd = [f for f in NICO_OWN_FILES if f in changed and f not in new]
+    if not new and not upd:
         return True, ""
     if index_marked_outside(nixos_dir):
         return True, ""
-    rc, out = _run(["add", "--"] + new, cwd=nixos_dir)
-    if rc != 0:
-        return False, _err(ERR_GIT_FAILED_OUT, "git add", out)
+    if new:
+        rc, out = _run(["add", "--"] + new, cwd=nixos_dir)
+        if rc != 0:
+            return False, _err(ERR_GIT_FAILED_OUT, "git add", out)
     ts = datetime.now().strftime("%Y-%m-%d %H:%M")
-    rc, out = _run(["commit", "-m", f"NiCo: {', '.join(new)} added ({ts})",
-                    "--only", "--"] + new, cwd=nixos_dir)
+    what = ", ".join([f"{f} added" for f in new] + [f"{f} updated" for f in upd])
+    rc, out = _run(["commit", "-m", f"NiCo: {what} ({ts})",
+                    "--only", "--"] + new + upd, cwd=nixos_dir)
     if rc != 0:
         return False, _err(ERR_GIT_FAILED_OUT, "git commit", out)
     remember_index(nixos_dir)

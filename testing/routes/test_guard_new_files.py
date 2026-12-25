@@ -14,6 +14,9 @@ Geprüft:
   3. die Dialoge, die die Dateien anlegen, nehmen sie gleich auf
   4. andere vorgemerkte Dateien bleiben vorgemerkt, nicht mit aufgenommen
   5. die Oberfläche: Karte „Sicherungspunkt“, „verwerfen“ nur bei Bedarf
+  6. dasselbe für eine schon versionierte config.json, die ein Dialog
+     ändert (Martin, 2026-12-25: Fremddateien behalten → git_keep_files
+     in config.json, nicht committet → Startdialog „lokal geändert“)
 
 Läuft ohne Server-Prozess und ohne Browser, legt eigene Wegwerf-Repos an.
 """
@@ -114,7 +117,7 @@ c, d, hdr = make_env()
 git(d, "add", "extra.nix")
 git_manager.remember_index(str(d))
 (d / "config.json").write_text("{}", encoding="utf-8")
-ok, msg = git_manager.commit_new_nico_files(str(d))
+ok, msg = git_manager.commit_nico_files(str(d))
 check("Aufnahme gelingt", ok, msg)
 check("config.json im Sicherungspunkt",
       "config.json" in git(d, "show", "--name-only", "--format=", "HEAD").split())
@@ -123,10 +126,15 @@ check("extra.nix nicht im Sicherungspunkt",
 check("extra.nix weiter vorgemerkt",
       "extra.nix" in git(d, "diff", "--cached", "--name-only").split())
 check("kein Fehlalarm „von außen vorgemerkt“", not git_manager.index_marked_outside(str(d)))
-(d / ".gitignore").write_text("result\n", encoding="utf-8")
-git(d, "add", "-N", ".gitignore")       # intent-to-add: a selection outside NiCo
+# A selection outside NiCo: a file marked in a terminal after NiCo's last
+# staging. (`git add -N` would not do: write-tree leaves intent-to-add out,
+# index_marked_outside cannot see it - the old check passed only because
+# commit_new_nico_files stopped before the question.)
+(d / "other.nix").write_text("{ }\n", encoding="utf-8")
+git(d, "add", "other.nix")
+(d / "config.json").write_text('{"x": 1}', encoding="utf-8")
 before = git(d, "rev-parse", "HEAD")
-git_manager.commit_new_nico_files(str(d))
+git_manager.commit_nico_files(str(d))
 check("fremde Vormerkung: kein Sicherungspunkt", git(d, "rev-parse", "HEAD") == before)
 
 print("5. Oberfläche")
@@ -135,6 +143,30 @@ check("Karte „Sicherungspunkt“ vorhanden", 'data-card="commit"' in js)
 check("„verwerfen“ nur, wenn es etwas rückgängig machen kann",
       "check.dirty_tracked === false" in js)
 check("Karte ruft /api/git/commit", "'/api/git/commit'" in js)
+
+print("6. Geänderte, schon versionierte config.json")
+c, d, hdr = make_env()
+(d / "config.json").write_text('{"hosts_dir": "hosts"}', encoding="utf-8")
+(d / "tool.py").write_text("print(1)\n", encoding="utf-8")
+git(d, "add", "config.json", "tool.py"); git(d, "commit", "-q", "-m", "fremd")
+git(d, "push", "-q")
+git_manager.remember_index(str(d))
+r = c.post("/api/git/foreign-cleanup", json={"keep": ["tool.py"]}, headers=hdr).get_json()
+check("Aufräumen „behalten“ gelingt", r.get("success") is True, r)
+keep = json.loads((d / "config.json").read_text(encoding="utf-8")).get("git_keep_files")
+check("tool.py in git_keep_files gemerkt", keep == ["tool.py"], keep)
+check("config.json ohne offene Änderung",
+      git(d, "status", "--porcelain", "--", "config.json").strip() == "",
+      git(d, "status", "--porcelain"))
+check("Sicherungspunkt nennt die Änderung",
+      "config.json updated" in git(d, "log", "-1", "--format=%s"), git(d, "log", "-1", "--format=%s"))
+st = git_manager.check_start_guard(str(d))
+check("Startdialog meldet keine Änderung", st.get("state") == "ahead", st.get("state"))
+r = c.patch("/api/config/settings", json={"push_after_save": True}, headers=hdr)
+check("Einstellung geändert", r.status_code == 200, r.status_code)
+check("Einstellung: config.json ohne offene Änderung",
+      git(d, "status", "--porcelain", "--", "config.json").strip() == "",
+      git(d, "status", "--porcelain"))
 
 print()
 if fails:
