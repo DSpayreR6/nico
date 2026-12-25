@@ -14,6 +14,7 @@ Start:
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import sys
 import tomllib
@@ -502,7 +503,7 @@ class SettingsScreen(Screen):
         self.values = values          # shared with the app: one stored value
 
     def compose(self) -> ComposeResult:
-        yield Static("[b $accent]▌NiCo[/] [b]Einstellungen[/]   "
+        yield Static(f"[b {LOGO}]▌NiCo[/] [b]Einstellungen[/]   "
                      "[$text-muted]Werte werden sofort gespeichert · Esc/F6: zurück[/]",
                      id="title")
         with Horizontal(id="body"):
@@ -626,6 +627,48 @@ class SettingsScreen(Screen):
     def action_back(self) -> None:
         self.app.pop_screen()
 
+
+# ── Console mode (Martin, 2026-12-25, photo of the text console) ────────────
+# The Linux text console (TERM=linux, Ctrl+Alt+F3) has 8 background colours
+# and a font without rounded corners: the fine blue shades came out black and
+# the corners as stray characters. There: square/double frames and the plain
+# ANSI colours. NICO_CONSOLE=1 forces it (for testing in a normal terminal).
+CONSOLE = os.environ.get("TERM") == "linux" or os.environ.get("NICO_CONSOLE") == "1"
+CONSOLE_CSS = """
+.-console #chapters, .-console #fields, .-console #filebox, .-console #codebox,
+.-console #set-tree, .-console #set-fields, .-console #rb-log {
+    border: solid ansi_white; }
+.-console #chapters:focus-within, .-console #fields:focus-within,
+.-console #filebox:focus-within, .-console #codebox:focus-within,
+.-console #set-tree:focus-within, .-console #set-fields:focus-within {
+    border: double ansi_bright_cyan; }
+.-console #menu { border: solid ansi_bright_cyan; background: ansi_black; }
+.-console .dialog { border: double ansi_bright_cyan; background: ansi_black; }
+.-console #title { background: ansi_blue; color: ansi_bright_white; }
+.-console #info { background: ansi_black; color: ansi_white; }
+.-console #keybar { background: ansi_black; }
+.-console KeyButton { background: ansi_blue; color: ansi_bright_white; }
+.-console KeyButton:hover { background: ansi_cyan; }
+.-console FileLine { background: ansi_black; }
+.-console FileLine:focus { background: ansi_blue; color: ansi_bright_white; }
+.-console FilePicker { background: ansi_black; }
+.-console Tree > .tree--cursor { background: ansi_white; color: ansi_black; }
+.-console Tree:focus > .tree--cursor { background: ansi_blue; color: ansi_bright_white; }
+.-console OptionList > .option-list--option-highlighted {
+    background: ansi_blue; color: ansi_bright_white; }
+.-console Input, .-console Select > SelectCurrent { background: ansi_black;
+    border: tall ansi_white; }
+.-console Input:focus, .-console Select:focus > SelectCurrent {
+    border: tall ansi_bright_cyan; }
+.-console Switch { background: ansi_black; border: tall ansi_white; }
+.-console Switch:focus { border: tall ansi_bright_cyan; }
+.-console Switch > .switch--slider { color: ansi_red; background: ansi_black; }
+.-console Switch.-on > .switch--slider { color: ansi_bright_green; background: ansi_black; }
+.-console Button { background: ansi_blue; color: ansi_bright_white; border: none; }
+.-console Button:focus { background: ansi_cyan; color: ansi_black; }
+"""
+
+LOGO = "ansi_bright_yellow" if CONSOLE else "$accent"   # readable on console blue
 
 NARROW = 110   # below this many columns only one column is shown at a time
 TALL_KEYS = (110, 32)   # from this width and height: three-line F keys
@@ -756,6 +799,10 @@ class NicoTerminal(App):
     def on_mount(self) -> None:
         self.register_theme(nico_theme())
         self.theme = "nico-adwaita"
+        if CONSOLE:
+            self.stylesheet.add_source(CONSOLE_CSS, read_from=("console", ""))
+            self.add_class("-console")
+            self.refresh_css()
         # A Tree starts with no cursor: the first Enter did nothing.
         self.m("#chapters", Tree).cursor_line = 0
         self.m("#chapters", Tree).focus()
@@ -789,7 +836,8 @@ class NicoTerminal(App):
         for key, label, action, short in KEYS:
             btn = self.m(f"#key-{action}", KeyButton)
             text = short if narrow else label
-            btn.update(f"[b $warning]{key.upper()}[/] [b]{text}[/]")
+            keycol = "ansi_bright_yellow" if CONSOLE else "$warning"
+            btn.update(f"[b {keycol}]{key.upper()}[/] [b]{text}[/]")
             # Gap between the buttons as long as it fits (blue would merge);
             # below that no inner padding either.
             btn.set_class(spaced, "spaced")
@@ -806,10 +854,10 @@ class NicoTerminal(App):
             path = " · ".join(f"[b reverse $accent] {names[p]} [/]" if p == self.pane
                               else f"[$text-muted]{names[p]}[/]" for p in PANES)
             self.m("#title", Static).update(
-                f"[b $accent]▌NiCo[/]   {path}   [$text-muted]Strg+←/→[/]{mark}")
+                f"[b {LOGO}]▌NiCo[/]   {path}   [$text-muted]Strg+←/→[/]{mark}")
             return
         self.m("#title", Static).update(
-            "[b $accent]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Entwurf[/]"
+            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Entwurf[/]"
             f"   [$foreground]~/.nixos-config · Host nix-desktop[/]{mark}")
 
     def _info(self, text: str) -> None:
