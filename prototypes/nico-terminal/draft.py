@@ -13,7 +13,9 @@ Start:
 """
 from __future__ import annotations
 
+import json
 import pathlib
+import sys
 import tomllib
 
 from rich.syntax import Syntax
@@ -386,6 +388,36 @@ class MenuScreen(ModalScreen[str | None]):
 # (Martin 2026-12-25): what changes what NiCo does shows in both; what only
 # changes how one interface looks shows only there. One stored value.
 # store: "machine" (settings.json, stays here) or "config" (config.json).
+# Step 3 (2026-12-25): entries that already stand in nico/settings_spec.py
+# come from there, with their texts from the language file - the same data
+# the web interface builds its rows from. The others are still samples.
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from nico import settings_spec  # noqa: E402
+
+DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))
+GROUPS = {"nico": "NiCo (dieser Rechner)", "config": "Config (wandert mit)"}
+
+
+def spec_options(source: str) -> list[str]:
+    """The named option sources of settings_spec.py, as this interface
+    fetches them (the web page asks /api/themes for the same list)."""
+    if source == "themes":
+        return ["auto"] + sorted(p.parent.name for p in
+                                 (ROOT / "nico/static/themes").glob("*/theme.toml"))
+    return []
+
+
+def from_spec(key: str) -> tuple:
+    e = settings_spec.BY_KEY[key]
+    entry = dict(key=key, kind=e["kind"], default=e["default"], store=e["store"],
+                 ui=e["ui"], label=DE[e["label"]],
+                 info=DE[e["info"]] if e["info"] else "", shared=True)
+    if e["options"]:
+        entry["options"] = spec_options(e["options"])
+    return (GROUPS[e["group"]], DE[e["rubric"]], entry)
+
+
 SETTINGS = [
     # group, rubric, entry
     ("NiCo (dieser Rechner)", "Allgemein", dict(
@@ -404,13 +436,8 @@ SETTINGS = [
         key="language", kind="select", default="Deutsch", store="machine",
         options=["Deutsch", "English", "Español", "Français", "日本語", "Русский", "中文"],
         label="Sprache", info="Sprache von NiCo – nicht die des NixOS-Systems.")),
-    ("NiCo (dieser Rechner)", "Darstellung", dict(
-        key="theme", kind="select", default="Adwaita Dark", store="machine", ui="web",
-        options=["Catppuccin Mocha", "Adwaita Dark", "Breeze Dark"],
-        label="Farbschema", info="Farben der Weboberfläche.")),
-    ("NiCo (dieser Rechner)", "Darstellung", dict(
-        key="code_view_plain", kind="switch", default=False, store="machine",
-        label="Code ohne Farben", info="Nix-Code einfarbig anzeigen.")),
+    from_spec("theme"),
+    from_spec("code_view_plain"),
     ("NiCo (dieser Rechner)", "Rebuild", dict(
         key="rebuild_summary", kind="switch", default=True, store="machine",
         label="Zusammenfassung danach",
@@ -445,9 +472,7 @@ SETTINGS = [
     ("Config (wandert mit)", "Versionierung", dict(
         key="push_after_save", kind="switch", default=False, store="config",
         label="Nach dem Speichern hochladen", info="Sicherungspunkt gleich hochladen.")),
-    ("Config (wandert mit)", "Versionierung", dict(
-        key="push_after_rebuild", kind="switch", default=True, store="config",
-        label="Nach dem Rebuild hochladen", info="Nach erfolgreichem Rebuild hochladen.")),
+    from_spec("push_after_rebuild"),
     ("Config (wandert mit)", "Versionierung", dict(
         key="git_foreign_guard", kind="switch", default=True, store="config",
         label="Fremddateien abfragen",
@@ -542,6 +567,8 @@ class SettingsScreen(Screen):
             else:
                 w = Input(value=str(self.values[e["key"]]), id=f"s-{e['key']}")
                 label = e["label"]
+            if e.get("shared"):
+                label = f"[$accent]◆[/] {label}"
             widgets.append(Horizontal(Label(label, classes="set-label"), w,
                                       classes="field-row"))
         if hidden:
@@ -589,7 +616,9 @@ class SettingsScreen(Screen):
         if e and "info" in e:
             where = {"machine": "bleibt auf diesem Rechner",
                      "config": "wandert mit der Config"}.get(e.get("store", ""), "")
-            info.update(f"ⓘ {e['info']}" + (f"   [$text-muted]({where})[/]" if where else ""))
+            shared = "   [$accent]◆ gemeinsame Beschreibung[/]" if e.get("shared") else ""
+            info.update(f"ⓘ {e['info']}" + (f"   [$text-muted]({where})[/]" if where else "")
+                        + shared)
         elif getattr(event.widget, "id", None) == "set-tree":
             info.update("ⓘ ↑/↓ wählen · Enter: Rubrik öffnen · Tab: zu den Einträgen "
                         "· Esc/F6: zurück")
@@ -623,7 +652,7 @@ class NicoTerminal(App):
     .placeholder { color: $text-muted; }
     .field-row { height: 3; }
     .field-label { width: 18; padding: 1 1 0 0; }
-    .set-label { width: 34; padding: 1 1 0 0; }
+    .set-label { width: 52; padding: 1 1 0 0; }
     .field-row Input, .field-row Select { width: 1fr; }
     .sub-title { color: $accent; text-style: bold; padding: 0 0 1 0; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
