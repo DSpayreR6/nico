@@ -112,6 +112,15 @@ class Client:
         return self._call("GET", "/api/gnome-indicator-context?"
                           + urllib.parse.urlencode({"host": host, "file": file}))
 
+    def hm_files(self) -> dict:
+        """/api/hm/files: the .nix files of hm_dir."""
+        return self._call("GET", "/api/hm/files")
+
+    def hm_create(self, username: str, home_dir: str, state_version: str) -> dict:
+        """/api/hm/create: a new HM file for one user."""
+        return self._call("POST", "/api/hm/create", {"username": username,
+                          "home_dir": home_dir, "state_version": state_version})
+
     def create_flake(self) -> dict:
         """/api/flake/create: turn the classic config into a flake."""
         return self._call("POST", "/api/flake/create", {})

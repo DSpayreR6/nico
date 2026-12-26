@@ -183,6 +183,22 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "Legt Benutzer 'gast' ohne Passwort an, kein sudo.", None),
         ],
     },
+    # Real (2026-12-26): the web section HOME - the HM files of hm_dir
+    # (form.js loadHmFileList) and the home-manager module options.
+    "Home Manager": {
+        "Home Manager": [
+            ("hm_files", "HM-Dateien", "hmfiles", [],
+             "Die Home-Manager-Dateien der Config (hm_dir), eine je Benutzer.", None),
+            ("hm_use_global_pkgs", "useGlobalPkgs", "switch", False,
+             "home-manager.useGlobalPkgs", None),
+            ("hm_use_user_packages", "useUserPackages", "switch", False,
+             "home-manager.useUserPackages", None),
+            ("hm_plasma_manager", "plasma-manager", "switch", False,
+             "home-manager.sharedModules: plasma-manager", None),
+            ("hm_shared_modules_extra", "Weitere Module", "textarea", "",
+             "home-manager.sharedModules, eine pro Zeile.", None),
+        ],
+    },
     # Real (2026-12-26): the web section PROG - switches, AppImage and
     # Firefox details, Flatpak remotes and the package list with search.
     "Programme": {
@@ -354,7 +370,7 @@ GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
 SECTIONS = {k: SECTIONS[k] for k in (
     "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
-    "Benutzer", "Programme", "Schriftarten", "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
+    "Benutzer", "Programme", "Schriftarten", "Nix & System", "Home Manager", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
@@ -435,7 +451,9 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass",
                "allowUnfree", "steam", "appimage", "appimage_libs", "firefox",
                "firefox_lang_packs", "firefox_prefs", "flatpak_enable", "flatpak_remotes",
-               "packages", "snapper_configs", "fonts_extra", "users", "guest_user")
+               "packages", "snapper_configs", "fonts_extra", "users", "guest_user",
+               "hm_use_global_pkgs", "hm_use_user_packages", "hm_plasma_manager",
+               "hm_shared_modules_extra")
 # "Mehrere …": one switch per desktop, de_<name> here, the list
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
@@ -475,6 +493,9 @@ REAL_LABELS = {**{row[1]: row[2] for row in PLAIN},"hostname": "field.hostname",
                "btrfs_balance_musage": "field.btrfsBalanceMusage",
                "snapper_enable": "field.snapperEnable", "flakes": "field.flakes",
                "fonts_extra": "field.fontsExtra", "guest_user": "field.guestUser",
+               "hm_use_global_pkgs": "hm.useGlobalPkgs",
+               "hm_use_user_packages": "hm.useUserPackages",
+               "hm_shared_modules_extra": "hm.sharedModulesExtra",
                "nix_optimize_store": "field.optimizeStore", "nix_gc": "field.gc",
                "nix_gc_frequency": "field.gcFrequency", "nix_gc_age": "field.gcAge",
                "auto_upgrade": "field.autoUpgrade",
@@ -544,6 +565,8 @@ FIELD_CODE = {
     "flatpak_remotes": "flatpak", "packages": "systemPackages",
     "snapper_configs": "snapper.configs", "fonts_extra": "fonts.packages",
     "users": "users.users", "guest_user": "gast",
+    "hm_use_global_pkgs": "home-manager", "hm_use_user_packages": "home-manager",
+    "hm_plasma_manager": "home-manager", "hm_shared_modules_extra": "home-manager",
     **{f"font_{value}": value for value, _label in FONTS},
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
@@ -831,6 +854,33 @@ class FlakeCreate(ModalScreen[str | None]):
             self.dismiss(self.query_one("#fc-host", Input).value.strip())
         else:
             self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class Prompt(ModalScreen[str | None]):
+    """core.js nicoPrompt: a text, one input, OK and Abbrechen."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, text: str, value: str = "") -> None:
+        super().__init__()
+        self.text, self.value = text, value
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Label(self.text)
+            yield Input(self.value, id="pr-input")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.cancel"], id="cancel")
+                yield Button(DE["dialog.ok"], id="ok", variant="primary")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value.strip())
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(self.query_one("#pr-input", Input).value.strip()
+                     if event.button.id == "ok" else None)
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -2011,7 +2061,7 @@ class NicoTerminal(App):
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
                       and self.form.get("boot_kernel_in_brick"))
-            if kind in ("packages", "remotes", "snapper", "users"):
+            if kind in ("packages", "remotes", "snapper", "users", "hmfiles"):
                 lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
                 box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
                                        classes="list-title"),
@@ -2100,6 +2150,14 @@ class NicoTerminal(App):
                         "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
                     Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
                     classes="list-row" + ("" if on else " off")))
+        elif key == "hm_files":
+            # form.js loadHmFileList: one line per file, read at each opening
+            try:
+                files = self.client.hm_files().get("files") or []
+            except ApiError:
+                files = []
+            for f in files:
+                rows.append(Static(f["filename"], classes="list-line"))
         elif key == "users":
             users = self.values.get("users") or []
             for i, u in enumerate(users):
@@ -2214,6 +2272,9 @@ class NicoTerminal(App):
             self._sync_users()
 
     def _list_buttons(self, key: str):
+        if key == "hm_files":
+            return Horizontal(Button(DE["hm.createFile"], id="hm-create-btn"),
+                              classes="list-buttons")
         if key == "users":
             return Horizontal(Button(DE["field.addUser"], id="us-add"), classes="list-buttons")
         if key == "snapper_configs":
@@ -2255,6 +2316,32 @@ class NicoTerminal(App):
             await box.mount_all(self._list_rows(key))
         self._sync_snapper_errors()
         self._sync_users()
+
+    async def _create_hm(self, username: str) -> None:
+        """form.js _hmCreateFile: /api/hm/create with /home/<name> and the
+        form's stateVersion; then the list again and the new file opens."""
+        sv = str(self.values.get("state_version") or "").strip()
+        try:
+            data = self.client.hm_create(username, f"/home/{username}", sv)
+        except ApiError as err:
+            data = {"error": err.code}
+        if data.get("error"):
+            self.notify(DE["hm.errorFileExists" if data["error"] == "ERR_FILE_EXISTS"
+                           else "hm.errorCreate"], severity="error")
+            return
+        self._load_files()
+        for box in self.m("#fields").query("#list-hm_files"):
+            await box.remove_children()
+            await box.mount_all(self._list_rows("hm_files"))
+        if self._real_changes():
+            # The web opens the file next; here unsaved fields stay - as with
+            # any other file change (the file picker asks the same).
+            self.notify(f"{data['path']} angelegt. Erst speichern (F2) oder verwerfen "
+                        "(F7) – dann öffnen (F3).")
+            return
+        await self._clear_fields()
+        self._open_file(data["path"])
+        self._go("chapters")
 
     async def _create_flake(self, host: str) -> None:
         """save.js createFlake: the name goes into the hostname field, the
@@ -2324,6 +2411,9 @@ class NicoTerminal(App):
             cur = list(self.values.get("flatpak_remotes") or [])
             del cur[int(bid[7:])]
             await self._set_list("flatpak_remotes", cur)
+        elif bid == "hm-create-btn":
+            self.push_screen(Prompt(DE["hm.promptUsername"]),
+                             lambda name: self.run_worker(self._create_hm(name)) if name else None)
         elif bid == "us-add":
             cur = self.values.get("users") or []
             self.user_open = {len(cur)}        # the new card opens, as in the web
