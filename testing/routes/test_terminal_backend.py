@@ -368,7 +368,11 @@ async def netw():
         app.query_one("#f-ssh").value = not app.values["ssh"]
         app.query_one("#f-firewall_tcp_enable").value = True
         app.query_one("#f-firewall_tcp_ports").value = "22 8080"
+        app.query_one("#f-firewall_udp_enable").value = False
         await p.pause(0.3)
+        check("Ports nur mit ihrem Schalter (wie im Web)",
+              app.query_one("#row-firewall_tcp_ports").display
+              and not app.query_one("#row-firewall_udp_ports").display)
         await p.press("f2"); await p.pause(0.3)
         await p.click("#ok"); await p.pause(0.6)
         text = CO.read_text(encoding="utf-8")
@@ -395,8 +399,14 @@ async def boot():
         boot_node = next(n for n in tree.root.children if str(n.label) == "Boot")
         tree.select_node(boot_node.children[0]); await p.pause(0.5)
         # The test config has no boot loader (none): a limit needs one.
-        app.query_one("#f-boot_loader").value = "systemd-boot"
-        app.query_one("#f-boot_config_limit_enabled").value = True
+        row = lambda k: app.query_one(f"#row-{k}").display
+        check("kein Bootloader: EFI- und Begrenzungszeilen verborgen (wie im Web)",
+              not row("boot_efi_can_touch") and not row("boot_config_limit_enabled")
+              and not row("boot_config_limit"))
+        app.query_one("#f-boot_loader").value = "systemd-boot"; await p.pause(0.3)
+        app.query_one("#f-boot_config_limit_enabled").value = True; await p.pause(0.3)
+        check("mit Bootloader und Begrenzung: Zeilen da",
+              row("boot_efi_mount_point") and row("boot_config_limit"))
         lim = app.query_one("#f-boot_config_limit")
         lim.value = "7"; await p.pause(0.3)
         check("Zahl bleibt Zahl", app.values["boot_config_limit"] == 7, app.values["boot_config_limit"])
@@ -412,7 +422,11 @@ async def boot():
         tree.select_node(boot_node.children[1]); await p.pause(0.5)
         err = app.query_one("#kernel-manual-error")
         check("Kernel-Fehlerhinweis anfangs verborgen", not err.display)
+        check("Kernel von Hand und Theme erst bei Bedarf",
+              not app.query_one("#row-boot_kernel_manual").display
+              and not app.query_one("#row-plymouth_theme").display)
         app.query_one("#f-boot_kernel").value = "manual"; await p.pause(0.2)
+        check("Manuell: Zeile Kernel von Hand da", app.query_one("#row-boot_kernel_manual").display)
         app.query_one("#f-boot_kernel_manual").value = "zen kernel"; await p.pause(0.3)
         check("unbekannte Schreibweise: Hinweis wie im Web", err.display)
         app.query_one("#f-boot_kernel_manual").value = "linuxPackages_zen"; await p.pause(0.3)

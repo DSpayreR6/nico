@@ -90,9 +90,9 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "aus: es gilt die Systemsprache.", "tpl:extra_locale"),
         ],
     },
-    # Real (2026-12-26): the web section BOOT. Shown always: the EFI and
-    # Plymouth details and the manual kernel, which the web unfolds with
-    # their switch or choice - sent either way, counted only then.
+    # Real (2026-12-26): the web section BOOT. EFI and limit rows only with
+    # a boot loader, the manual kernel only with "Manuell", the theme only
+    # with Plymouth - as the web unfolds them (_sync_rows).
     "Boot": {
         "Bootloader": [
             ("boot_loader", "Bootloader", "select", "systemd-boot",
@@ -146,9 +146,8 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "Leer = aus (services.displayManager.autoLogin).", None),
         ],
     },
-    # Real (2026-12-26): the web section NETW. The port fields show
-    # always; the web hides them while their switch is off - they are sent
-    # either way and only count with the switch on.
+    # Real (2026-12-26): the web section NETW. The port fields only with
+    # their switch on, as in the web (_sync_rows).
     "Netzwerk": {
         "Netzwerk & Firewall": [
             ("networkmanager", "NetworkManager", "switch", True,
@@ -1272,9 +1271,19 @@ class NicoTerminal(App):
         shown.update(display_manager=multi,
                      ssh_askpass=multi and {"gnome", "kde"} <= chosen,
                      tmp_tmpfs_size=bool(v.get("tmp_use_tmpfs")),
+                     firewall_tcp_ports=bool(v.get("firewall_tcp_enable")),
+                     firewall_udp_ports=bool(v.get("firewall_udp_enable")),
+                     plymouth_theme=bool(v.get("plymouth_enabled")),
+                     boot_kernel_manual=(v.get("boot_kernel") == "manual"
+                                         and not (self.form or {}).get("boot_kernel_in_brick")),
+                     boot_config_limit=(v.get("boot_loader", "none") != "none"
+                                        and bool(v.get("boot_config_limit_enabled"))),
                      btrfs_balance_frequency=bool(v.get("btrfs_balance")),
                      btrfs_balance_dusage=bool(v.get("btrfs_balance")),
                      btrfs_balance_musage=bool(v.get("btrfs_balance")))
+        loader = v.get("boot_loader", "none") != "none"   # form.js toggleBootEfiOptions
+        shown.update(boot_efi_can_touch=loader, boot_efi_mount_point=loader,
+                     boot_config_limit_enabled=loader)
         for key, show in shown.items():
             for row in box.query(f"#row-{key}"):
                 row.display = show
