@@ -51,6 +51,10 @@ def stored(p):
 
 server = runtime.Server().start()
 client = Client(server.port, server.token)
+# A tidy config: the start's upkeep check (git.js checkGitHygiene) has
+# nothing to say, so its window does not stand in front of every test.
+client.request("POST", "/api/git/hygiene/fix", {"actions": ["gitignore"]})
+assert not client.request("GET", "/api/git/hygiene").get("items"),     client.request("GET", "/api/git/hygiene")
 CO = cfg / "configuration.nix"
 
 

@@ -1090,26 +1090,31 @@ class ForeignFiles(ModalScreen[bool]):
     Ausnehmen (preset) / Löschen; deleting asks once for all."""
     BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
 
-    def __init__(self, files: list[str], client) -> None:
+    def __init__(self, files: list[str], client, mode: str = "pending") -> None:
         super().__init__()
         self.files, self.client = files, client
+        self.cleanup = mode == "cleanup"     # tracked files: keep / untrack
 
     def compose(self) -> ComposeResult:
+        cl = self.cleanup
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.foreign.title"], classes="dialog-title")
-            yield Static(DE["git.foreign.body"], classes="dialog-body")
+            yield Label(DE["git.foreign.cleanupTitle" if cl else "git.foreign.title"],
+                        classes="dialog-title")
+            yield Static(DE["git.foreign.cleanupBody" if cl else "git.foreign.body"],
+                         classes="dialog-body")
             with VerticalScroll(id="ff-list"):
                 for i, f in enumerate(self.files):
                     with Horizontal(classes="ff-row"):
                         yield Static(f, classes="ff-name")
-                        yield Select([(DE["git.foreign.include"], "in"),
-                                      (DE["git.foreign.exclude"], "out"),
+                        yield Select([(DE["git.foreign.keep" if cl else "git.foreign.include"], "in"),
+                                      (DE["git.foreign.untrack" if cl else "git.foreign.exclude"], "out"),
                                       (DE["git.foreign.delete"], "del")],
                                      value="out", allow_blank=False, id=f"ff-{i}")
             yield Static("", id="ff-err")
             with Horizontal(classes="dialog-buttons"):
                 yield Button(DE["git.foreign.cancel"], id="cancel")
-                yield Button(DE["git.foreign.apply"], id="ok", variant="primary")
+                yield Button(DE["git.upkeep.apply" if cl else "git.foreign.apply"], id="ok",
+                             variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#ff-err").display = False
@@ -1123,7 +1128,8 @@ class ForeignFiles(ModalScreen[bool]):
             v = self.query_one(f"#ff-{i}", Select).value
             (ins if v == "in" else dels if v == "del" else outs).append(f)
         if dels:
-            text = DE["git.foreign.deleteConfirm"].replace("{0}", str(len(dels))) \
+            text = DE["git.foreign.deleteConfirmTracked" if self.cleanup
+                      else "git.foreign.deleteConfirm"].replace("{0}", str(len(dels))) \
                 .replace("{1}", ", ".join(dels))
             self.app.push_screen(Dialog(DE["git.foreign.title"], text,
                                         ok=DE["git.foreign.delete"]),
@@ -1132,8 +1138,12 @@ class ForeignFiles(ModalScreen[bool]):
         self._send(ins, outs, dels)
 
     def _send(self, ins, outs, dels) -> None:
-        d = self.client.request("POST", "/api/git/foreign-decide",
-                                {"include": ins, "exclude": outs, "delete": dels})
+        if self.cleanup:
+            d = self.client.request("POST", "/api/git/foreign-cleanup",
+                                    {"keep": ins, "untrack": outs, "delete": dels})
+        else:
+            d = self.client.request("POST", "/api/git/foreign-decide",
+                                    {"include": ins, "exclude": outs, "delete": dels})
         if d.get("success"):
             self.dismiss(True)
             return
@@ -2253,6 +2263,640 @@ class WriteConfirm(ModalScreen[None]):
             self.dismiss(None)
 
 
+def gsi_commit(c: dict) -> str:
+    """git.js _gsiCommitRow."""
+    return (f"[b]{escape_markup(c.get('hash') or '')}[/b] [$text-muted]"
+            f"{escape_markup(c.get('date') or '')} · {escape_markup(c.get('author') or '')}[/] "
+            f"{escape_markup(c.get('message') or '')}")
+
+
+class GitStartGuard(ModalScreen[str]):
+    """git.js showGitStartGuard: the state of both sides, then the cards.
+    Answers 'reload' (a card changed the repository: the web reloads),
+    'retry' (look again), 'open' (open as it is) or 'aborted'."""
+
+    def __init__(self, client, check: dict, config_dir: str) -> None:
+        super().__init__()
+        self.client, self.check, self.dir = client, check, config_dir
+
+    def _message(self) -> tuple[str, str, str]:
+        """_gitGuardMessage."""
+        c = self.check
+        st = c.get("state")
+        if st == "behind":
+            return (DE["git.startGuardBehindTitle"], tr("git.startGuardBehindBody", c.get("behind")),
+                    DE["git.startGuardSyncRecommendation"])
+        if st == "diverged":
+            return (DE["git.startGuardDivergedTitle"],
+                    tr("git.startGuardDivergedBody", c.get("ahead"), c.get("behind")),
+                    DE["git.startGuardDivergedRecommendation"])
+        if st == "dirty":
+            return (DE["git.startGuardDirtyTitle"], DE["git.startGuardDirtyBody"],
+                    DE["git.startGuardDirtyRecommendation"])
+        if st == "remote_no_upstream":
+            return (DE["git.startGuardNoUpstreamTitle"],
+                    tr("git.startGuardNoUpstreamBody", c.get("local_branch") or "?"), "")
+        return (DE["git.startGuardErrorTitle"],
+                tr("git.startGuardErrorBody", t_err(c["detail"]) if c.get("detail") else "git fetch"),
+                DE["git.startGuardErrorRecommendation"])
+
+    def _cards(self) -> list[tuple[str, str, str, str, bool]]:
+        """(id, title, description, button, warn); id '' = a card without button."""
+        c = self.check
+        st = c.get("state")
+        if st in ("behind", "dirty", "diverged"):
+            ahead = (c.get("ahead") or 0) > 0
+            out = []
+            if st == "diverged":
+                if c.get("can_merge"):
+                    out.append(("merge", DE["git.guard.s2.mergeTitle"], DE["git.guard.s2.mergeDesc"],
+                                DE["git.guard.s2.mergeBtn"], False))
+                else:
+                    out.append(("", DE["git.guard.s2.mergeTitle"],
+                                tr("git.guard.s2.mergeBlocked", ", ".join(c.get("merge_overlap") or [])),
+                                "", True))
+            if st == "dirty":
+                if c.get("dirty_tracked") is not False:
+                    out.append(("discard", DE["git.guard.s2.discardTitle"],
+                                DE["git.guard.s2.discardDesc"], DE["git.guard.s2.discardBtn"], False))
+                out.append(("commit", DE["git.guard.s2.commitTitle"], DE["git.guard.s2.commitDesc"],
+                            DE["git.guard.s2.commitBtn"], False))
+            else:
+                desc = DE["git.guard.s2.fetchDesc"] + (
+                    " " + tr("git.guard.s2.fetchWarnAhead", c.get("ahead")) if ahead else "")
+                out.append(("fetch", DE["git.guard.s2.fetchTitle"], desc,
+                            DE["git.guard.s2.fetchBtn"], ahead))
+            out.append(("send", DE["git.guard.s2.sendTitle"], DE["git.guard.s2.sendDesc"],
+                        DE["git.guard.s2.sendBtn"], True))
+            return out
+        if st == "remote_no_upstream":
+            return [("fetch-connect", DE["git.guard.noUpstream.fetchTitle"],
+                     DE["git.guard.noUpstream.fetchDesc"], DE["git.guard.noUpstream.fetchBtn"], False)]
+        return []
+
+    def _status(self) -> list[str]:
+        c = self.check
+        parts = []
+        ll, lr = c.get("last_local"), c.get("last_remote")
+        if ll or lr:
+            def last(label, branch, info):
+                body = gsi_commit(info) if info and info.get("hash") else \
+                    f"[$text-muted]{escape_markup(DE['git.guard.status.noCommit'])}[/]"
+                return f"{escape_markup(label)} [$accent]{escape_markup(branch)}[/] {body}"
+            if ll and lr and ll.get("hash") == lr.get("hash"):
+                parts.append(last(DE["git.guard.status.bothSame"], c.get("local_branch") or "?", ll))
+            else:
+                parts.append(last(DE["git.guard.status.remote"], c.get("remote_branch") or "?", lr) + "\n"
+                             + last(DE["git.guard.status.local"], c.get("local_branch") or "?", ll))
+        if c.get("behind_commits"):
+            parts.append(f"[$warning][b]{escape_markup(tr('git.guard.status.remoteNew', c.get('behind')))}[/b][/]\n"
+                         + "\n".join(gsi_commit(x) for x in c["behind_commits"]))
+        if c.get("ahead_commits"):
+            parts.append(f"[b]{escape_markup(tr('git.guard.status.localNew', c.get('ahead')))}[/b]\n"
+                         + "\n".join(gsi_commit(x) for x in c["ahead_commits"]))
+        if c.get("dirty_files"):
+            def label(st):
+                if st == "D":
+                    return "$error", DE["git.guard.file.deleted"]
+                if st in ("A", "??"):
+                    return "$success", DE["git.guard.file.new"]
+                if st.startswith("R"):
+                    return "$accent", DE["git.guard.file.renamed"]
+                return "$warning", DE["git.guard.file.modified"]
+            rows = []
+            for f in c["dirty_files"]:
+                col, lab = label(f.get("status") or "")
+                rows.append(f"[{col}]{escape_markup(lab)}[/] {escape_markup(f.get('path') or '')}")
+            parts.append(f"[b]{escape_markup(DE['git.guard.status.uncommitted'])}[/b]\n" + "\n".join(rows))
+        return parts
+
+    def compose(self) -> ComposeResult:
+        title, body, rec = self._message()
+        st = self.check.get("state")
+        s2 = st in ("behind", "dirty", "diverged")
+        with Vertical(classes="dialog wide"):
+            yield Label(title, classes="dialog-title")
+            if self.dir:
+                yield Static(f"[$text-muted]{escape_markup(self.dir)}[/]")
+            with VerticalScroll(id="gg-body"):
+                for part in self._status():
+                    yield Static(part, classes="vr-card")
+                if not s2:
+                    yield Static(escape_markup(body), classes="dialog-body")
+                if st not in ("behind", "dirty", "diverged", "remote_no_upstream"):
+                    yield Static(f"[$error]{escape_markup(rec)}[/]", classes="dialog-body")
+                for cid, ctitle, desc, btn, warn in self._cards():
+                    with Vertical(classes="vr-card" + (" gg-warn" if warn else "")):
+                        yield Static(f"[b]{escape_markup(ctitle)}[/b]\n{escape_markup(desc)}")
+                        if cid:
+                            yield Button(btn, id=f"card-{cid}", classes="small",
+                                         variant="error" if warn else "success")
+            yield Static("", id="gg-err")
+            with Horizontal(classes="dialog-buttons"):
+                if s2:
+                    yield Button(DE["git.guard.s2.abort"], id="abort")
+                else:
+                    yield Button(DE["git.startGuardCancel"], id="abort")
+                    if st == "remote_no_upstream":
+                        yield Button(DE["git.guard.noUpstream.keepLocal"], id="open")
+                    else:
+                        yield Button(DE["git.startGuardProceed"], id="open")
+
+    def on_mount(self) -> None:
+        self.query_one("#gg-err").display = False
+        fit_scroll(self, "#gg-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#gg-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid == "abort":
+            self.dismiss("aborted")
+        elif bid == "open":
+            self.dismiss("open")
+        elif bid.startswith("card-"):
+            self.run_worker(self._card(bid[5:], event.button))
+
+    def _fail(self, btn: Button, text: str, label) -> None:
+        w = self.query_one("#gg-err", Static)
+        w.update(f"[$error]{escape_markup(text)}[/]")
+        w.display = True
+        btn.disabled = False
+        btn.label = label
+        fit_scroll(self, "#gg-body")
+
+    async def _card(self, cid: str, btn: Button) -> None:
+        label = btn.label
+        btn.disabled = True
+        btn.label = "…"
+        self.query_one("#gg-err").display = False
+        err_keys = {"merge": "git.guard.s2.mergeError", "fetch": "git.guard.s2.fetchError",
+                    "send": "git.guard.s2.sendError", "discard": "git.guard.s2.discardError",
+                    "commit": "git.guard.s2.commitError"}
+        c = self.client
+        if cid == "merge":
+            d = c.request("POST", "/api/git/merge-remote", {"commit": True}, timeout=300)
+            if not d.get("success"):
+                self._fail(btn, tr(err_keys["merge"], t_err(d.get("message"))), label)
+                return
+            self.dismiss("reload")
+            return
+        if cid in ("commit", "discard"):
+            d = c.request("POST", "/api/git/commit" if cid == "commit" else "/api/git/discard-local")
+            if not d.get("success"):
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                return
+            self.dismiss("reload")
+            return
+        if cid == "fetch":
+            d = c.request("POST", "/api/git/reset-hard", timeout=300)
+            if not d.get("success"):
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                return
+            c.request("POST", "/api/git/pull", timeout=300)
+            self.dismiss("reload")
+            return
+        if cid == "fetch-connect":
+            d = c.request("POST", "/api/git/fetch-remote", timeout=300)
+            if not d.get("success"):
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                return
+            b = c.request("GET", "/api/git/remote-branches")
+            if not b.get("success"):
+                self._fail(btn, t_err(b.get("message")) if b.get("message") else DE["toast.error"], label)
+                return
+            branches = b.get("branches") or []
+            if not branches:
+                self._fail(btn, DE["git.guard.noUpstream.noBranches"], label)
+                return
+            if len(branches) == 1:
+                target = branches[0]
+            else:
+                target = await self.app.push_screen_wait(BranchPicker(
+                    branches, self.check.get("local_branch") or ""))
+            if not target:
+                btn.disabled = False
+                btn.label = label
+                return
+            local = self.check.get("local_branch") or ""
+            remote = target[target.find("/") + 1:]
+            rename = bool(local) and remote != local and bool(await self.app.push_screen_wait(
+                Dialog(DE["git.branchRenameTitle"], escape_markup(tr("git.branchRenameAsk", local, remote)),
+                       ok=DE["git.branchRenameYes"])))
+            d = c.request("POST", "/api/git/set-upstream", {"branch": target, "rename": rename})
+            if not d.get("success"):
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                return
+            self.dismiss("retry")
+            return
+        # send: the local state forced to the remote
+        d = c.request("POST", "/api/git/commit-push-force", timeout=300)
+        if d.get("success"):
+            self.dismiss("reload")
+        elif d.get("error_code") == "REMOTE_CHANGED":
+            self.app.notify(DE["git.pushErr.REMOTE_CHANGED"], severity="warning")
+            self.dismiss("retry")
+        else:
+            self._fail(btn, tr(err_keys["send"], t_err(d["message"]) if d.get("message") else ""), label)
+
+
+class BranchPicker(ModalScreen[str | None]):
+    """git.js showRemoteBranchPicker."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, branches: list[str], local: str) -> None:
+        super().__init__()
+        self.branches, self.local = branches, local
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Label(DE["git.branchPickTitle"], classes="dialog-title")
+            yield Static(escape_markup(tr("git.branchPickBody", self.local or "?")), classes="dialog-body")
+            yield Select([(b[b.find("/") + 1:], b) for b in self.branches], allow_blank=False,
+                         value=self.branches[0], id="bp-sel")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["unsaved.cancel"], id="cancel")
+                yield Button(DE["git.branchPickConfirm"], id="ok", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(self.query_one("#bp-sel", Select).value if event.button.id == "ok" else None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class Aborted(Screen):
+    """git.js showAbortedState: NiCo without a config - only the text,
+    the Tools menu (config management) and Beenden stay."""
+    BINDINGS = [Binding("f5", "tools", show=False), Binding("f10", "quit_app", show=False),
+                Binding("ctrl+q", "quit_app", show=False)]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="ab-box"):
+            yield Static(escape_markup(DE["git.aborted.info"]), id="ab-text")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button("F5 " + DE["header.cfgMgr"], id="tools")
+                yield Button("F10 Beenden", id="quit", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "quit":
+            self.app.exit()
+        else:
+            self.action_tools()
+
+    def action_tools(self) -> None:
+        self.app.run_worker(self.app._config_manager())
+
+    def action_quit_app(self) -> None:
+        self.app.exit()
+
+
+def hygiene_line(item: dict) -> str:
+    """git.js _hygieneLine."""
+    i = item.get("id")
+    if i == "gitignore":
+        return tr("git.hygiene.gitignoreIncomplete", len(item.get("missing") or [])) \
+            if item.get("exists") else DE["git.hygiene.gitignoreMissing"]
+    if i == "old_log":
+        return tr("git.hygiene.oldLogTracked" if item.get("tracked") else "git.hygiene.oldLog",
+                  item.get("size_mb"))
+    if i == "foreign":
+        return tr("git.hygiene.foreign", len(item.get("files") or []))
+    if i == "large":
+        return tr("git.hygiene.largePublished", item.get("published")) if item.get("published") \
+            else tr("git.hygiene.large", (item.get("worktree") or 0) + (item.get("local") or 0))
+    return ""
+
+
+class Hygiene(ModalScreen[bool]):
+    """git.js checkGitHygiene: Später / Jetzt beheben. The automatic fixes
+    here; large and foreign files then get their own windows (the app)."""
+
+    def __init__(self, client, items: list) -> None:
+        super().__init__()
+        self.client, self.items = client, items
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.hygiene.title"], classes="dialog-title")
+            with VerticalScroll(id="hy-body"):
+                yield Static(escape_markup(DE["git.hygiene.body"]), classes="dialog-body")
+                yield Static("\n".join("• " + escape_markup(hygiene_line(i)) for i in self.items),
+                             classes="vr-card")
+            yield Static("", id="hy-err")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["git.hygiene.later"], id="later")
+                yield Button(DE["git.hygiene.fix"], id="fix", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#hy-err").display = False
+        fit_scroll(self, "#hy-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#hy-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "later":
+            self.dismiss(False)
+            return
+        auto = [i["id"] for i in self.items if i.get("id") in ("gitignore", "old_log")]
+        if auto:
+            d = self.client.request("POST", "/api/git/hygiene/fix", {"actions": auto})
+            if not d.get("success"):
+                w = self.query_one("#hy-err", Static)
+                w.update(f"[$error]{escape_markup(t_err(', '.join(d.get('failed') or [])) or DE['toast.error'])}[/]")
+                w.display = True
+                return
+        self.dismiss(True)
+
+
+class LargeFiles(ModalScreen[dict | None]):
+    """git.js openLargeFileCleanup: per file a box (on disk / in local
+    checkpoints), "auch von der Festplatte löschen", the published ones
+    only listed. Returns the cleanup's answer."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, client, rep: dict) -> None:
+        super().__init__()
+        self.client, self.rep = client, rep
+        self.fixable = [{"path": p, "size": z, "where": "worktree"} for p, z in rep.get("worktree") or []] + \
+            [{"path": p, "size": z, "where": "local"} for p, z in rep.get("local") or []]
+
+    def compose(self) -> ComposeResult:
+        mb = lambda b: f"{b / (1024 * 1024):.0f}"     # noqa: E731
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.large.title"], classes="dialog-title")
+            with VerticalScroll(id="lf-body"):
+                yield Static(escape_markup(tr("git.large.body", self.rep.get("limit_mb"))), classes="dialog-body")
+                for i, f in enumerate(self.fixable):
+                    with Horizontal(classes="rbo-row"):
+                        yield Switch(value=True, id=f"lf-{i}")
+                        yield Static(f"{escape_markup(f['path'])} [$text-muted]· {mb(f['size'])} MB · "
+                                     f"{escape_markup(DE['git.large.whereDisk' if f['where'] == 'worktree' else 'git.large.whereLocal'])}[/]",
+                                     classes="rbo-label")
+                if self.fixable:
+                    with Horizontal(classes="rbo-row"):
+                        yield Switch(value=False, id="lf-delete")
+                        yield Static(escape_markup(DE["git.large.deleteFromDisk"]), classes="rbo-label")
+                if self.rep.get("published"):
+                    yield Static(escape_markup(DE["git.large.publishedNote"]), classes="dialog-body")
+                    yield Static("\n".join(f"[$text-muted]{escape_markup(p)} · {mb(z)} MB · "
+                                           f"{escape_markup(DE['git.large.wherePublished'])}[/]"
+                                           for p, z in self.rep["published"]), classes="vr-card")
+            yield Static("", id="lf-err")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["git.large.cancel"], id="cancel")
+                if self.fixable:
+                    yield Button(DE["git.upkeep.apply"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#lf-err").display = False
+        fit_scroll(self, "#lf-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#lf-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "ok":
+            self.dismiss(None)
+            return
+        paths = [f["path"] for i, f in enumerate(self.fixable) if self.query_one(f"#lf-{i}", Switch).value]
+        if not paths:
+            self.dismiss(None)
+            return
+        event.button.disabled = True
+        d = self.client.request("POST", "/api/git/large-files/clean",
+                                {"paths": paths, "delete": self.query_one("#lf-delete", Switch).value},
+                                timeout=300)
+        if not d.get("success"):
+            w = self.query_one("#lf-err", Static)
+            w.update(f"[$error]{escape_markup(t_err(d.get('message')) or DE['toast.error'])}[/]")
+            w.display = True
+            event.button.disabled = False
+            return
+        self.dismiss(d)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class CleanupResult(ModalScreen[None]):
+    """git.js _showCleanupResult: what was done, and the backup branch to
+    keep or drop."""
+
+    def __init__(self, client, data: dict) -> None:
+        super().__init__()
+        self.client, self.data = client, data
+
+    def compose(self) -> ComposeResult:
+        d = self.data
+        lines = []
+        if d.get("removed"):
+            lines.append(tr("git.large.resultRemoved", ", ".join(d["removed"])))
+        if d.get("deleted"):
+            lines.append(tr("git.large.resultDeleted", ", ".join(d["deleted"])))
+        if d.get("commit"):
+            lines.append(tr("git.large.resultCommit", d["commit"]))
+        if d.get("backup_branch"):
+            lines.append("\n" + tr("git.large.backupNote", d["backup_branch"]))
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.large.resultTitle"], classes="dialog-title")
+            yield Static(escape_markup("\n".join(lines)), classes="dialog-body")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["git.large.keepBackup"] if d.get("backup_branch") else "OK", id="keep")
+                if d.get("backup_branch"):
+                    yield Button(DE["git.large.dropBackup"], id="drop", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "drop":
+            r = self.client.request("POST", "/api/git/backup-branch/drop",
+                                    {"branch": self.data["backup_branch"]})
+            if r.get("success"):
+                self.app.notify(DE["git.large.dropped"])
+            else:
+                self.app.notify(t_err(r.get("message")) or DE["toast.error"], severity="error")
+        self.dismiss(None)
+
+
+HW_KEEP, HW_NEW = "__keep__", "__new__"
+HOST_NAME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")
+
+
+class HardwareCheck(ModalScreen[dict | None]):
+    """hardware.js _showHardwareDialog: which host this machine is and
+    which file belongs there; nothing preselected. Returns the apply
+    answer (its `hardware` may ask again), None after the dead end."""
+
+    def __init__(self, client, data: dict) -> None:
+        super().__init__()
+        self.client, self.data = client, data
+        self.targets = data.get("targets") or []
+        self.added: set = set()
+
+    def _groups(self) -> str:
+        out = []
+        for verdict, key, col in (("match", "hw.gMatch", "$success"), ("mismatch", "hw.gMismatch", "$error"),
+                                  ("unknown", "hw.gUnknown", "$text-muted")):
+            hits = [f for f in self.data.get("files") or [] if f.get("verdict") == verdict]
+            out.append(f"[{col}][b]{escape_markup(DE[key])}[/b][/]\n" +
+                       ("\n".join("  " + escape_markup(f.get("path") or "") for f in hits) if hits else "  –"))
+        return "\n".join(out)
+
+    def _details(self) -> str:
+        lines = []
+        for f in self.data.get("files") or []:
+            if f.get("verdict") == "mismatch":
+                miss = f.get("missing") or []
+                more = len(miss) - 3
+                lst = ", ".join(miss[:3]) + (f" (+{more})" if more > 0 else "")
+                lines.append(tr("hw.line.mismatch", f.get("path"), lst))
+            elif f.get("verdict") == "unknown":
+                lines.append(tr("hw.line.unknown", f.get("path"), ", ".join((f.get("unresolved") or [])[:3]) or "–"))
+            else:
+                lines.append(tr("hw.line.match", f.get("path")))
+        return "\n".join("• " + escape_markup(x) for x in lines)
+
+    def compose(self) -> ComposeResult:
+        d = self.data
+        if d.get("action") == "pick_host":
+            intro = tr("hw.intro.pick", d.get("this_host"))
+        elif d.get("action") == "add":
+            intro = tr("hw.intro.add", d.get("this_host"))
+        else:
+            intro = tr("hw.intro.replace", d.get("this_host"), (d.get("target") or {}).get("path", ""))
+        any_source = any(s.get("usable") for s in d.get("sources") or [])
+        any_file = any(e.get("exists") for e in self.targets)
+        self.dead = not any_source and not any_file
+        can_add = bool(d.get("can_add_host"))
+        known = {e.get("host") for e in self.targets if e.get("host")}
+        suggest = d.get("this_host") if d.get("this_host") and d.get("this_host") not in known else ""
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["hw.title"], classes="dialog-title")
+            with VerticalScroll(id="hw-body"):
+                yield Static(escape_markup(intro), classes="dialog-body")
+                yield Static(self._groups(), classes="vr-card")
+                details = self._details()
+                if details:
+                    with Collapsible(title=DE["hw.details"], collapsed=True):
+                        yield Static(details)
+                yield Static(f"[b]{escape_markup(DE['hw.warning'])}[/b]", classes="dialog-body")
+                if self.dead:
+                    yield Static(f"[$error]{escape_markup(DE['hw.noSource'])}[/]", classes="dialog-body")
+                else:
+                    if len(self.targets) > 1 or can_add:
+                        opts = []
+                        for i, e in enumerate(self.targets):
+                            bits = []
+                            if e.get("is_this_host"):
+                                bits.append(DE["hw.thisHost"])
+                            if not e.get("exists"):
+                                bits.append(DE["hw.targetNew"])
+                            opts.append((e.get("path", "") + (f"  —  {', '.join(bits)}" if bits else ""), f"t{i}"))
+                        if can_add:
+                            opts.append((DE["hw.newHost"], HW_NEW))
+                        yield Static(escape_markup(DE["hw.pickLabel"]))
+                        yield Select(opts, prompt=DE["hw.choose"], id="hw-host")
+                        with Vertical(id="hw-new-row"):
+                            yield Input(value=suggest, max_length=40,
+                                        placeholder=DE["fl.hosts.addPlaceholder"], id="hw-new-name")
+                            yield Static(f"[$text-muted]{escape_markup(DE['hw.newHostHint'])}[/]")
+                    src = [(DE["hw.keepFile"], HW_KEEP)]
+                    self.disabled_src = set()
+                    for s_ in d.get("sources") or []:
+                        bits = [{"match": DE["hw.vMatch"], "mismatch": DE["hw.vMismatch"],
+                                 "unknown": DE["hw.vUnknown"]}.get(s_.get("verdict"), "")]
+                        if s_.get("kind") == "stash":
+                            bits.insert(0, DE["hw.srcStash"])
+                        if s_.get("host"):
+                            bits.insert(0, s_["host"])
+                        lab = f"{s_.get('label')}  —  {', '.join(b for b in bits if b)}"
+                        if not s_.get("usable"):
+                            self.disabled_src.add(s_.get("id"))
+                        src.append((lab, s_.get("id")))
+                    yield Static(escape_markup(DE["hw.sourceLabel"]))
+                    yield Select(src, prompt=DE["hw.choose"], id="hw-source")
+            yield Static("", id="hw-err")
+            with Horizontal(classes="dialog-buttons"):
+                if self.dead:
+                    yield Button(DE["hw.close"], id="close", variant="primary")
+                else:
+                    yield Button(DE["hw.useLocal"], id="apply", variant="primary", disabled=True)
+
+    def on_mount(self) -> None:
+        self.query_one("#hw-err").display = False
+        if self.query("#hw-new-row"):
+            self.query_one("#hw-new-row").display = False
+        fit_scroll(self, "#hw-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#hw-body")
+
+    def _target(self) -> dict | None:
+        if not self.query("#hw-host"):
+            return self.targets[0] if self.targets else None
+        v = self.query_one("#hw-host", Select).value
+        if v == HW_NEW:
+            name = self.query_one("#hw-new-name", Input).value.strip()
+            return {"host": name, "exists": False, "isNew": True} if HOST_NAME_RE.match(name) else None
+        if isinstance(v, str) and v.startswith("t"):
+            return self.targets[int(v[1:])]
+        return None
+
+    def _sync(self) -> None:
+        if self.dead:
+            return
+        if self.query("#hw-host"):
+            self.query_one("#hw-new-row").display = self.query_one("#hw-host", Select).value == HW_NEW
+        tgt = self._target()
+        src = self.query_one("#hw-source", Select).value
+        ok_src = isinstance(src, str) and src not in self.disabled_src and \
+            not (src == HW_KEEP and not (tgt and tgt.get("exists")))
+        self.query_one("#apply", Button).disabled = not (tgt and ok_src)
+
+    def on_select_changed(self, event) -> None:
+        self._sync()
+
+    def on_input_changed(self, event) -> None:
+        self._sync()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "close":
+            self.dismiss(None)
+            return
+        if event.button.id != "apply":
+            return
+        tgt = self._target()
+        src = self.query_one("#hw-source", Select).value
+        keep = src == HW_KEEP
+        err = None
+        if tgt and tgt.get("isNew") and tgt["host"] not in self.added:
+            r = self.client.request("POST", "/api/flake/host/add", {"name": tgt["host"]})
+            if r.get("error") == "ERR_HOST_EXISTS":
+                err = DE["fl.hosts.errExists"]
+            elif r.get("error"):
+                err = t_err(r["error"])
+            else:
+                self.added.add(tgt["host"])
+        if err is None:
+            out = self.client.request("POST", "/api/hardware/apply", {
+                "action": "confirm" if keep else "replace",
+                "host": (tgt or {}).get("host") or None, "source": None if keep else src})
+            if out.get("error"):
+                err = t_err(out["error"])
+            else:
+                self.dismiss(out)
+                return
+        w = self.query_one("#hw-err", Static)
+        w.update(f"[$error]{escape_markup(err)}[/]")
+        w.display = True
+
+
+class Banner(Horizontal):
+    """The web's banners under the header (git warning, remote is ahead):
+    a line with an optional button and ✕."""
+
+
 class ViewerText(TextArea):
     """Read-only text where Ctrl+A selects everything (TextArea's own
     Ctrl+A goes to the line start, F7 is taken by the app)."""
@@ -3164,6 +3808,7 @@ from .. import settings_spec  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
+GUARD_STATES = ("dirty", "behind", "diverged", "error", "remote_no_upstream")  # _gitGuardNeedsDialog
 MENUS["nixos"] = [("save", DE["header.nixosSave"]), ("validate", DE["header.nixosValidate"]),
                   ("dryrun", DE["header.nixosDryRun"]), ("rebuild", DE["header.nixosRebuild"]),
                   ("logs", DE["header.nixosLogs"]), ("push", DE["header.nixosGitPush"]),
@@ -3620,6 +4265,14 @@ class NicoTerminal(App):
     #dr-explain { height: auto; }
     .lg-row { height: auto; margin-bottom: 1; }
     .lg-what { width: 1fr; }
+    .banner { height: auto; background: $warning 20%; padding: 0 1; }
+    .banner-text { width: 1fr; padding: 1 0 0 0; }
+    .banner-x { min-width: 5; width: 5; }
+    .gg-warn { border-left: thick $error; }
+    #gg-body, #hy-body, #lf-body, #hw-body { height: auto; }
+    #hw-new-row { height: auto; }
+    Aborted { align: center middle; }
+    #ab-box { width: 80; height: auto; border: round $panel-lighten-2; padding: 1 2; }
     #wc-result { height: auto; max-height: 8; }
     #ff-list { height: auto; max-height: 20; }
     .ff-row { height: auto; }
@@ -3717,6 +4370,9 @@ class NicoTerminal(App):
         self.code_text = ""             # what the code column shows (client only)
         self.root = "~/.nixos-config"   # config directory (from the server)
         self.hosts_dir = "hosts"        # config.json hosts_dir (from the server)
+        self.status: dict = {}           # /api/status of the start
+        self.owns_tree = False           # a rebuild owns the working tree
+        self.make_own_after: str | None = None   # configs.js _MAKE_OWN_KEY
 
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
@@ -3726,6 +4382,13 @@ class NicoTerminal(App):
     # ── Layout
     def compose(self) -> ComposeResult:
         yield Static(id="title")
+        for bid in ("git-warning", "git-remote"):
+            with Banner(id=f"banner-{bid}", classes="banner") as b:
+                b.display = False
+                yield Static("", classes="banner-text")
+                if bid == "git-warning":
+                    yield Button(DE["git.initBtn"], id="banner-init", classes="small")
+                yield Button("✕", id=f"banner-x-{bid}", classes="small banner-x")
         with Horizontal(id="body"):
             tree: Tree[str] = Tree("Panel", id="chapters")
             tree.show_root = False
@@ -3788,9 +4451,180 @@ class NicoTerminal(App):
         self._refresh_code()
         self._layout()
         if self.client is not None:
-            self._load_files()
-            self._open_file(REAL_FILE)
-            self._restore_rebuild()
+            self._boot()
+
+    # ── Start (setup.js checkStatus): start guard, the config, git upkeep,
+    #    hardware, banners. A config switch runs it again (location.reload).
+    def _boot(self) -> None:
+        """Without a dialog in the way the config is loaded right away, as
+        before; the start guard (a dialog before loading) and the checks
+        after loading run in a worker."""
+        try:
+            st = self.client.request("GET", "/api/status")
+        except ApiError:
+            st = {}
+        self.status = st
+        job = self.client.request("GET", "/api/rebuild/status").get("job") or {}
+        self.owns_tree = bool(job) and job.get("mode") != "dryrun" and \
+            bool(job.get("running") or not job.get("acked"))
+        guard = None
+        if st.get("setup_complete") and st.get("git_sync") is not False and not self.owns_tree:
+            guard = self._start_check()
+            if guard.get("state") not in GUARD_STATES:
+                guard = None
+        if guard is None and st.get("setup_complete", True) and not st.get("needs_import"):
+            self._load_config()
+            self.run_worker(self._after_load())
+        else:
+            self.run_worker(self._boot_flow(guard))
+
+    def _start_check(self) -> dict:
+        d = self.client.request("GET", "/api/git/start-check")
+        if not isinstance(d, dict) or not d.get("state"):
+            return {"state": "error", "detail": "start-check", "ahead": 0, "behind": 0}
+        return d
+
+    def _load_config(self) -> None:
+        self._load_files()
+        self._open_file(REAL_FILE)
+        self._restore_rebuild()
+
+    async def _boot_flow(self, guard: dict | None) -> None:
+        st = self.status
+        if not st.get("setup_complete", True):
+            self.notify("Noch keine Config eingerichtet – der Startassistent kommt im "
+                        "Terminal als Nächstes. Bis dahin bitte im Browser einrichten.",
+                        severity="warning", timeout=20)
+            return
+        while guard is not None:
+            res = await self._ask(GitStartGuard(self.client, guard, st.get("nixos_config_dir") or ""))
+            if res == "open":
+                break
+            if res == "aborted":
+                self._show_aborted()
+                return
+            # retry or reload: look again, as the web does after its reload
+            guard = self._start_check()
+            if guard.get("state") not in GUARD_STATES:
+                guard = None
+        if st.get("needs_import"):
+            self.notify("Im Config-Verzeichnis gibt es noch keine configuration.nix – der "
+                        "Import kommt mit dem Startassistenten.", severity="warning", timeout=20)
+            return
+        self._load_config()
+        await self._clear_fields()
+        await self._after_load()
+
+    def _show_aborted(self) -> None:
+        self.push_screen(Aborted())
+
+    async def _after_load(self) -> None:
+        """What the web checks once the config is shown."""
+        st = self.status
+        if not self.owns_tree:
+            await self._hygiene()
+            await self._hardware()
+        if st.get("own_config") is False:
+            sl = self.client.request("GET", "/api/symlink/status")
+            if sl.get("status") == "symlink" and sl.get("points_to_nico"):
+                await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["cfgmgr.etcPointsHere"]),
+                                       cancel=None))
+        if self.make_own_after:
+            want, self.make_own_after = self.make_own_after, None
+            if st.get("own_config") is False and st.get("nixos_config_dir") == want:
+                await self._make_own({"name": st.get("config_name") or want, "path": want})
+        sync = st.get("git_sync") is not False
+        if sync or st.get("git_status_only"):
+            g = self.client.request("GET", "/api/git/status")
+            if g.get("git_installed") is False:
+                self._banner("git-warning", DE["git.notInstalled"], init=False)
+            elif g.get("has_git") is False:
+                self._banner("git-warning", DE["git.noRepo"], init=True)
+        if sync:
+            r = self.client.request("GET", "/api/git/remote-status")
+            if (r.get("behind") or 0) > 0:
+                self._banner("git-remote", tr("git.remoteBehind", r["behind"]))
+
+    def _banner(self, which: str, text: str, init: bool = False) -> None:
+        b = self.m(f"#banner-{which}")
+        b.query_one(".banner-text", Static).update(escape_markup(text))
+        if which == "git-warning":
+            b.query_one("#banner-init").display = init
+        b.display = True
+
+    def _banner_button(self, bid: str) -> bool:
+        """✕ and „Jetzt anlegen“ of the banners; True when it was one."""
+        if bid.startswith("banner-x-"):
+            self.m(f"#banner-{bid[9:]}").display = False
+        elif bid == "banner-init":
+            d = self.client.request("POST", "/api/git/init")
+            if d.get("success"):
+                self.m("#banner-git-warning").display = False
+                self.notify(DE["git.initSuccess"])
+            else:
+                self.notify(t_err(d.get("message")) or DE["git.initError"], severity="error")
+        else:
+            return False
+        return True
+
+    async def _hygiene(self) -> None:
+        """git.js checkGitHygiene."""
+        items = self.client.request("GET", "/api/git/hygiene").get("items") or []
+        if not items:
+            return
+        if not await self._ask(Hygiene(self.client, items)):
+            return
+        self.notify(DE["git.hygiene.done"])
+        if any(i.get("id") == "large" for i in items):
+            await self._large_files()
+        if any(i.get("id") == "foreign" for i in items):
+            await self._foreign_cleanup()
+
+    async def _large_files(self) -> None:
+        """git.js openLargeFileCleanup."""
+        rep = self.client.request("GET", "/api/git/large-files")
+        if not (rep.get("worktree") or rep.get("local") or rep.get("published")):
+            await self._ask(Dialog(DE["git.large.title"], DE["git.large.none"], cancel=None))
+            return
+        done = await self._ask(LargeFiles(self.client, rep))
+        if done:
+            await self._ask(CleanupResult(self.client, done))
+
+    async def _foreign_cleanup(self) -> None:
+        """git.js openForeignCleanup."""
+        d = self.client.request("GET", "/api/git/foreign-files")
+        if not d.get("tracked"):
+            await self._ask(Dialog(DE["git.foreign.cleanupTitle"], DE["git.foreign.cleanupNone"],
+                                   cancel=None))
+            return
+        if await self._ask(ForeignFiles(d["tracked"], self.client, "cleanup")):
+            self.notify(DE["git.foreign.cleanupDone"])
+
+    async def _hardware(self, data: dict | None = None) -> None:
+        """hardware.js checkHardwareMatch: only what blocks asks."""
+        if data is None:
+            data = self.client.request("GET", "/api/hardware/check")
+        while data and data.get("allowed") is not False and data.get("blocking"):
+            out = await self._ask(HardwareCheck(self.client, data))
+            data = (out or {}).get("hardware")
+
+    async def _reload_session(self) -> None:
+        """location.reload: everything as at a start, for the config that
+        is open now (released-once readings end too, as in the web)."""
+        self.client.read_once.clear()
+        for which in ("git-warning", "git-remote"):
+            self.m(f"#banner-{which}").display = False
+        while isinstance(self.screen, (Aborted,)) or len(self.screen_stack) > 1:
+            self.pop_screen()
+        self.values = dict(self.saved)
+        self._go("chapters")
+        self._boot()
+
+    async def _config_manager(self) -> None:
+        self.notify("Config-Verwaltung: kommt als Nächstes.")
+
+    async def _make_own(self, entry: dict) -> bool:
+        return False
 
     # ── Real files and forms (step 5)
     def _load_files(self) -> None:
@@ -5353,6 +6187,8 @@ class NicoTerminal(App):
 
     # ── Bottom bar buttons = the same actions as the F keys
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if self._banner_button(event.button.id or ""):
+            return
         if event.button.id and event.button.id.startswith("key-"):
             self.run_action(event.button.id[4:])
         elif event.button.id:

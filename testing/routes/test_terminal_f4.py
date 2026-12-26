@@ -83,12 +83,14 @@ async def run():
               ids(app._nixos_items()) == ["save", "validate", "dryrun", "rebuild", "logs"],
               ids(app._nixos_items()))
         client.save_setting("machine", "git_sync", True)
-        check("mit Remote: Hochladen und Holen, Diff erst ab zwei Sicherungspunkten",
+        # two checkpoints already: init and the tidy .gitignore (terminal_env)
+        check("mit Remote: Hochladen und Holen, Diff ab zwei Sicherungspunkten",
               ids(app._nixos_items()) == ["save", "validate", "dryrun", "rebuild", "logs",
-                                          "push", "pull"], ids(app._nixos_items()))
+                                          "push", "pull", "diff"], ids(app._nixos_items()))
         check("Texte aus der Sprachdatei", dict(app._nixos_items())["save"] == DE["header.nixosSave"])
 
         print("Sicherungspunkt")
+        start_msg = git("log", "-1", "--format=%s")
         app.values["hostname"] = "neu1"
         app._menu_choice("save"); await p.pause(0.8)
         scr = app.screen
@@ -102,13 +104,12 @@ async def run():
               app.screen is scr and "undefined variable" in str(scr.query_one("#wc-result").render()))
         check("… Ereignisse dieses Laufs", sent.get("events-job") == "d1")
         check("… gespeichert, aber kein Sicherungspunkt", 'networking.hostName = "neu1"'
-              in CO.read_text() and git("log", "-1", "--format=%s") == "init")
+              in CO.read_text() and git("log", "-1", "--format=%s") == start_msg)
         scr.query_one("#wc-dry", Switch).value = False
         await p.click("#ok"); await p.pause(1.5)
         check("Sicherungspunkt mit Bezeichnung", "Mein Punkt" in git("log", "-1", "--format=%s"),
               git("log", "-1", "--format=%s"))
         check("nicht hochgeladen (automatisch aus)", git("rev-parse", "HEAD") != git("rev-parse", "main", cwd=bare))
-        check("jetzt mit Diff", "diff" in ids(app._nixos_items()))
 
         print("Diff")
         app._menu_choice("diff"); await p.pause(0.8)
