@@ -25,12 +25,15 @@ complete original configuration into `original/`. The runner clears and rewrites
 nix-shell shell.nix --run "python testing/check.py"
 ```
 
-Runs `testing/run.py` and then every `testing/routes/test_*.py` – collected
-by name, so a new test file is part of it as soon as it exists. Each route
-test gets an empty `XDG_CONFIG_HOME` of its own. Exit code 0 only when all
-pass; failed ones are listed at the end with the tail of their output.
-`--no-roundtrip` skips the roundtrip, `-k detach` runs only route tests
-whose file name contains `detach`. The browser tests are separate, see
+Runs `testing/run.py` and every `testing/routes/test_*.py` – collected
+by name, so a new test file is part of it as soon as it exists. The tests
+run side by side, as many as the machine has cores (`-j 4` to change it,
+`-j 1` for one after another). Each route test gets empty `XDG_CONFIG_HOME`,
+`XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` and `TMPDIR` folders of its own. A test
+that fails runs once more alone; green alone is reported and counts as
+passed. Exit code 0 only when all pass; failed ones are listed at the end
+with the tail of their output. `--no-roundtrip` skips the roundtrip,
+`-k detach` runs only route tests whose file name contains `detach`. The browser tests are separate, see
 `testing/ui/README.md`.
 
 ## Run the roundtrip only
