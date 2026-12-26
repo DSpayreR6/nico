@@ -627,7 +627,10 @@ function isSectionEmpty(sec) {
 
 /** Apply the current sectionFilter to all left-panel sections. */
 function updateSectionVisibility() {
-  document.querySelectorAll('section.collapsible[data-section]').forEach(sec => {
+  // Only the configuration form has the filter button. Until 2026-12-26 it
+  // also hid empty sections of the flake.nix panel (Outputs, Hosts), which
+  // has no button and so no way to see why (Martin, NiCo Terminal compare).
+  document.querySelectorAll('#config-form section.collapsible[data-section]').forEach(sec => {
     let hide = false;
     if (sectionFilter === 'non-empty') {
       hide = isSectionEmpty(sec);
