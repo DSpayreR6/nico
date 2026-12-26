@@ -49,12 +49,22 @@ async def panel():
         nargs.value = "config, pkgs, lib, inputs"; await p.pause(0.3)
         await p.press("f2"); await p.pause(0.3)
         await p.click("#ok"); await p.pause(0.6)
-        check("von außen geändert: Rückfrage", "Von außen" in str(app.screen.query_one(".dialog-title").render()))
-        await p.click("#cancel"); await p.pause(0.4)
-        check("Abbrechen: Datei bleibt wie von außen", CO.read_text(encoding="utf-8") == outside)
+        check("von außen geändert: Rückfrage des Webs", type(app.screen).__name__ == "OutsideText"
+              and "geändert" in str(app.screen.query_one(".dialog-title").render()))
+        await p.click("#diff"); await p.pause(0.4)
+        check("Unterschiede: die Zeile von außen", "von außen" in
+              str(app.screen.query_one("#os-diff-text").render()))
+        await p.click("#reload"); await p.pause(0.6)
+        check("Neu laden: Datei bleibt wie von außen, Formular vom Stand der Platte",
+              CO.read_text(encoding="utf-8") == outside and not app._real_changes())
+        tree = app.query_one("#chapters")
+        tree.select_node(next(n for n in tree.root.children
+                              if str(n.label) == "System").children[0]); await p.pause(0.5)
+        app.query_one("#f-nix_args").value = "config, pkgs, lib, inputs"; await p.pause(0.3)
+        CO.write_text(CO.read_text(encoding="utf-8") + "# nochmal von außen\n", encoding="utf-8")
         await p.press("f2"); await p.pause(0.3)
         await p.click("#ok"); await p.pause(0.6)
-        await p.click("#ok"); await p.pause(0.8)        # Überschreiben
+        await p.click("#overwrite"); await p.pause(0.8)
         text = CO.read_text(encoding="utf-8")
         check("Überschreiben: geschrieben", "{ config, pkgs, lib, inputs, ... }" in text, text[:120])
         log = subprocess.run(["git", "log", "--format=%s", "-5"], cwd=cfg,

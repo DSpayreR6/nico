@@ -68,11 +68,11 @@ async def run():
         # switch saves first (sidebar.js selectFile)
         ed = app.query_one("#raw-editor", TextArea)
         ed.load_text(ed.text.replace("wieder außen", "vor dem Wechsel")); await p.pause(0.2)
-        ok = app._save_before_switch(); await p.pause(0.5)
+        app.run_worker(app._switch_file("hardware-configuration.nix")); await p.pause(0.8)
         check("Wechsel speichert den Text", "vor dem Wechsel" in MOD.read_text(encoding="utf-8"))
 
         # hardware file asks
-        app._open_file("hardware-configuration.nix"); await p.pause(0.3)
+        check("… und öffnet die andere Datei", app.current_file == "hardware-configuration.nix")
         ed = app.query_one("#raw-editor", TextArea)
         ed.load_text(ed.text.replace("# hw", "# hw neu")); await p.pause(0.2)
         await p.press("f2"); await p.pause(0.4)
@@ -105,8 +105,12 @@ async def run():
         check("Syntaxfehler: Editor, kein Formular", app.form is None and app.raw is not None)
         ed.load_text(ed.text.replace("  broken = ;\n", "", 1)); await p.pause(0.2)
         await p.press("f2"); await p.pause(0.8)
-        check("behoben und gespeichert: Formular zurück", app.form is not None
-              and app.raw is None, (app.form is not None, app.raw is not None))
+        # sidebar.js _recheckMappable: it stays in text mode, marked #r
+        check("behoben und gespeichert: bleibt im Textmodus, #r gesetzt", app.raw is not None
+              and "#r#" in CO.read_text(encoding="utf-8").splitlines()[1]
+              and "#r#" in app.raw["header"], CO.read_text(encoding="utf-8").splitlines()[1])
+        check("… Schalter Panel/Text sichtbar, auf Text", app.query_one("#panel-row").display
+              and not app.query_one("#panel-toggle").value)
 
 asyncio.run(run())
 finish()

@@ -91,9 +91,18 @@ class Client:
         except (OSError, urllib.error.URLError):
             return {"error": "ERR_NO_SERVER"}
 
+    def get(self, path: str) -> dict:
+        """A plain GET of one of the web's routes."""
+        return self._call("GET", path)
+
     def post(self, path: str, body: dict) -> dict:
         """A plain POST to one of the web's routes."""
         return self._call("POST", path, body)
+
+    def outside_diff(self, path: str, base: str) -> dict:
+        """/api/file/outside-diff: what changed on disk since base."""
+        return self._call("GET", f"/api/file/outside-diff?path={urllib.parse.quote(path)}"
+                          f"&base={urllib.parse.quote(base)}")
 
     def restructure_diff(self, path: str) -> dict:
         """/api/file/restructure-diff: what the panel would change."""

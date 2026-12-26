@@ -18,6 +18,7 @@ Start: nico-terminal (python -m nico.terminal)
 from __future__ import annotations
 
 import copy
+import urllib.parse
 import json
 import os
 import html.parser
@@ -962,15 +963,17 @@ class Restructure(ModalScreen[str]):
     Textmodus öffnen. No cancel: until there is an answer the panel must
     not write the file."""
 
-    def __init__(self, path: str, client, switching: bool = False) -> None:
+    def __init__(self, path: str, client, switching: bool = False,
+                 outside: bool = True) -> None:
         super().__init__()
-        self.path, self.client, self.switching = path, client, switching
+        self.path, self.client, self.switching, self.outside = path, client, switching, outside
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
             yield Label(DE["restructure.title"], classes="dialog-title")
             yield Static(self.path, classes="dialog-body")
-            yield Static(f"[b]{DE['restructure.outsideNote']}[/]", classes="dialog-body")
+            if self.outside:
+                yield Static(f"[b]{DE['restructure.outsideNote']}[/]", classes="dialog-body")
             yield Static(DE["restructure.info"], classes="dialog-body")
             with VerticalScroll(id="rs-diff") as v:
                 v.display = False
@@ -1026,29 +1029,51 @@ def diff_text(data: dict, empty: str) -> str:
 
 
 class OutsideText(ModalScreen[str | None]):
-    """save.js askChangedOutside with textMode: Abbrechen, Meine Fassung
-    verwerfen (asked again), Überschreiben."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    """save.js askChangedOutside. Form: Neu laden / Unterschiede ansehen /
+    Überschreiben. Text mode: Abbrechen / Meine Fassung verwerfen (asked
+    again) / Unterschiede ansehen / Überschreiben. Buttons only."""
 
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, client=None, base=None, text_mode: bool = True) -> None:
         super().__init__()
-        self.path = path
+        self.path, self.client, self.base, self.text_mode = path, client, base, text_mode
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
             yield Label(DE["outside.title"], classes="dialog-title")
             yield Static(self.path, classes="dialog-body")
-            yield Static(DE["outside.infoText"], classes="dialog-body")
+            yield Static(DE["outside.infoText" if self.text_mode else "outside.info"],
+                         classes="dialog-body")
+            with VerticalScroll(id="os-diff") as v:
+                v.display = False
+                yield Static("", id="os-diff-text")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.cancel"], id="cancel")
-                yield Button(DE["outside.discardBtn"], id="discard")
+                if self.text_mode:
+                    yield Button(DE["dialog.cancel"], id="cancel")
+                    yield Button(DE["outside.discardBtn"], id="discard")
+                else:
+                    yield Button(DE["outside.reloadBtn"], id="reload")
+                yield Button(DE["outside.diffBtn"], id="diff")
                 yield Button(DE["outside.overwriteBtn"], id="overwrite", variant="primary")
 
     def on_mount(self) -> None:
-        self.query_one("#cancel", Button).focus()
+        self.query_one("#cancel" if self.text_mode else "#reload", Button).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id
+        if bid == "diff":
+            box = self.query_one("#os-diff")
+            if box.display:
+                box.display = False
+                return
+            try:
+                data = self.client.outside_diff(self.path, self.base or "")
+                text = t_err(data["error"]) if data.get("error") \
+                    else diff_text(data, DE["diff.outsideNone"])
+            except (ApiError, AttributeError) as err:
+                text = t_err(getattr(err, "code", None))
+            self.query_one("#os-diff-text", Static).update(text)
+            box.display = True
+            return
         if bid == "discard":
             def sure(ok: bool) -> None:
                 if ok:
@@ -1056,10 +1081,7 @@ class OutsideText(ModalScreen[str | None]):
             self.app.push_screen(Dialog(DE["outside.discardBtn"], DE["outside.discardConfirm"],
                                         ok=DE["outside.discardBtn"]), sure)
             return
-        self.dismiss(None if bid == "cancel" else bid)
-
-    def action_cancel(self) -> None:
-        self.dismiss(None)
+        self.dismiss(bid)
 
 
 class Prompt(ModalScreen[str | None]):
@@ -1638,6 +1660,9 @@ class NicoTerminal(App):
     FileLine:focus { background: $primary 40%; text-style: bold; }
     FilePicker { height: 14; display: none; background: $surface; }
     #codebox { height: 1fr; }
+    #os-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
+    #panel-row { height: 3; }
+    #panel-toggle-label { padding: 1 1 0 1; }
     #rs-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
     #rawbox { height: 1fr; border: round $panel-lighten-2; }
     #rawbox:focus-within { border: round $accent; }
@@ -1689,6 +1714,9 @@ class NicoTerminal(App):
         self.text_reason = None              # why the open file shows only text
         self.raw = None                      # text editor: {path, header, orig, base}
         self.nested_reported: set[str] = set()
+        self.unmappable = False
+        self.file_type = None
+        self.toggle_busy = False
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
         self.last_single = self.values["desktop_environment"]
         self.dm_touched = False
@@ -1725,6 +1753,11 @@ class NicoTerminal(App):
                 with Vertical(id="filebox") as fb:
                     fb.border_title = "Datei"
                     yield FileLine(id="file-line")
+                    # sidebar.js panel toggle: panel or text for this file
+                    with Horizontal(id="panel-row") as pr:
+                        pr.display = False
+                        yield Switch(id="panel-toggle")
+                        yield Static(DE["panelToggle.panel"], id="panel-toggle-label")
                     yield self._build_picker()
                 with ScrollableContainer(id="codebox") as cb:
                     cb.border_title = "Nix-Code"
@@ -1827,6 +1860,8 @@ class NicoTerminal(App):
             data = {"content": f"# {path}: {err.code}\n"}
         # sidebar.js _renderFileIntoView: a file NiCo cannot represent, or
         # one in text mode (#r, default r, pro mode), shows only its text.
+        self.unmappable = bool(data.get("unmappable"))
+        self.file_type = data.get("file_type")
         text_only = bool(data.get("unmappable")) or \
             panel_mode(data.get("content", ""), self.panel_default) == "r"
         self.text_reason = (data.get("unmappable_reason") or "unmappable") \
@@ -1868,8 +1903,106 @@ class NicoTerminal(App):
             self.m("#chapters", Tree).cursor_line = 0
         self._refresh_code()
         self._refresh_title()
+        self._sync_panel_toggle()
         if self.form is None and self.hm is None:
             self.call_after_refresh(self._show_text_hint)
+
+    def _sync_panel_toggle(self) -> None:
+        """sidebar.js _updatePanelToggle: only for co, fl and hm files, not in
+        pro mode and not for a file NiCo cannot represent; on = panel."""
+        if self.client is None:
+            return
+        show = self.file_type in ("co", "fl", "hm") and self.panel_default != "x" \
+            and not self.unmappable
+        self.m("#panel-row").display = show
+        on = self.text_reason is None
+        sw = self.m("#panel-toggle", Switch)
+        with sw.prevent(Switch.Changed):
+            sw.value = on
+        self.m("#panel-toggle-label", Static).update(
+            DE["panelToggle.panel" if on else "panelToggle.off"])
+
+    async def _toggle_panel(self, to_panel: bool) -> None:
+        """sidebar.js panel-toggle change: panel → text saves the panel first
+        (a co file even unchanged); text → panel saves the text, then asks
+        whether the panel would rebuild the file (panel-check)."""
+        path = self.current_file
+        if self.toggle_busy:
+            return
+        self.toggle_busy = True
+        try:
+            if not to_panel:
+                self._hm_flush()
+                ok = not self.hm_failed
+                if ok and self.form is not None and (self._real_changes()
+                                                     or self.file_type == "co"):
+                    ok = await self._write_form()
+                if not ok:
+                    self.notify(DE["toast.error"], severity="error")
+                    self._sync_panel_toggle()
+                    return
+            else:
+                step = await self._check_before_panel(path)
+                if step != "go":
+                    if step == "stay":
+                        self._sync_panel_toggle()
+                    return
+            body = {"path": path, "mode": "p" if to_panel else "r"}
+            if self.raw is not None and self.raw["path"] == path:
+                text = self.m("#raw-editor", TextArea).text
+                body["content"] = self.raw["header"] + "\n" + text if self.raw["header"] else text
+            try:
+                d = self.client.post("/api/file/panel-mode", body)
+            except ApiError as err:
+                d = {"error": err.code}
+            if d.get("error"):
+                self.notify(DE["panelToggle.brixError"] if d["error"] == "ERR_BRIX_INCOMPLETE"
+                            else t_err(d["error"]), severity="error")
+                self._sync_panel_toggle()
+                return
+            self.m("#raw-editor", TextArea)._nico_path = None
+            await self._clear_fields()
+            self._open_file(path)
+        finally:
+            self.toggle_busy = False
+
+    async def _check_before_panel(self, path: str) -> str:
+        """sidebar.js _checkBeforePanel: 'go', 'done' or 'stay'."""
+        if self.raw is not None and self.raw["path"] == path:
+            if self._raw_dirty() and not await self._save_raw():
+                return "stay"
+            if self.unmappable:
+                return "stay"
+        try:
+            check = self.client.get(f"/api/file/panel-check?path={urllib.parse.quote(path)}")
+        except ApiError:
+            check = {}
+        if not check.get("changes"):
+            return "go"
+        choice = await self._ask(Restructure(path, self.client, switching=True,
+                                             outside=bool(check.get("outside"))))
+        if choice != "restructure":
+            return "stay"
+        # save.js _askRestructure, switching: into panel mode first, then rebuild
+        try:
+            m = self.client.post("/api/file/panel-mode", {"path": path, "mode": "p"})
+            if not m.get("ok"):
+                raise ApiError(m.get("error") or "ERR_UNKNOWN")
+            d = self.client.post("/api/file/restructure", {"path": path})
+            if not d.get("success"):
+                raise ApiError(d.get("error") or "ERR_UNKNOWN")
+        except ApiError as err:
+            self.notify(DE["panelToggle.brixError"] if err.code == "ERR_BRIX_INCOMPLETE"
+                        else t_err(err.code), severity="error")
+            return "stay"
+        if d.get("backup") == "zip":
+            self.notify(DE["restructure.doneZip"].replace("{0}", str(d.get("zip"))))
+        elif d.get("backup") == "git":
+            self.notify(DE["restructure.doneGit"])
+        self.m("#raw-editor", TextArea)._nico_path = None
+        await self._clear_fields()
+        self._open_file(path)
+        return "done"
 
     async def _show_text_hint(self) -> None:
         """sidebar.js _showLeftPanel('panel-off'/'raw'): without a panel the
@@ -1915,7 +2048,12 @@ class NicoTerminal(App):
                 return f"[$warning]{DE['sidebar.hwWarnIcon']} {DE['sidebar.hwWarnText']}[/]"
             return DE["sidebar.rawPanelHint"]
         if r == "text":
-            return DE["sidebar.panelOffHint"]
+            # sidebar.js panel-off-source: where text mode comes from
+            src = "panelToggle.sourceFile" if re.search(
+                r"^# nico-version: (?:[a-z]+#)?[0-9a-f]{8}#[pr]", self.code_text, re.M) \
+                else "panelToggle.sourceSettings"
+            return DE["sidebar.panelOffHint"] + ("" if self.panel_default == "x"
+                                                  else f"\n\n[$text-muted]{DE[src]}[/]")
         if isinstance(r, dict) and r.get("kind") == "parse":
             return (DE["sidebar.unmappableParseLine"].replace("{0}", str(r["line"]))
                     if r.get("line") else DE["sidebar.unmappableParse"]) + \
@@ -2433,10 +2571,7 @@ class NicoTerminal(App):
             if not event.node.data:      # a folder
                 return
             if self.client is not None:
-                if event.node.data != self.current_file and not self._save_before_switch():
-                    return
-                await self._clear_fields()
-                self._open_file(event.node.data)
+                self.run_worker(self._switch_file(event.node.data))
             else:
                 self.current_file = event.node.data
                 self._refresh_code()
@@ -2738,10 +2873,7 @@ class NicoTerminal(App):
         for box in self.m("#fields").query("#list-hm_files"):
             await box.remove_children()
             await box.mount_all(self._list_rows("hm_files"))
-        if not self._save_before_switch():       # as the web's selectFile
-            return
-        await self._clear_fields()
-        self._open_file(data["path"])
+        await self._switch_file(data["path"])       # as the web's selectFile
         self._go("chapters")
 
     async def _create_flake(self, host: str) -> None:
@@ -2950,6 +3082,9 @@ class NicoTerminal(App):
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
         sid = event.switch.id or ""
+        if sid == "panel-toggle":
+            self.run_worker(self._toggle_panel(event.value))
+            return
         if sid.startswith("us-haspw-"):
             self._user_field(int(sid[9:]), "_has_pw", event.value)
             return
@@ -3096,7 +3231,7 @@ class NicoTerminal(App):
             return
         if self.raw is not None and self.client is not None:
             if self._raw_dirty():
-                self._save_raw()
+                self.run_worker(self._save_raw())
             else:
                 self.notify("Nichts zu speichern.")
             return
@@ -3118,7 +3253,7 @@ class NicoTerminal(App):
             if not ok:
                 return
             if self.form is not None and self._real_changes():
-                self._write_form(overwrite=False)
+                self.run_worker(self._write_form())
                 return
             self.saved = dict(self.values)
             self._refresh_title()
@@ -3126,24 +3261,31 @@ class NicoTerminal(App):
         self.push_screen(Dialog("Speichern?", "Diese Änderungen werden geschrieben:\n"
                                 + changes, ok="Speichern"), done)
 
-    def _write_form(self, overwrite: bool) -> bool:
-        """F2 with real changes: the whole form back to the server, as the
-        web form saves (save.js). Changed outside meanwhile: ask. True when
-        it is on disk."""
+    async def _ask(self, screen):
+        """A dialog inside a flow: waits for its answer (in a worker)."""
+        return await self.push_screen_wait(screen)
+
+    async def _write_form(self, overwrite: bool = False) -> bool:
+        """The whole form back to the server, as the web form saves
+        (save.js _postCoForm). Changed outside meanwhile: askChangedOutside
+        - reload takes the disk state and stops, overwrite writes. True
+        when it is on disk."""
         form = self._form_out()
         path = self.current_file
         try:
             self.client.save_form(form, path, host=self._host_of(path), overwrite=overwrite)
         except ApiError as err:
-            if err.code == "ERR_CHANGED_OUTSIDE":
-                self.push_screen(Dialog(
-                    "Von außen geändert",
-                    f"{path} wurde seit dem Einlesen außerhalb von NiCo "
-                    "geändert.\n\nÜberschreiben: der Stand von außen kommt "
-                    "vorher in einen Sicherungspunkt, dann wird geschrieben.\n"
-                    "Abbrechen: nichts wird geschrieben; F7 lädt den Stand von "
-                    "der Platte neu.", ok="Überschreiben"),
-                    lambda yes: self._write_form(overwrite=True) if yes else None)
+            if err.code == "ERR_CHANGED_OUTSIDE" and not overwrite:
+                choice = await self._ask(OutsideText(path, self.client,
+                                                     (self.form or {}).get("_base"), False))
+                if choice == "overwrite":
+                    return await self._write_form(overwrite=True)
+                if choice == "reload":
+                    self.values = dict(self.saved)
+                    self._load_form()
+                    await self._clear_fields()
+                    self._go("chapters")
+                    self.notify(DE["outside.reloaded"])
                 return False
             self.notify(f"Nicht gespeichert: {t_err(err.code)}", severity="error")
             return False
@@ -3152,35 +3294,42 @@ class NicoTerminal(App):
         self.notify(f"Gespeichert: {path}")
         return True
 
-    def _save_raw(self, overwrite: bool = False, force: bool = False,
-                  confirmed: bool = False) -> None:
+    async def _save_raw(self, overwrite: bool = False, force: bool = False) -> bool:
         """sidebar.js _saveRawFile: header + text back with the base it was
-        read from; hardware file, changed outside and nesting are asked."""
+        read from; hardware file, changed outside and nesting are asked.
+        True when it is on disk."""
         raw = self.raw
         body = self.m("#raw-editor", TextArea).text
         path = raw["path"]
-        if path.split("/")[-1] == "hardware-configuration.nix" and not confirmed:
-            self.push_screen(Dialog("hardware-configuration.nix", DE["sidebar.hwSaveConfirm"],
-                                    ok=DE["dialog.ok"]),
-                             lambda ok: self._save_raw(overwrite, force, True) if ok else None)
-            return
+        if path.split("/")[-1] == "hardware-configuration.nix" and not (overwrite or force):
+            if not await self._ask(Dialog("hardware-configuration.nix",
+                                          DE["sidebar.hwSaveConfirm"], ok=DE["dialog.ok"])):
+                return False
         content = raw["header"] + "\n" + body if raw["header"] else body
         data = self.client.write_file(path, content, raw["base"], overwrite=overwrite,
                                       force=force)
         err = data.get("error")
-        if err == "ERR_CHANGED_OUTSIDE":
-            self.push_screen(OutsideText(data.get("file") or path), self._outside_answer)
-            return
-        if err == "ERR_BRICK_NESTED":
-            self.push_screen(Dialog(DE["brix.nested.title.confirm"],
-                                    nested_text(data.get("nested"), "confirm"),
-                                    ok=DE["brix.nested.saveAnyway"],
-                                    cancel=DE["brix.nested.back"]),
-                             lambda ok: self._save_raw(overwrite, True, True) if ok else None)
-            return
+        if err == "ERR_CHANGED_OUTSIDE" and not overwrite:
+            choice = await self._ask(OutsideText(data.get("file") or path, self.client,
+                                                 raw["base"], True))
+            if choice == "discard":
+                self.m("#raw-editor", TextArea)._nico_path = None
+                self._open_file(path)
+                self.notify(DE["outside.discarded"])
+                return False
+            if choice != "overwrite":
+                return False
+            return await self._save_raw(overwrite=True, force=force)
+        if err == "ERR_BRICK_NESTED" and not force:
+            if not await self._ask(Dialog(DE["brix.nested.title.confirm"],
+                                          nested_text(data.get("nested"), "confirm"),
+                                          ok=DE["brix.nested.saveAnyway"],
+                                          cancel=DE["brix.nested.back"])):
+                return False
+            return await self._save_raw(overwrite=overwrite, force=True)
         if not data.get("success"):
             self.notify(t_err(err), severity="error")
-            return
+            return False
         key = ",".join(f"{n.get('file')}|{n.get('inner')}" for n in data.get("nested") or [])
         if key and key not in self.nested_reported:     # ui.js reportNestedBricks: once
             self.nested_reported.add(key)
@@ -3193,30 +3342,63 @@ class NicoTerminal(App):
         if data.get("push_error"):
             self.notify(t_err(data.get("push_error_code")) or str(data["push_error"]),
                         severity="error")
+        self._recheck_mappable(path)
         self._refresh_title()
-        # _recheckMappable: a file that the form can hold again gets it back
-        if self.text_reason not in (None, "text"):
-            self._open_file(path)
-
-    def _outside_answer(self, choice: str | None) -> None:
-        if choice == "overwrite":
-            self._save_raw(overwrite=True, confirmed=True)
-        elif choice == "discard":
-            self.m("#raw-editor", TextArea)._nico_path = None
-            self._open_file(self.raw["path"])
-            self.notify(DE["outside.discarded"])
-
-    def _save_before_switch(self) -> bool:
-        """sidebar.js selectFile: a changed form is saved before another file
-        opens (_autoSave); if that fails, the switch does not happen."""
-        if self.form is not None and self._real_changes():
-            return self._write_form(overwrite=False)
-        if self._raw_dirty():
-            # sidebar.js selectFile: unsaved text is saved first; a question
-            # (hardware file, changed outside, nesting) keeps the file open.
-            self._save_raw()
-            return False
         return True
+
+    def _recheck_mappable(self, path: str) -> None:
+        """sidebar.js _recheckMappable: after a text save only the left side
+        and the switch change, the editor stays. Broken now: the reason.
+        Readable again: it stays in text mode, marked #r (not in pro mode)."""
+        try:
+            fresh = self.client.file(path)
+        except ApiError:
+            return
+        if fresh.get("error") or self.raw is None or self.raw["path"] != path:
+            return
+        text = self.m("#raw-editor", TextArea).text
+        if fresh.get("_base") and text == self.raw["orig"]:
+            self.raw["base"] = fresh["_base"]
+        if fresh.get("unmappable"):
+            self.unmappable = True
+            self.text_reason = fresh.get("unmappable_reason") or "unmappable"
+        elif self.unmappable:
+            self.unmappable = False
+            self.text_reason = "text"
+            if self.panel_default != "x":
+                try:
+                    d = self.client.post("/api/file/panel-mode", {"path": path, "mode": "r"})
+                    if not d.get("error"):
+                        again = self.client.file(path)
+                        if again.get("_base") and text == self.raw["orig"]:
+                            self.raw["base"] = again["_base"]
+                        self.raw["header"] = split_nico_header(again.get("content", ""))[0]
+                        self._refresh_code()
+                except ApiError:
+                    pass
+        else:
+            return
+        self._sync_panel_toggle()
+        self.call_after_refresh(self._show_text_hint)
+
+    async def _save_before_switch(self) -> bool:
+        """sidebar.js selectFile: the HM panel, a changed form and unsaved
+        text are saved before another file opens; if one fails, or a
+        question is answered with no, the switch does not happen."""
+        self._hm_flush()
+        if self.hm_failed:
+            return False
+        if self.form is not None and self._real_changes():
+            return await self._write_form()
+        if self._raw_dirty():
+            return await self._save_raw()
+        return True
+
+    async def _switch_file(self, path: str) -> None:
+        if path != self.current_file and not await self._save_before_switch():
+            return
+        await self._clear_fields()
+        self._open_file(path)
 
     def action_discard(self) -> None:
         if not self._on_main():
