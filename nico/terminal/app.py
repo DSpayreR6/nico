@@ -3582,31 +3582,6 @@ class RebuildDialog(ModalScreen[None]):
         self.dismiss(None)
 
 
-class TimeMachine(ModalScreen[None]):
-    BINDINGS = [Binding("escape", "close", "Schließen")]
-
-    def compose(self) -> ComposeResult:
-        with Vertical(classes="dialog wide"):
-            yield Label("Zeitmaschine – Sicherungspunkte", classes="dialog-title")
-            yield OptionList(
-                "24.12. 15:52  NiCo: rebuild succeeded",
-                "24.12. 15:11  NiCo: local changes",
-                "23.12. 23:06  NiCo: rebuild succeeded",
-                "22.12. 12:26  NiCo: local changes",
-                "21.12. 17:35  NiCo: configuration written",
-                id="tm-list")
-            yield Static("Enter: diesen Stand ansehen (im Entwurf ohne Wirkung)",
-                         classes="dialog-body")
-            with Horizontal(classes="dialog-buttons"):
-                yield Button("Schließen", id="close")
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(None)
-
-    def action_close(self) -> None:
-        self.dismiss(None)
-
-
 class PackageSearch(ModalScreen[None]):
     """The web's package search (preview.js openPkgModal): type to search
     nixpkgs, Enter on a hit adds it; below, add an attr name directly."""
@@ -4796,7 +4771,7 @@ def t_err(code) -> str:
         text = text.replace("{%d}" % i, value)
     return escape(text)
 GROUPS = {"nico": DE["admin.settings.subtabNico"], "config": DE["admin.settings.subtabConfig"],
-          "adm": DE["admin.tab.administration"]}
+          "tm": DE["admin.tab.zeitmaschine"], "adm": DE["admin.tab.administration"]}
 GROUP_HINT = {GROUPS["nico"]: DE["admin.settings.nicoHint"],
               GROUPS["config"]: DE["admin.settings.configHint"]}
 
@@ -4866,8 +4841,9 @@ SETTINGS = [
     own_row("large_cleanup", "config", _R + "rubrikGit", "git.large.label", "git.large.info"),
     from_spec("panel_default"),
     own_row("vrules", "config", _R + "rubrikEditor", "admin.validation.rowLabel", "admin.validation.hint"),
-    # Still a sample: the time machine (step 4b-3).
-    ("Zeitmaschine", None, dict(key="timemachine", kind="view")),
+    own_row("generations", "tm", "tm.sideSystem", "generations.title", "generations.hint"),
+    own_row("tmdiff", "tm", "tm.sideConfig", "diff.title", "diff.hint"),
+    own_row("checkpoints", "tm", "tm.sideConfig", "admin.gitLogTitle", "admin.gitHint"),
     own_row("zip", "adm", "admin.adm.transferTitle", "admin.adm.zipExportLabel", "admin.adm.zipInfo"),
     own_row("dirimport", "adm", "admin.adm.transferTitle", "admin.adm.dirImportLabel", "admin.importHint"),
     own_row("gitimport", "adm", "admin.adm.transferTitle", "admin.adm.gitImportLabel", "import.srcGitInfo"),
@@ -4982,15 +4958,6 @@ class SettingsScreen(Screen):
             if e["kind"] == "own":
                 if self.client is not None:
                     widgets.extend(getattr(self, f"_row_{e['key']}")(e))
-                continue
-            if e["kind"] == "view":
-                widgets.append(Static("Sicherungspunkte – Enter: Stand ansehen "
-                                      "(im Entwurf ohne Wirkung)", classes="dialog-body"))
-                widgets.append(OptionList(
-                    "24.12. 15:52  NiCo: rebuild succeeded",
-                    "24.12. 15:11  NiCo: local changes",
-                    "23.12. 23:06  NiCo: rebuild succeeded",
-                    "22.12. 12:26  NiCo: local changes", id="s-view"))
                 continue
             if e["kind"] == "action":
                 w = Button(e["button"], id=f"s-{e['key']}")
@@ -5341,6 +5308,236 @@ class SettingsScreen(Screen):
             app.notify(t_err(r["error"]), severity="error")
         else:
             app.notify(DE["admin.validation.saved"])
+
+    # ── Time machine (index.html Tab 3, git.js)
+    def _row_generations(self, e: dict) -> list:
+        """git.js loadGenerations: one row per system state, a box with
+        exactly one state at its end."""
+        head = Static(f"[b]{escape_markup(e['label'])}[/b]", classes="set-head")
+        d = self._get("/api/generations")
+        if d.get("error") and "allowed" not in d:
+            return [head, Static(escape_markup(DE["toast.error"]))]
+        if not d.get("allowed"):
+            return [head, Static(escape_markup(DE["generations.off"]), classes="set-note"),
+                    Horizontal(Button(DE["hostRead.once"], id="a-generations-once"),
+                               Button(DE["hostRead.release"], id="a-generations-always"),
+                               classes="set-buttons")]
+        gens = d.get("generations") or []
+        retry = d.get("retry") or None
+        self.cache["gens"], self.cache["retry"] = gens, retry
+        if not gens:
+            return [head, Static(escape_markup(DE["generations.empty"]))]
+        rows = [head]
+        chosen = next((g["number"] for g in gens if g.get("default")), None)
+        self.cache["gen_chosen"] = chosen
+        for g in gens:
+            what = " · ".join(x for x in (g.get("nixos_version") and f"NixOS {g['nixos_version']}",
+                                          g.get("kernel") and f"Linux {g['kernel']}") if x)
+            n = g["number"]
+            if g.get("running") and g.get("default"):
+                state = Static(f"[$success]{escape_markup(DE['generations.stateRunning'])}[/]", classes="gen-state")
+            elif g.get("running"):
+                state = Button(DE["generations.stateRunning"], id=f"a-generations-back{n}", variant="success")
+                state.tooltip = DE["generations.backTitle"]
+            elif g.get("default") and retry and retry.get("number") == n:
+                state = Button(DE["generations.retryBtn"], id=f"a-generations-retry{n}", variant="warning")
+                state.tooltip = DE["generations.retryTitle"]
+            elif g.get("default"):
+                state = Static(f"[$warning]{escape_markup(DE['generations.stateNext'])}[/]", classes="gen-state")
+            else:
+                state = Button(DE["generations.useBtn"], id=f"a-generations-use{n}", variant="error")
+            rows.append(Horizontal(Label(f"[b]#{n}[/b]  {escape_markup(what)}  [$text-muted]"
+                                         f"{escape_markup(g.get('date') or '')}[/]", classes="set-label-flex"),
+                                   state, classes="field-row"))
+        return rows
+
+    async def _act_generations(self, sub: str) -> None:
+        app, c = self.app, self.client
+        if sub in ("once", "always"):
+            if sub == "once":
+                c.read_once.add("read_host_generations")
+            else:
+                try:
+                    c.save_setting("machine", "read_host_generations", True)
+                except ApiError:
+                    app.notify(DE["toast.error"], severity="error")
+                    return
+            await self._again()
+            return
+        m = re.fullmatch(r"(use|back|retry)(\d+)", sub)
+        if not m:
+            return
+        how, n = m[1], int(m[2])
+        if how == "back":
+            if not await app._ask(Dialog(DE["generations.title"], escape_markup(tr(
+                    "generations.backConfirm", n, self.cache.get("gen_chosen") or "?")))):
+                return
+            await self._gen_switch(n, "boot")
+        elif how == "retry":
+            await self._gen_switch(n, (self.cache.get("retry") or {}).get("mode") or "switch",
+                                   activate_only=True)
+        else:
+            mode = await app._ask(Choice(tr("generations.useTitle", n), escape_markup(DE["generations.useInfo"]),
+                                         [("", DE["unsaved.cancel"]), ("boot", DE["generations.modeBoot"]),
+                                          ("switch", DE["generations.modeSwitch"])]))
+            if mode:
+                await self._gen_switch(n, mode)
+
+    async def _gen_switch(self, number: int, mode: str, activate_only: bool = False) -> None:
+        """git.js _startGenerationSwitch: in the rebuild window; then back to
+        this list (closeRebuild, _returnToGenerations)."""
+        app, c = self.app, self.client
+        nonce = await app._sudo_nonce()
+        if nonce is None:
+            return
+        d = c.request("POST", "/api/generations/switch",
+                      {"number": number, "mode": mode, "sudo_nonce": nonce, "activate_only": activate_only})
+        if not d.get("success"):
+            if await app._handle_busy(d.get("error")):
+                return
+            app.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            return
+        rubric = self.rubric
+        app.pop_screen()
+        await app._attach_rebuild()
+        scr = SettingsScreen(self.values, c)
+        app.push_screen(scr)
+        app.call_after_refresh(lambda: scr.run_worker(scr._open_rubric(*rubric)))
+
+    async def _open_rubric(self, group: str, rubric: str) -> None:
+        tree = self.query_one("#set-tree", Tree)
+
+        def walk(n):
+            yield n
+            for ch in n.children:
+                yield from walk(ch)
+        node = next((n for n in walk(tree.root) if n.data == (group, rubric)), None)
+        if node is not None:
+            tree.select_node(node)
+            tree.move_cursor(node)
+
+    def _git_log(self, more: bool = False) -> dict:
+        commits = self.cache.get("log") or []
+        if more or not commits:
+            d = self._get(f"/api/git/log?skip={len(commits) if more else 0}")
+            if d.get("error") and not d.get("commits"):
+                return {"error": True}
+            commits = (commits if more else []) + (d.get("commits") or [])
+            self.cache["log"], self.cache["log_more"] = commits, bool(d.get("more"))
+        return {"commits": commits, "more": self.cache.get("log_more")}
+
+    @staticmethod
+    def _log_date(date: str) -> str:
+        """git.js _gitLogDate: "2026-04-03 14:23:11 +0200" → "2026-04-03 14:23"."""
+        p = (date or "").split(" ")
+        return f"{p[0]} {p[1][:5]}" if len(p) >= 2 else date
+
+    def _row_tmdiff(self, e: dict) -> list:
+        self.cache.pop("log", None)
+        st = self._get("/api/git/status")
+        self.cache["gitst"] = st
+        if not (st.get("git_installed") and st.get("has_git")):
+            return []
+        return self._diff_rows(e, self._git_log().get("commits") or [])
+
+    def _diff_rows(self, e: dict, commits: list) -> list:
+        if not commits:
+            return []
+        opts = [(f"{c['hash'][:7]}  {self._log_date(c.get('date'))}  {c.get('message', '')[:40]}", c["hash"])
+                for c in commits]
+        return [Static(f"[b]{escape_markup(e['label'])}[/b]", classes="set-head"),
+                Horizontal(Label(DE["diff.from"], classes="tm-l"),
+                           Select(opts, value=opts[1][1] if len(opts) > 1 else opts[0][1], allow_blank=False,
+                                  id="tm-from"), classes="field-row"),
+                Horizontal(Label(DE["diff.to"], classes="tm-l"),
+                           Select([("HEAD", "HEAD")] + opts, value="HEAD", allow_blank=False, id="tm-to"),
+                           Button(DE["diff.show"], id="a-tmdiff"), classes="field-row")]
+
+    async def _act_tmdiff(self, sub: str) -> None:
+        """ui.js diff-show-btn → openDiff."""
+        f = self.query_one("#tm-from", Select).value
+        t = self.query_one("#tm-to", Select).value or "HEAD"
+        d = self.client.request("GET", f"/api/git/diff?from={urllib.parse.quote(f)}&to={urllib.parse.quote(t)}")
+        if d.get("error"):
+            self.app.notify(t_err(d["error"]), severity="error")
+            return
+        label = f"{f[:7]} → {'HEAD' if t == 'HEAD' else t[:7]}"
+        await self.app._ask(MarkupViewer(label, diff_text(d, DE["diff.noChanges"])))
+
+    def _row_checkpoints(self, e: dict) -> list:
+        """git.js loadAdminGitLog / _updateGitStatusLabel."""
+        head = Static(f"[b]{escape_markup(e['label'])}[/b]", classes="set-head")
+        st = self.cache.get("gitst") or self._get("/api/git/status")
+        if not st.get("git_installed"):
+            return [head, Static(escape_markup(DE["git.notInstalled"]), classes="set-note")]
+        if not st.get("has_git"):
+            return [head, self._line(escape_markup(DE["git.noRepo"]), "",
+                                     Button(DE["admin.gitInitBtn"], id="a-checkpoints-init"))]
+        d = self._git_log()
+        if d.get("error"):
+            return [head, Static(escape_markup(DE["admin.gitError"]))]
+        commits = d.get("commits") or []
+        if not commits:
+            return [head, Static(escape_markup(DE["admin.noCommits"]))]
+        rows = [head]
+        for i, c in enumerate(commits):
+            b = Button(DE["admin.rollbackBtn"], id=f"a-checkpoints-r{i}")
+            b.tooltip = DE["admin.rollbackBtnTitle"]
+            rows.append(Horizontal(Label(f"[b]{escape_markup(c['hash'][:7])}[/b]  {escape_markup(c.get('message', ''))}"
+                                         f"  [$text-muted]{escape_markup(self._log_date(c.get('date')))}[/]",
+                                         classes="set-label-flex"), b, classes="field-row"))
+        if d.get("more"):
+            rows.append(Horizontal(Button(DE["admin.gitLogMore"], id="a-checkpoints-more"), classes="set-buttons"))
+        return rows
+
+    async def _act_checkpoints(self, sub: str) -> None:
+        app, c = self.app, self.client
+        if sub == "init":
+            d = c.request("POST", "/api/git/init")
+            if d.get("success"):
+                app.notify(DE["git.initSuccess"])
+            else:
+                app.notify(t_err(d.get("message")) if d.get("message") else DE["git.initError"],
+                           severity="error")
+            await self._again()
+            return
+        if sub == "more":
+            n = len(self.cache.get("log") or [])
+            self._git_log(more=True)
+            box = self.query_one("#set-fields", FieldBox)
+            await box.remove_children()
+            widgets = []
+            for _g, _r, e in SETTINGS:
+                if (_g, _r) == self.rubric:
+                    widgets.extend(getattr(self, f"_row_{e['key']}")(e) if e["key"] != "tmdiff"
+                                   else self._tmdiff_keep(e))
+            await box.mount_all(widgets)
+            target = box.query(f"#a-checkpoints-r{n}").first(None)
+            if target is not None:
+                target.focus()
+            return
+        commits = self.cache.get("log") or []
+        i = int(sub[1:])
+        cm = commits[i]
+        date = self._log_date(cm.get("date"))
+        if not await app._ask(Dialog(DE["git.rollbackConfirm"],
+                                     escape_markup(f"{cm['hash'][:7]}  {date}\n{cm.get('message', '')}\n\n"
+                                                   + DE["git.rollbackDetail"]),
+                                     ok=DE["admin.rollbackBtn"])):
+            return
+        d = c.request("POST", "/api/git/rollback", {"hash": cm["hash"]})
+        if d.get("success"):
+            app.notify(t_err(d["message"]) if d.get("message") else DE["git.rollbackSuccess"])
+            app.pop_screen()
+            app._load_config()
+            await app._hardware(d.get("hardware"))
+        else:
+            app.notify(t_err(d["message"]) if d.get("message") else DE["git.rollbackError"], severity="error")
+
+    def _tmdiff_keep(self, e: dict) -> list:
+        """The diff rows again without reloading the list (Mehr laden adds
+        to the selects, like the web)."""
+        return self._diff_rows(e, self.cache.get("log") or [])
 
     # ── Administration (index.html Tab 2, save.js, admin.js)
     def _row_zip(self, e: dict) -> list:
@@ -5768,6 +5965,11 @@ class NicoTerminal(App):
     .set-value { width: 1fr; padding: 1 1 0 0; }
     .set-label-flex { width: 1fr; padding: 1 1 0 0; }
     .set-block { height: auto; }
+    .set-head { padding: 1 0 0 0; }
+    .set-buttons { height: 3; }
+    .gen-state { width: auto; padding: 1 1 0 1; }
+    .tm-l { width: 8; padding: 1 1 0 0; }
+    #tm-from, #tm-to { width: 1fr; }
     .set-note { padding: 0 0 1 0; }
     .field-row Button { margin: 0 0 0 1; }
     .dc-row { height: 3; }
