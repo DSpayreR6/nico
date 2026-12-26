@@ -36,7 +36,7 @@ from textual.content import Content
 from textual.screen import ModalScreen, Screen
 from textual.theme import Theme
 from textual.widgets import (
-    Button, Input, Label, OptionList, RichLog, Select,
+    Button, Input, Label, OptionList, RichLog, Select, SelectionList,
     Collapsible, Static, Switch, TextArea, Tree,
 )
 from textual.widgets.option_list import Option
@@ -3165,12 +3165,13 @@ class ZipPicker(DirBrowser):
     """The browser's file picker for a ZIP: folders and .zip files; Enter
     on a file takes it."""
 
-    def __init__(self, client, start: str, title: str) -> None:
+    def __init__(self, client, start: str, title: str, kind: str = "zip") -> None:
+        self.kind = kind            # zip or json: which files show
         super().__init__(client, start, title=title, ok=DE["dirbrowser.select"])
         self.file = ""
 
     def _load(self, path: str) -> None:
-        d = self.client.request("GET", "/api/fs/ls?files=zip&path=" + urllib.parse.quote(path))
+        d = self.client.request("GET", f"/api/fs/ls?files={self.kind}&path=" + urllib.parse.quote(path))
         if d.get("error"):
             return
         self.path, self.file = d["path"], ""
@@ -4519,6 +4520,130 @@ class ValidationRules(ModalScreen[dict | None]):
         self.dismiss(None)
 
 
+class ExportExtras(ModalScreen[list | None]):
+    """save.js _chooseExportExtras: the files beside the config, none
+    ticked, Alle / Keine."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, files: list) -> None:
+        super().__init__()
+        self.files = files
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["export.extrasTitle"], classes="dialog-title")
+            yield Static(escape_markup(DE["export.extrasText"]), classes="dialog-body")
+            with Horizontal(classes="dialog-buttons ex-pick"):
+                yield Button(DE["export.extrasAll"], id="all")
+                yield Button(DE["export.extrasNone"], id="none")
+            yield SelectionList(*[(escape_markup(f), f, False) for f in self.files], id="ex-list")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["export.extrasCancel"], id="cancel")
+                yield Button(DE["export.extrasGo"], id="ok", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        sl = self.query_one("#ex-list", SelectionList)
+        if event.button.id == "all":
+            sl.select_all()
+        elif event.button.id == "none":
+            sl.deselect_all()
+        elif event.button.id == "ok":
+            self.dismiss(list(sl.selected))
+        else:
+            self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class MoveTarget(ModalScreen[str | None]):
+    """admin.js _moveConfigFlow: where the config goes."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, client, current: str, target: str, error: str = "") -> None:
+        super().__init__()
+        self.client, self.current, self.target, self.error = client, current, target, error
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.adm.moveTitle"], classes="dialog-title")
+            yield Static(escape_markup(tr("admin.adm.moveFrom", self.current)), classes="dialog-body")
+            with Horizontal(classes="dc-row"):
+                yield Input(self.target, id="mv-target")
+                yield Button("…", id="browse", classes="small")
+            yield Static(f"[$text-muted]{escape_markup(DE['admin.adm.moveHint'])}[/]")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.cancel"], id="cancel")
+                yield Button(DE["admin.adm.moveBtn"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#mv-target", Input).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        inp = self.query_one("#mv-target", Input)
+        if event.button.id == "browse":
+            def took(p):
+                if p:
+                    inp.value = p
+            self.app.push_screen(DirBrowser(self.client, inp.value.strip() or "~", new_hint=True), took)
+        elif event.button.id == "ok":
+            self.dismiss(inp.value.strip())
+        else:
+            self.dismiss(None)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value.strip())
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class DirImport(ModalScreen[str | None]):
+    """save.js _dirImportFlow: the directory, typed or chosen."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, client, path: str, error: str = "") -> None:
+        super().__init__()
+        self.client, self.path, self.error = client, path, error
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.dirImport"], classes="dialog-title")
+            yield Static(escape_markup(DE["admin.importHint"]), classes="dialog-body")
+            with Horizontal(classes="dc-row"):
+                yield Input(self.path, id="di-path")
+                yield Button("…", id="browse", classes="small")
+            yield Static(f"[$text-muted]{escape_markup(DE['admin.importPathHint'])}[/]")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["admin.zipCancel"], id="cancel")
+                yield Button(DE["admin.importBtn"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#di-path", Input).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        inp = self.query_one("#di-path", Input)
+        if event.button.id == "browse":
+            def took(p):
+                if p:
+                    inp.value = p
+            self.app.push_screen(DirBrowser(self.client, inp.value.strip() or "/etc/nixos"), took)
+        elif event.button.id == "ok":
+            self.dismiss(inp.value.strip())
+        else:
+            self.dismiss(None)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value.strip())
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class FieldBox(VerticalScroll):
     """Fields column: Tab goes straight to the first field, not to the box."""
     can_focus = False
@@ -4670,7 +4795,8 @@ def t_err(code) -> str:
     for i, value in enumerate(params):
         text = text.replace("{%d}" % i, value)
     return escape(text)
-GROUPS = {"nico": DE["admin.settings.subtabNico"], "config": DE["admin.settings.subtabConfig"]}
+GROUPS = {"nico": DE["admin.settings.subtabNico"], "config": DE["admin.settings.subtabConfig"],
+          "adm": DE["admin.tab.administration"]}
 GROUP_HINT = {GROUPS["nico"]: DE["admin.settings.nicoHint"],
               GROUPS["config"]: DE["admin.settings.configHint"]}
 
@@ -4740,14 +4866,15 @@ SETTINGS = [
     own_row("large_cleanup", "config", _R + "rubrikGit", "git.large.label", "git.large.info"),
     from_spec("panel_default"),
     own_row("vrules", "config", _R + "rubrikEditor", "admin.validation.rowLabel", "admin.validation.hint"),
-    # Still samples: Administration and time machine (steps 4b-2, 4b-3).
+    # Still a sample: the time machine (step 4b-3).
     ("Zeitmaschine", None, dict(key="timemachine", kind="view")),
-    ("Administration", "Übertragen", dict(
-        key="zip_export", kind="action", label="Als ZIP sichern", button="Exportieren …",
-        info="Die ganze Config samt Sicherungspunkten als ZIP.")),
-    ("Administration", "Übertragen", dict(
-        key="config_move", kind="action", label="Config verschieben",
-        button="Verschieben …", info="Das Config-Verzeichnis an einen anderen Ort.")),
+    own_row("zip", "adm", "admin.adm.transferTitle", "admin.adm.zipExportLabel", "admin.adm.zipInfo"),
+    own_row("dirimport", "adm", "admin.adm.transferTitle", "admin.adm.dirImportLabel", "admin.importHint"),
+    own_row("gitimport", "adm", "admin.adm.transferTitle", "admin.adm.gitImportLabel", "import.srcGitInfo"),
+    own_row("move", "adm", "admin.adm.transferTitle", "admin.adm.moveLabel", "admin.adm.moveInfo"),
+    own_row("appsettings", "adm", "admin.adm.settingsTitle", "admin.adm.settingsLabel",
+            "admin.adm.settingsInfo"),
+    own_row("detach", "adm", "admin.detachTitle", "admin.detachBtn", "admin.adm.detachInfo"),
 ]
 # Named behaviour of settings_spec.py here: before_on "check_write" and
 # show_if are kept; before "save_open" and after "reload_tree" /
@@ -5020,22 +5147,27 @@ class SettingsScreen(Screen):
 
     # ── What the buttons of those rows do
     async def _act_config_path(self, sub: str) -> None:
-        """admin.js _changeConfigPathFlow / _configPathSteps."""
-        app, c = self.app, self.client
+        """admin.js _changeConfigPathFlow."""
         current = self.cache.get("dir") or ""
-        path, error = current, ""
+        await self._config_path_steps(current, current)
+
+    async def _config_path_steps(self, path: str, unchanged_from: str | None) -> bool:
+        """admin.js _configPathSteps: True when saved (the session starts
+        again), False on Cancel."""
+        app, c = self.app, self.client
+        error, start = "", path
         norm = lambda p: str(p or "").strip().rstrip("/")   # noqa: E731
         while True:
             path = await app._ask(PathChange(path, error))
             if path is None:
-                return
+                return False
             if not path:
-                path, error = current, DE["setup.errNoDir"]
+                path, error = start, DE["setup.errNoDir"]
                 continue
-            if norm(path) == norm(current):
-                return
+            if unchanged_from is not None and norm(path) == norm(unchanged_from):
+                return False
             if not await app._may_leave():
-                return
+                return False
             d = c.request("POST", "/api/setup", {"nixos_config_dir": path})
             if d.get("needs_confirmation"):
                 if not await app._ask(Dialog(DE["admin.settingsChangeTitle"],
@@ -5050,7 +5182,7 @@ class SettingsScreen(Screen):
                 continue
             app.notify(DE["toast.saved"])
             await app._reload_session()
-            return
+            return True
 
     async def _act_symlink(self, sub: str) -> None:
         """admin.js doAdminSymlink / retargetSymlink / doAdminSymlinkRemove."""
@@ -5209,6 +5341,214 @@ class SettingsScreen(Screen):
             app.notify(t_err(r["error"]), severity="error")
         else:
             app.notify(DE["admin.validation.saved"])
+
+    # ── Administration (index.html Tab 2, save.js, admin.js)
+    def _row_zip(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.adm.exportBtn"], id="a-zip-export"),
+                           Button(DE["admin.adm.importBtn"], id="a-zip-import", variant="error"))]
+
+    def _row_dirimport(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.adm.importBtn"], id="a-dirimport", variant="error"))]
+
+    def _row_gitimport(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.adm.importBtn"], id="a-gitimport", variant="error"))]
+
+    def _row_move(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.adm.moveBtn"], id="a-move"))]
+
+    def _row_appsettings(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.adm.exportBtn"], id="a-appsettings-export"),
+                           Button(DE["admin.adm.importBtn"], id="a-appsettings-import", variant="error"))]
+
+    def _row_detach(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.adm.detachAction"], id="a-detach", variant="error"))]
+
+    async def _save_download(self, path: str) -> None:
+        """The browser's download: a folder to save in, then the file
+        under the name the server gives (never over an existing one)."""
+        app = self.app
+        start = pathlib.Path.home() / "Downloads"
+        folder = await app._ask(DirBrowser(self.client, str(start if start.is_dir() else pathlib.Path.home()),
+                                           ok=DE["dirbrowser.select"]))
+        if not folder:
+            return
+        status, headers, raw = await app._busy(DE["admin.adm.exportBtn"], "…", self.client.download, path)
+        if status != 200:
+            app.notify(DE["toast.error"], severity="error")
+            return
+        m = re.search(r'filename="?([^";]+)"?', headers.get("Content-Disposition") or "")
+        name = pathlib.Path(m[1] if m else "nico-export.zip").name
+        target = pathlib.Path(folder) / name
+        n = 1
+        while target.exists():
+            target = pathlib.Path(folder) / f"{pathlib.Path(name).stem} ({n}){pathlib.Path(name).suffix}"
+            n += 1
+        try:
+            # The browser's download, written where the user chose.
+            from .. import atomic
+            atomic.write_bytes(target, raw)
+        except OSError:
+            app.notify(DE["toast.error"], severity="error")
+            return
+        app.notify(f"{DE['toast.saved']} {target}")
+        try:
+            skipped = json.loads(headers.get("X-NiCo-Skipped-Links") or "[]")
+        except ValueError:
+            skipped = []
+        if skipped:
+            app.notify(tr("export.skippedLinks", ", ".join(skipped)), severity="warning")
+
+    async def _act_zip(self, sub: str) -> None:
+        """save.js exportZip / _zipImportFlow."""
+        app = self.app
+        if sub == "import":
+            if await app._import_zip():
+                app._after_admin_import()
+            return
+        if not await app._confirm_left_out("/api/config/left-out?all=1&move=0"):
+            return
+        ex = self._get("/api/export/extras")
+        include: list = []
+        if ex.get("extras"):
+            include = await app._ask(ExportExtras(ex["extras"]))
+            if include is None:
+                return
+        qs = "&".join("include=" + urllib.parse.quote(x) for x in include)
+        await self._save_download("/api/export" + ("?" + qs if qs else ""))
+
+    async def _act_dirimport(self, sub: str) -> None:
+        if await self.app._admin_dir_import():
+            self.app._after_admin_import()
+
+    async def _act_gitimport(self, sub: str) -> None:
+        if await self.app._import_git():
+            self.app._after_admin_import()
+
+    async def _act_appsettings(self, sub: str) -> None:
+        """save.js exportAppSettings / _settingsImportFlow."""
+        app = self.app
+        title = DE["admin.settingsImport"]
+        if sub == "export":
+            await self._save_download("/api/settings/app/export")
+            return
+        path = await app._ask(ZipPicker(self.client, str(pathlib.Path.home()), title, kind="json"))
+        if not path:
+            return
+        try:
+            raw = pathlib.Path(path).read_bytes()  # outside-config: user-picked source
+            json.loads(raw.decode("utf-8"))
+        except (OSError, ValueError):
+            await app._flow_failed(title, DE["admin.settingsImportErrJson"])
+            return
+        if not await app._ask(Dialog(title, escape_markup(DE["admin.settingsImportConfirm"]),
+                                     ok=DE["admin.settingsImportYes"], cancel=DE["admin.zipCancel"])):
+            return
+        r = await app._busy(title, "…", self.client.upload, "/api/settings/app/import",
+                            pathlib.Path(path).name, raw, None, ctype="application/json")
+        if r.get("error"):
+            await app._flow_failed(title, t_err(r["error"]))
+            return
+        app.notify(DE["admin.settingsImportSuccess"])
+        await app._reload_session()
+
+    async def _act_detach(self, sub: str) -> None:
+        """save.js detachConfig."""
+        app = self.app
+        if not await app._ask(Dialog(DE["admin.detachTitle"], escape_markup(DE["admin.detachConfirm"]),
+                                     ok=DE["admin.adm.detachAction"])):
+            return
+        if not await app._confirm_left_out("/api/config/left-out?all=1&move=0"):
+            return
+        await app._save_all_open()      # best effort, as the web
+        r = await app._busy(DE["admin.detachTitle"], "…", self.client.request, "POST",
+                            "/api/config/detach", None, timeout=300)
+        if r.get("error"):
+            app.notify(t_err(r["error"]), severity="error")
+            return
+        app.notify(tr("admin.detachSuccess", r.get("backup") or ""))
+        await app._reload_session()
+
+    async def _act_move(self, sub: str) -> None:
+        """admin.js _moveConfigFlow / _afterMove."""
+        app, c = self.app, self.client
+        current = self._get("/api/app/settings").get("nixos_config_dir") or ""
+        target, error = "", ""
+        while True:
+            target = await app._ask(MoveTarget(self.client, current, target, error))
+            if target is None:
+                return
+            if not target:
+                error = DE["setup.errNoDir"]
+                continue
+            error = ""
+            if not await app._ask(Dialog(DE["admin.adm.moveTitle"],
+                                         escape_markup(tr("admin.adm.moveConfirm", current, target)),
+                                         ok=DE["admin.adm.moveBtn"])):
+                continue
+            if not await app._confirm_left_out("/api/config/left-out?all=1&move=1"):
+                continue
+            if not await app._may_leave():
+                return
+            d = await app._busy(DE["admin.adm.moveTitle"], DE["admin.adm.moving"], c.request, "POST",
+                                "/api/config/move", {"target": target}, timeout=600)
+            if d.get("error"):
+                error = t_err(d["error"])
+                continue
+            await self._after_move(d)
+            return
+
+    async def _after_move(self, data: dict) -> None:
+        app, c = self.app, self.client
+        error = "" if data.get("path_saved") else t_err("ERR_PATH_SAVE")
+        while True:
+            text = escape_markup(tr("admin.adm.moveDone", data.get("target") or ""))
+            if data.get("source_left"):
+                text += "\n\n" + escape_markup(tr("admin.adm.moveSourceLeft", data.get("old") or ""))
+            if error:
+                text += f"\n\n[$error]{escape_markup(error)}[/]"
+            v = await app._ask(Choice(DE["admin.adm.moveTitle"], text,
+                                      [("fresh", DE["admin.adm.moveFresh"]), ("other", DE["admin.adm.moveOther"]),
+                                       ("new", DE["admin.adm.moveUseNew"])]))
+            error = ""
+            if v == "new":
+                r = c.request("POST", "/api/config/path", {"path": data.get("target")})
+                if r.get("error"):
+                    error = t_err(r["error"])
+                    continue
+                if data.get("symlink_old"):
+                    if await app._ask(Choice(DE["admin.adm.moveTitle"], escape_markup(DE["admin.adm.moveSymlink"]),
+                                             [("cancel", DE["admin.adm.moveLater"]),
+                                              ("ok", DE["admin.symlinkRetarget"])])) == "ok":
+                        nonce = await app._sudo_nonce()
+                        if nonce is not None:
+                            rr = c.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
+                            if rr.get("error"):
+                                await app._flow_failed(DE["admin.adm.moveTitle"], t_err(rr["error"]))
+                app.notify(tr("admin.adm.moved", data.get("target") or ""))
+                await app._reload_session()
+                return
+            if v == "other":
+                if await self._config_path_steps(data.get("target") or "", None):
+                    return
+                continue
+            if v == "fresh":
+                if await app._ask(Choice(DE["admin.adm.moveTitle"],
+                                         escape_markup(tr("admin.adm.moveFreshInfo", data.get("target") or "")),
+                                         [("back", DE["admin.adm.moveBack"]),
+                                          ("ok", DE["admin.adm.moveFreshStart"])])) != "ok":
+                    continue
+                r = c.request("POST", "/api/config/path", {"path": ""})
+                if r.get("error"):
+                    error = t_err(r["error"])
+                    continue
+                await app._reload_session()
+                return
 
     def _own_changed(self, wid: str, value) -> bool:
         """Switch/select of a row built here: saved through its route."""
@@ -5431,6 +5771,7 @@ class NicoTerminal(App):
     .set-note { padding: 0 0 1 0; }
     .field-row Button { margin: 0 0 0 1; }
     .dc-row { height: 3; }
+    #ex-list { height: auto; max-height: 14; }
     .dc-row Input { width: 1fr; }
     #ss-list, #vr-list { height: auto; }
     #gx-text { height: 16; }
@@ -5601,6 +5942,7 @@ class NicoTerminal(App):
         self.owns_tree = False           # a rebuild owns the working tree
         self.make_own_after: str | None = None   # configs.js _MAKE_OWN_KEY
         self.import_asked = False        # the assistant asked already
+        self.last_import_dir = "/etc/nixos"   # save.js _lastImportDir
 
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
@@ -6137,6 +6479,49 @@ class NicoTerminal(App):
         self.notify(tr("import.gitSuccessBackup", out["zip_name"]) if out.get("zip_name")
                     else DE["import.gitSuccess"])
         return True
+
+    def _after_admin_import(self) -> None:
+        """save.js refreshAfterImport for the imports of the settings: the
+        config anew, the settings stay open."""
+        self._load_files()
+        self._open_file(REAL_FILE)
+
+    async def _admin_dir_import(self) -> bool:
+        """save.js _dirImportFlow / _doAdminImport."""
+        c, error = self.client, ""
+        while True:
+            d = await self._ask(DirImport(c, self.last_import_dir, error))
+            if d is None:
+                return False
+            if not d:
+                error = DE["setup.errNoDir"]
+                continue
+            self.last_import_dir = d
+            path = d.rstrip("/") + "/configuration.nix"
+            left = await self._left_list("/api/import/source-left?path=" +
+                                         urllib.parse.quote(path.rsplit("/", 1)[0] or "/"))
+            if left is None:
+                return False
+            if left and await self._ask(Choice(DE["leftOut.title"], left_out_text(left),
+                                               [("cancel", DE["dialog.cancel"]),
+                                                ("ok", DE["leftOut.proceed"])])) != "ok":
+                return False
+            mode = await self._ask(ImportMode())
+            if mode is None:
+                return False
+            body = {"config_path": path, "edit_mode": mode}
+            r = await self._busy(DE["admin.dirImport"], DE["admin.zipImporting"], c.request,
+                                 "POST", "/api/import/run", body, timeout=300)
+            if r.get("needs_backup_confirmation"):
+                if not await self._import_backup_ok(r.get("zip_name") or ""):
+                    return False
+                body["confirmed"] = True
+                r = await self._busy(DE["admin.dirImport"], DE["admin.zipImporting"], c.request,
+                                     "POST", "/api/import/run", body, timeout=300)
+            if r.get("error"):
+                error = t_err(r["error"])
+                continue
+            return await self._import_done(r)
 
     async def _import_etc(self) -> bool:
         """setup.js applyImport."""

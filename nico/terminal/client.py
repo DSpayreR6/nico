@@ -2,8 +2,8 @@
 
 No file is read or written here; every value goes through the NiCo server
 (runtime.Server), so the guards behind the routes apply as for the browser.
-The one exception is the browser's own: a ZIP the user picks is read by
-the caller and sent (upload).
+The exceptions are the browser's own: a file the user picks is read by the
+caller and sent (upload), a download is saved where the user chose.
 """
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ class Client:
             return {"error": "ERR_NO_SERVER"}
 
     def upload(self, path: str, name: str, raw: bytes, fields: dict | None = None,
-               timeout: float = 300) -> dict:
+               timeout: float = 300, ctype: str = "application/zip") -> dict:
         """A file as the browser's FormData sends it ("file" plus fields);
         the bytes come from the caller, as the browser reads the chosen
         file."""
@@ -155,7 +155,7 @@ class Client:
                          .encode("utf-8"))
         safe = name.replace('"', "_").replace("\r", "_").replace("\n", "_")
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{safe}"\r\n'
-                     f"Content-Type: application/zip\r\n\r\n".encode("utf-8") + raw + b"\r\n")
+                     f"Content-Type: {ctype}\r\n\r\n".encode("utf-8") + raw + b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode("utf-8"))
         headers = {"X-CSRF-Token": self.token,
                    "Content-Type": f"multipart/form-data; boundary={boundary}"}
@@ -173,6 +173,18 @@ class Client:
                 return {"error": f"HTTP {e.code}"}
         except (OSError, urllib.error.URLError):
             return {"error": "ERR_NO_SERVER"}
+
+    def download(self, path: str, timeout: float = 300) -> tuple[int, dict, bytes]:
+        """A GET whose answer is a file (the browser's download): status,
+        headers, bytes. The caller saves it where the user chose."""
+        req = urllib.request.Request(self.base + path, headers={"X-CSRF-Token": self.token})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers or {}), b""
+        except (OSError, urllib.error.URLError):
+            return 0, {}, b""
 
     def text(self, path: str) -> tuple[int, str]:
         """A GET whose answer is text (the rebuild log)."""

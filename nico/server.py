@@ -685,12 +685,13 @@ def create_app(ui: str = "web") -> Flask:
             dirs = []
         parent = str(p.parent) if p != p.parent else None
         out = {"path": str(p), "parent": parent, "dirs": dirs}
-        # files=zip: the ZIP files too (NiCo Terminal's file picker; the
-        # browser has its own).
-        if request.args.get("files") == "zip":
+        # files=zip / files=json: those files too (NiCo Terminal's file
+        # picker; the browser has its own).
+        ext = {"zip": ".zip", "json": ".json"}.get(request.args.get("files", ""))
+        if ext:
             try:
                 out["files"] = sorted(e.name for e in p.iterdir()
-                                      if e.is_file() and e.name.lower().endswith(".zip"))
+                                      if e.is_file() and e.name.lower().endswith(ext))
             except PermissionError:
                 out["files"] = []
         return jsonify(out)
