@@ -1836,6 +1836,7 @@
   "selfupdate.versions": "Version : {0} → {1}",
   "selfupdate.upToDate": "NiCo est déjà à jour ({0}). Aucun redémarrage nécessaire.",
   "errors.ERR_NOT_INSTALLED": "NiCo n'est pas installé avec nix profile – il n'y a rien à mettre à jour ici.",
+  "errors.ERR_NOT_FROM_PROFILE": "Ce NiCo n’a pas été lancé depuis ton profil (par exemple avec nix run). Pour le mettre à jour, lance NiCo avec la commande « nico ».",
   "errors.ERR_NIX_MISSING": "La commande nix est introuvable.",
   "errors.ERR_RESTART_FAILED": "NiCo n’a pas pu être redémarré.",
   "importMode.title": "Comment veux-tu modifier cette configuration ?",

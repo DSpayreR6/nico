@@ -1836,6 +1836,7 @@
   "selfupdate.versions": "版本：{0} → {1}",
   "selfupdate.upToDate": "NiCo 已是最新版本（{0}），无需重启。",
   "errors.ERR_NOT_INSTALLED": "NiCo 未通过 nix profile 安装——这里没有可更新的内容。",
+  "errors.ERR_NOT_FROM_PROFILE": "此 NiCo 不是从你的配置文件启动的（例如通过 nix run）。要更新，请用命令“nico”启动 NiCo。",
   "errors.ERR_NIX_MISSING": "未找到 nix 命令。",
   "errors.ERR_RESTART_FAILED": "无法重新启动 NiCo。",
   "importMode.title": "你想如何编辑此配置？",

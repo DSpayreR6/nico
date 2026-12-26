@@ -25,9 +25,9 @@ Feedback and discussion: https://discourse.nixos.org/t/nico-nixos-configurator/7
 <details>
 <summary>Three more screenshots: the Validator, a rebuild and its summary</summary>
 
-![The Validator result dialog with two notes: allowUnfree missing in the Home Manager configuration](docs/images/validator.png)
+![The Validator result dialog with two notes: host nix-vm cannot be checked on this machine, and allowUnfree missing in the Home Manager configuration](docs/images/validator.png)
 
-*The Validator runs before every build. Here: Home Manager lacks `allowUnfree`, and the checks that depend on the machine are still pending for two other hosts — they only run on those machines.*
+*The Validator runs before every build. Here: the host `nix-vm` cannot be checked on this machine — checks that read the running system only run on the machine itself — and Home Manager lacks `allowUnfree`.*
 
 ![The rebuild monitor after a successful rebuild, with its phases, the live output and a button to create a checkpoint](docs/images/rebuild.png)
 
@@ -102,7 +102,7 @@ NiCo edits real files, so it is built to never lose what is in them.
 **Program**
 
 - **Version control** – remote upload and download, a checkpoint and its upload in one step, a size guard that keeps an oversized file out of the history instead of blocking every future upload, and a guard for files that do not belong to the config: decide per file whether Git tracks, ignores or deletes them. Setting up a remote checks the connection first and points to the SSH help; a local branch named differently from the remote one (master/main) can be renamed in one step
-- **Config management** – under *Tools*: the own config of this machine on top, the configs you look after for other machines below. Switching runs every start check again; *Set up a new config* starts the assistant once more, for another machine or as the new own config of this one – made the own one only after the hardware check. With another config open, Rebuild and `/etc/nixos` are locked, the Validator leaves out the checks that read this machine, and NiCo Tray stays with the own config
+- **Config management** – under *Tools*: the own config of this machine on top, the configs you look after for other machines below. Switching runs every start check again; *Set up a new config* starts the assistant once more, for another machine or as the new own config of this one – made the own one only after the hardware check. With another config open, Rebuild and `/etc/nixos` are locked, the Validator leaves out the checks that read this machine, and NiCo Tray stays with the own config. A new start always opens the own config again
 - **NiCo Tray** – a small icon in the panel: grey when NiCo is not running, green when it is, yellow blinking while a rebuild or update runs, red when one failed. It opens and quits NiCo and starts with your login if you like (a setting per machine). On GNOME it needs the AppIndicator extension, which NiCo offers to add; the help says what XFCE and COSMIC need
 - **Updates from the remote repository** – a machine builds what another one uploaded: NiCo Tray fetches the new state, lets the Validator check it and starts the update service – on click, at login with a question, or automatically. *Switch now* activates a version waiting for the next start; an update cut off by switching off is noticed and offered again
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input

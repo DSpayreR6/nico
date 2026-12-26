@@ -16,7 +16,7 @@ Test übersprungen.
     python testing/routes/test_option_paths.py            prüfen
     python testing/routes/test_option_paths.py --update   Referenz neu schreiben
     python testing/routes/test_option_paths.py --nixpkgs nixos-unstable
-    python testing/routes/test_option_paths.py --nixpkgs nixos-25.11
+    python testing/routes/test_option_paths.py --nixpkgs nixos-26.11
 
 Läuft ohne Server und Browser, etwa zehn Sekunden.
 

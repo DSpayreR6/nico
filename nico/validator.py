@@ -392,6 +392,7 @@ def run_validation(
         except Exception:
             pass    # like any rule: a check that cannot run stops nothing
 
+    findings = _merge_other_host(findings)
     for kind, rule_ids in skipped.items():
         findings.append(_host_read_off(kind, rule_ids))
     if machine_skipped:
@@ -416,6 +417,48 @@ def run_validation(
 
 HOST_READ_OFF = "host_read_off"
 OTHER_CONFIG = "other_config"
+HOST_OTHER = "host_other"
+
+# Every "host X cannot be checked here" a host-local rule returns when the
+# checked host is not this machine.
+_OTHER_HOST_KEYS = (
+    "validator.f.host_other",
+    "validator.f.btrfs_without_btrfs.other_host",
+    "validator.f.swap_in_snapshot.other_host",
+)
+
+
+def _merge_other_host(findings: list) -> list:
+    """One "cannot be checked here" notice per run instead of one per rule.
+
+    Each host-local rule says it on its own; with several of them the result
+    showed the same sentence several times (README screenshots, 2026-12-25).
+    The merged notice takes the place of the first one and lists the
+    skipped checks in the German detail, like other_config.
+    """
+    hits = [f for f in findings if f.message_key in _OTHER_HOST_KEYS]
+    if len(hits) < 2:
+        return findings
+    first = hits[0]
+    host, this_host = (list(first.params) + ["", ""])[:2]
+    labels = ", ".join(dict.fromkeys(
+        RULE_MAP[f.rule_id].label if f.rule_id in RULE_MAP else f.rule_id
+        for f in hits))
+    merged = Finding(
+        rule_id=HOST_OTHER, severity="info",
+        message=f'Host "{host}" kann hier nicht geprüft werden – '
+                f'dieser Rechner ist "{this_host}".',
+        message_key="validator.f.host_other", params=[host, this_host],
+        detail=f"Übersprungen: {labels}.",
+        detail_key="validator.d.host_other", detail_params=[],
+    )
+    out = []
+    for f in findings:
+        if f is first:
+            out.append(merged)
+        elif f.message_key not in _OTHER_HOST_KEYS:
+            out.append(f)
+    return out
 
 
 def _host_read_off(kind: str, rule_ids: list) -> Finding:

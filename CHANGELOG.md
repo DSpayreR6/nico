@@ -4,12 +4,20 @@
 
 ### Bug Fixes
 
-- Start dialog "changed locally": *Discard* no longer comes back after every reload when only new files are there (config.json, .gitignore, a new .nix) – discarding cannot remove a new file. The dialog now offers *Keep as checkpoint* (local, nothing is uploaded) and shows *Discard* only when there is something it can undo. config.json and .gitignore created by the cleanup and foreign-file dialogs or the settings now go into a checkpoint right away
-- Same for changes to an existing config.json or .gitignore: keeping foreign files, cleaning up or changing a config setting left config.json changed and the start dialog reported "changed locally" – *Discard* would have dropped the choice just made. NiCo now puts its own change into a checkpoint right away ("NiCo: config.json updated")
+- Validator: "Host … cannot be checked here" appears once per run instead of once per check that reads this machine
 
-### Changes
+## 0.34.0 (2026-12-26)
+
+### New Features
 
 - A new start always opens this machine's own config, no longer the one used last. Another config is opened on purpose for the session; a restart within the session (update, config moved) keeps it
+
+### Bug Fixes
+
+- Start dialog "changed locally": *Discard* no longer comes back after every reload when only new files are there (config.json, .gitignore, a new .nix) – discarding cannot remove a new file. The dialog now offers *Keep as checkpoint* (local, nothing is uploaded) and shows *Discard* only when there is something it can undo. config.json and .gitignore created by the cleanup and foreign-file dialogs or the settings now go into a checkpoint right away
+- Same for changes to an existing config.json or .gitignore: keeping foreign files, cleaning up or changing a config setting left config.json changed and the start dialog reported "changed locally" – *Discard* would have dropped the choice just made. NiCo now puts its own change into a checkpoint right away ("NiCo: config.json updated")
+- Nix-Bricks: the ⋮ menu (rename, move, delete …) was out of sight when the file had a line longer than the window – it sat at the far right end since the preview got one scrollbar for the whole file (0.32.0). It now stays at the visible right edge
+- "Update NiCo" when NiCo is installed in the profile but this one was started another way (`nix run`, a checkout): the message no longer claims NiCo is not installed, it says to start NiCo with the command `nico` to update
 
 ## 0.33.0 (2026-12-23)
 

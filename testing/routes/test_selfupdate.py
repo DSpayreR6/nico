@@ -155,11 +155,24 @@ r = client.post("/api/selfupdate", headers=once, data="{}")
 check("einmal erlaubt, kein passender Eintrag: 400 ERR_NOT_INSTALLED",
       r.status_code == 400 and r.get_json().get("error") == "ERR_NOT_INSTALLED",
       (r.status_code, r.get_json()))
-check("… gesucht wurde der Eintrag der laufenden NiCo", reads == [STORE], reads)
+# First the entry of the running NiCo; a second look (None) only picks the
+# message - any NiCo in the profile at all (ERR_NOT_FROM_PROFILE, 2026-12-25).
+check("… gesucht wurde der Eintrag der laufenden NiCo", reads[:1] == [STORE]
+      and set(reads[1:]) <= {None}, reads)
 r = client.post("/api/selfupdate", headers=hdr, data="{}")
 check("einmal heißt: nicht gespeichert", r.status_code == 403, r.status_code)
 
 client.patch("/api/app/settings", headers=hdr, data=json.dumps({"read_host_profile": True}))
+# NiCo is in the profile, but the running one is not it (`nix run`, Martin
+# on the laptop 2026-12-25): its own message, not "not installed".
+selfupdate.profile_entry = lambda store=None: None if store else ("nico", "github:DSpayreR6/nico")
+r = client.get("/api/selfupdate/entry")
+check("im Profil, aber per nix run gestartet: ERR_NOT_FROM_PROFILE",
+      r.status_code == 400 and r.get_json().get("error") == "ERR_NOT_FROM_PROFILE",
+      (r.status_code, r.get_json()))
+r = client.post("/api/selfupdate", headers=hdr, data="{}")
+check("… beim Start ebenso", r.status_code == 400
+      and r.get_json().get("error") == "ERR_NOT_FROM_PROFILE", r.get_json())
 selfupdate.profile_entry = lambda store=None: (reads.append(store), ("nico-dev", "github:DSpayreR6/nico/dev"))[1]
 r = client.get("/api/selfupdate/entry")
 check("immer erlaubt: Eintrag mit Herkunft", r.status_code == 200
