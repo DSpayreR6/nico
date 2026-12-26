@@ -5,6 +5,7 @@ from create_app() are passed in via the ctx dict.
 """
 
 import contextlib
+import copy
 import shutil
 from pathlib import Path
 
@@ -522,9 +523,10 @@ def register(app, ctx):
 
     @app.route("/api/parse/co")
     def parse_co_file():
-        """Parst eine CO-Datei und gibt nur die darin gefundenen Felder zurück.
-        Felder die nicht in der Datei stehen fehlen im Ergebnis → Frontend lässt
-        diese Formularfelder leer statt sie mit nico.json-Werten zu füllen.
+        """Parst eine CO-Datei und gibt ein vollständiges Formular zurück.
+        Was nicht in der Datei steht, bekommt den Wert des leeren Formulars
+        (config_manager.EMPTY_FORM), nie einen nico.json- oder Standardwert.
+        Unverändert zurückgeschickt ergibt es dieselbe Datei (2026-12-26).
         """
         nixos_dir, err = _require_setup()
         if err:
@@ -576,6 +578,14 @@ def register(app, ctx):
             have = {p.get("attr") for p in parsed.get("packages", [])}
             parsed["packages"] = list(parsed.get("packages", [])) + [
                 p for p in inactive if p["attr"] not in have]
+        # A complete form (2026-12-26): what the file does not set gets the
+        # value the cleared form holds, so the answer sent back unchanged
+        # gives the same file - for NiCo Terminal as for the web form, which
+        # clears itself first anyway. The package list above holds the
+        # deactivated ones too: complete, like the form says with the flag.
+        from ..brix import PKG_INACTIVE_KNOWN
+        parsed = {**copy.deepcopy(config_manager.EMPTY_FORM), **parsed,
+                  PKG_INACTIVE_KNOWN: True}
         parsed["_base"] = base
         return jsonify(parsed)
 
