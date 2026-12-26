@@ -2140,6 +2140,7 @@
   "term.mainTakeOver": "退出正在运行的 NiCo 并在此继续？",
   "term.mainYesNo": "[y/N]",
   "term.mainNoBrowser": "没有可用的浏览器——NiCo 将在此终端中启动。",
+  "term.mainPressKey": "按任意键继续……",
   "term.info.printing": "通过 CUPS 打印 (services.printing.enable)。",
   "term.info.avahi": "发现网络服务，例如网络打印机 (services.avahi.enable)。",
   "term.info.blueman": "蓝牙管理器，使用桌面时推荐 (services.blueman.enable)。",

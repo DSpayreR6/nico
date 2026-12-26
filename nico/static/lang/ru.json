@@ -2140,6 +2140,7 @@
   "term.mainTakeOver": "Завершить запущенный NiCo и продолжить здесь?",
   "term.mainYesNo": "[д/N]",
   "term.mainNoBrowser": "Браузер недоступен – NiCo запускается здесь, в терминале.",
+  "term.mainPressKey": "Нажмите любую клавишу, чтобы продолжить…",
   "term.info.printing": "Печать через CUPS (services.printing.enable).",
   "term.info.avahi": "Обнаружение сетевых служб, напр. сетевых принтеров (services.avahi.enable).",
   "term.info.blueman": "Менеджер Bluetooth, рекомендуется с рабочим столом (services.blueman.enable).",

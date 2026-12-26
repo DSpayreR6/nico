@@ -2140,6 +2140,7 @@
   "term.mainTakeOver": "¿Cerrar el NiCo en ejecución y continuar aquí?",
   "term.mainYesNo": "[s/N]",
   "term.mainNoBrowser": "No hay ningún navegador disponible: NiCo se inicia aquí, en el terminal.",
+  "term.mainPressKey": "Pulsa cualquier tecla para continuar…",
   "term.info.printing": "Impresión mediante CUPS (services.printing.enable).",
   "term.info.avahi": "Detección de servicios de red, p. ej. para impresoras de red (services.avahi.enable).",
   "term.info.blueman": "Gestor de Bluetooth, recomendado con escritorio (services.blueman.enable).",

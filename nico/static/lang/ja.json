@@ -2140,6 +2140,7 @@
   "term.mainTakeOver": "実行中の NiCo を終了して、ここで続けますか？",
   "term.mainYesNo": "[y/N]",
   "term.mainNoBrowser": "ブラウザーがありません。NiCo はこのターミナルで起動します。",
+  "term.mainPressKey": "続行するには任意のキーを押してください…",
   "term.info.printing": "CUPS による印刷 (services.printing.enable)。",
   "term.info.avahi": "ネットワークサービスの検出（ネットワークプリンターなど）(services.avahi.enable)。",
   "term.info.blueman": "Bluetooth マネージャー。デスクトップ環境では推奨 (services.blueman.enable)。",

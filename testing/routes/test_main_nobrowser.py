@@ -7,7 +7,8 @@ Geprüft wird:
      SSH ohne Anzeige); mit DISPLAY/WAYLAND_DISPLAY und gefundenem Browser
      ja, ohne gefundenen nein; $BROWSER gesetzt gilt als ja
   2. main(): kein Browser und in einem Terminal → NiCo Terminal statt
-     Server (mit Hinweis in der gewählten Sprache)
+     Server (mit Hinweis in der gewählten Sprache, der stehen bleibt, bis
+     eine Taste gedrückt ist)
   3. kein Browser, aber nicht im Terminal (Startmenü) → wie bisher;
      Browser möglich → wie bisher
 Gestartet wird nichts – Terminal und Server sind ersetzt.
@@ -70,6 +71,7 @@ def run_main(browser: bool, tty: bool) -> tuple[str, str]:
     M._browser_possible = lambda env=None: browser
     M._in_terminal = lambda: tty
     M._restart_port = lambda: None
+    M._wait_key = lambda: waited.append(1)
     instance.read = lambda: None
     import nico.terminal.__main__ as term
 
@@ -89,12 +91,15 @@ def run_main(browser: bool, tty: bool) -> tuple[str, str]:
     return "nichts", out.getvalue()
 
 
+waited: list = []
 print("\n2./3. Entscheidung beim Start")
 real = (M._browser_possible, M._in_terminal, M._restart_port, M._is_port_free, instance.read)
 de = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))
 what, out = run_main(browser=False, tty=True)
 check("kein Browser, im Terminal → NiCo Terminal", what == "terminal", what)
 check("mit Hinweis in der gewählten Sprache", de["term.mainNoBrowser"] in out, out)
+check("wartet auf eine Taste, bevor das Terminal übernimmt",
+      waited == [1] and de["term.mainPressKey"] in out, (waited, out))
 what, _ = run_main(browser=False, tty=False)
 check("kein Browser, aus dem Startmenü → wie bisher", what == "server", what)
 what, _ = run_main(browser=True, tty=True)

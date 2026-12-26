@@ -421,8 +421,39 @@ def _start_terminal() -> None:
     nobody can open. From the start menu without a browser NiCo stays as
     before (a desktop message is for later, 80/20)."""
     from nico.terminal import __main__ as term, lang
-    print(lang.load(lang.choose())["term.mainNoBrowser"])
+    texts = lang.load(lang.choose())
+    print(texts["term.mainNoBrowser"])
+    # Stays until a key is pressed (Martin 2026-12-26): the screen switches
+    # to NiCo Terminal at once, the line would otherwise flash by unread.
+    print(texts["term.mainPressKey"], end="", flush=True)
+    _wait_key()
+    print()
     raise SystemExit(term.main())
+
+
+def _wait_key() -> None:
+    """One key, any key - without Enter where the terminal allows it."""
+    import sys
+    try:
+        import termios
+        import tty
+    except ImportError:
+        termios = None
+    try:
+        if termios is None:
+            raise OSError
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        try:
+            tty.setcbreak(fd)
+            sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    except (OSError, ValueError) + ((termios.error,) if termios else ()):
+        try:
+            input()
+        except EOFError:
+            pass
 
 
 def main():

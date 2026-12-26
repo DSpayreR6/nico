@@ -2140,6 +2140,7 @@
   "term.mainTakeOver": "Quit the running NiCo and continue here?",
   "term.mainYesNo": "[y/N]",
   "term.mainNoBrowser": "No browser available – NiCo starts here in the terminal.",
+  "term.mainPressKey": "Press any key to continue …",
   "term.info.printing": "Printing through CUPS (services.printing.enable).",
   "term.info.avahi": "Discovery of network services, e.g. for network printers (services.avahi.enable).",
   "term.info.blueman": "Bluetooth manager, recommended with a desktop (services.blueman.enable).",
