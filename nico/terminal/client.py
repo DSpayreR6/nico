@@ -78,11 +78,19 @@ class Client:
                    force: bool = False) -> dict:
         """POST /api/file (the web's text editor): the answer as it comes,
         refusals included - they carry file and nested."""
-        body = json.dumps({"files": [{"path": path, "content": content, "base": base}],
-                           "overwrite": overwrite, "force": force}).encode("utf-8")
-        req = urllib.request.Request(self.base + "/api/file", data=body, method="POST",
-                                     headers={"X-CSRF-Token": self.token,
-                                              "Content-Type": "application/json"})
+        return self.request("POST", "/api/file", {
+            "files": [{"path": path, "content": content, "base": base}],
+            "overwrite": overwrite, "force": force})
+
+    def request(self, method: str, path: str, body: dict | None = None) -> dict:
+        """Any route; the JSON answer as it comes, refusals included (their
+        extra fields - nested, detail, details - are what the web shows)."""
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"X-CSRF-Token": self.token, "Content-Type": "application/json"}
+        if self.read_once:
+            headers["X-NiCo-Read-Once"] = ",".join(sorted(self.read_once))
+        req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read().decode("utf-8") or "{}")

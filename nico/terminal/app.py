@@ -18,6 +18,7 @@ Start: nico-terminal (python -m nico.terminal)
 from __future__ import annotations
 
 import copy
+from rich.markup import escape as escape_markup
 import urllib.parse
 import json
 import os
@@ -488,6 +489,33 @@ def nested_text(nested, mode: str) -> str:
                     .replace("{1}", str(n.get("outer"))).replace("{2}", str(n.get("inner"))))
     return escape(DE[f"brix.nested.body.{mode}"] + "\n\n" + "\n".join(rows)
                   + "\n\n" + DE["brix.nested.fix"])
+
+
+RESERVED_BRICK = "nico-inactive-packages"      # preview.js
+
+
+def bracket_details(details) -> str:
+    """brix.js _bracketDetails."""
+    out = []
+    for d in details or []:
+        if isinstance(d, str):
+            out.append(d)
+            continue
+        key = "brix.bracketExtra" if d.get("kind") == "extra" else "brix.bracketUnclosed"
+        out.append(DE[key].replace("{0}", str(d.get("n"))).replace("{1}", str(d.get("char"))))
+    return ", ".join(out)
+
+
+def brick_err_text(data: dict) -> str:
+    """brix.js _brickErrText: Nix's own first line for a brick that would
+    break the file."""
+    msg = t_err(data.get("error"))
+    if data.get("error") == "ERR_BRICK_BREAKS_FILE" and data.get("detail"):
+        detail = str(data["detail"])
+        first = re.sub(r"^error:\s*", "", detail.split("\n")[0]).strip()
+        pos = re.search(r"\bat\s*\S*?:(\d+):(\d+)", detail)
+        msg += " " + first + (f" ({pos.group(1)}:{pos.group(2)})" if pos else "")
+    return msg
 
 
 def split_nico_header(content: str) -> tuple[str, str]:
@@ -1149,6 +1177,259 @@ class Choice(ModalScreen[str | None]):
         self.dismiss(self.buttons[0][0])
 
 
+class PickList(ModalScreen[str | None]):
+    """A list to choose from (↑/↓, Enter); Esc closes."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, title: str, rows: list[tuple[str, str]]) -> None:
+        super().__init__()
+        self.t, self.rows = title, rows
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(self.t, classes="dialog-title")
+            yield OptionList(*[Option(label, id=oid) for oid, label in self.rows], id="pick")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["brix.cancelBtn"], id="cancel")
+
+    def on_mount(self) -> None:
+        self.query_one("#pick", OptionList).focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option.id)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class BrickInsert(ModalScreen[str | None]):
+    """brix-insert-overlay: name, section (TAIL preset), errors stay in the
+    dialog."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    NAME_RE = re.compile(r"^[\w\-]+$", re.ASCII)      # JS \w: ASCII only
+
+    def __init__(self, sections: list[tuple[str, str]], submit) -> None:
+        super().__init__()
+        self.sections, self.submit = sections, submit
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["brix.insertTitle"], classes="dialog-title")
+            yield Static(re.sub(r"</?strong>", "", DE["brix.insertInfo"]), classes="dialog-body")
+            yield Label(DE["brix.nameLabel"])
+            yield Input(placeholder=DE["brix.namePlaceholder"], id="bi-name")
+            yield Label(DE["brix.sectionLabel"])
+            yield Select(self.sections, value="TAIL", allow_blank=False, id="bi-section")
+            yield Static("", id="bi-error")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["brix.cancelBtn"], id="cancel")
+                yield Button(DE["brix.insertBtn"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#bi-error").display = False
+        self.query_one("#bi-name", Input).focus()
+
+    def _go(self) -> None:
+        name = self.query_one("#bi-name", Input).value.strip()
+        err = DE["brix.errNoName"] if not name else \
+            DE["brix.errInvalidName"] if not self.NAME_RE.match(name) else \
+            self.submit(name, self.query_one("#bi-section", Select).value)
+        if err is None:
+            self.dismiss(name)
+        elif err == "":
+            self.dismiss(None)
+        else:
+            w = self.query_one("#bi-error", Static)
+            w.update(f"[$error]{escape_markup(err)}[/]")
+            w.display = True
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._go()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok":
+            self._go()
+        else:
+            self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class BrickName(ModalScreen[bool]):
+    """Rename (brix-rename-overlay) and split (brix-split-overlay): one
+    input, errors in the dialog."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, title: str, info: str, label: str, value: str, ok: str, submit,
+                 check_name: bool = True) -> None:
+        super().__init__()
+        self.args = (title, info, label, value, ok)
+        self.submit, self.check_name = submit, check_name
+
+    def compose(self) -> ComposeResult:
+        title, info, label, value, ok = self.args
+        with Vertical(classes="dialog wide"):
+            yield Label(title, classes="dialog-title")
+            yield Static(info, classes="dialog-body")
+            yield Label(label)
+            yield Input(value, id="bn-value")
+            yield Static("", id="bn-error")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["brix.cancelBtn"], id="cancel")
+                yield Button(ok, id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#bn-error").display = False
+        self.query_one("#bn-value", Input).focus()
+
+    def _go(self) -> None:
+        v = self.query_one("#bn-value", Input).value.strip()
+        err = None
+        if self.check_name:
+            err = DE["brix.errNoName"] if not v else \
+                DE["brix.errInvalidName"] if not BrickInsert.NAME_RE.match(v) else None
+        if err is None:
+            err = self.submit(v)
+        if err is None:
+            self.dismiss(True)
+        elif err == "":
+            self.dismiss(False)
+        else:
+            w = self.query_one("#bn-error", Static)
+            w.update(f"[$error]{escape_markup(err)}[/]")
+            w.display = True
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._go()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok":
+            self._go()
+        else:
+            self.dismiss(False)
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
+class BrickMove(ModalScreen[bool]):
+    """brix-move-overlay: the brick, target section and position."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, source: str, sections, section: str, order: str, submit) -> None:
+        super().__init__()
+        self.source, self.sections, self.section, self.order = source, sections, section, order
+        self.submit = submit
+
+    def compose(self) -> ComposeResult:
+        codes = [c for _l, c in self.sections]
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["brix.moveTitle"], classes="dialog-title")
+            yield Static(DE["brix.moveInfo"], classes="dialog-body")
+            yield Label(DE["brix.moveSourceLabel"])
+            yield Static(self.source, classes="dialog-body")
+            yield Label(DE["brix.moveSectionLabel"])
+            yield Select(self.sections, allow_blank=False, id="bm-section",
+                         value=self.section if self.section in codes else codes[-1])
+            yield Label(DE["brix.moveOrderLabel"])
+            yield Input(self.order, placeholder=DE["brix.moveOrderPlaceholder"], id="bm-order")
+            yield Static("", id="bm-error")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["brix.cancelBtn"], id="cancel")
+                yield Button(DE["brix.moveBtn"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#bm-error").display = False
+
+    def _go(self) -> None:
+        err = self.submit(self.query_one("#bm-section", Select).value,
+                          self.query_one("#bm-order", Input).value)
+        if err is None:
+            self.dismiss(True)
+        elif err == "":
+            self.dismiss(False)
+        else:
+            w = self.query_one("#bm-error", Static)
+            w.update(f"[$error]{escape_markup(err)}[/]")
+            w.display = True
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._go()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok":
+            self._go()
+        else:
+            self.dismiss(False)
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
+class BrickEdit(ModalScreen[bool]):
+    """brix.js openBrixInlineEdit: the brick's inner lines; Speichern keeps
+    the editor open when the server refuses."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, name: str, content: str, save) -> None:
+        super().__init__()
+        self.name_, self.content, self.save = name, content, save
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide brick-edit"):
+            yield Label(f"Nix-Brick: {self.name_}", classes="dialog-title")
+            ta = TextArea(self.content, id="be-text", show_line_numbers=True, soft_wrap=False)
+            ta.placeholder = DE["brix.placeholder"]
+            yield ta
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["brix.editCancel"], id="cancel")
+                yield Button(DE["brix.editSave"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#be-text", TextArea).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok":
+            if self.save(self.query_one("#be-text", TextArea).text):
+                self.dismiss(True)
+        else:
+            self.dismiss(False)
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
+class SetType(ModalScreen[str | None]):
+    """set-type-overlay: the six NiCo file types."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    TYPES = ["co", "nd", "fl", "mo", "hm", "hw"]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["setType.title"], classes="dialog-title")
+            yield Static(DE["setType.hint"], classes="dialog-body")
+            yield OptionList(*[Option(f"{c}  {DE['setType.' + c]}", id=c) for c in self.TYPES],
+                             id="st-list")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["setType.cancel"], id="cancel")
+
+    def on_mount(self) -> None:
+        self.query_one("#st-list", OptionList).focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option.id)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class Prompt(ModalScreen[str | None]):
     """core.js nicoPrompt: a text, one input, OK and Abbrechen."""
     BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
@@ -1239,7 +1520,9 @@ MENUS = {
               ("rebuild", "Rebuild"), ("logs", "Logs"),
               ("push", "Hochladen (Push)"), ("pull", "Holen (Pull)"),
               ("diff", "Unterschiede")],
-    "tools": [("configs", "Config-Verwaltung")],
+    # The web's wrench menu (file tools) and its Tools icon (config
+    # management) in one F key; which file tools show depends on the file.
+    "tools": [],                       # filled below, once DE is read
 }
 
 
@@ -1247,13 +1530,13 @@ class MenuScreen(ModalScreen[str | None]):
     """A small menu opened above its F key; ↑/↓, Enter, Esc."""
     BINDINGS = [Binding("escape", "close", "Schließen")]
 
-    def __init__(self, name: str, x: int, lift: int) -> None:
+    def __init__(self, name: str, x: int, lift: int, items=None) -> None:
         super().__init__()
         self.menu_name, self.x, self.lift = name, x, lift
+        self.items = items if items is not None else MENUS[name]
 
     def compose(self) -> ComposeResult:
-        yield OptionList(*[Option(label, id=oid) for oid, label in MENUS[self.menu_name]],
-                         id="menu")
+        yield OptionList(*[Option(label, id=oid) for oid, label in self.items], id="menu")
 
     def on_mount(self) -> None:
         menu = self.query_one("#menu", OptionList)
@@ -1297,6 +1580,9 @@ from .. import settings_spec  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
+MENUS["tools"] = [("reload", DE["tools.reload"]), ("settype", DE["tools.setType"]),
+                  ("brixinsert", DE["tools.brixInsert"]), ("brix", "Nix-Brix …"),
+                  ("configs", "Config-Verwaltung")]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
 FIELDS.update({f[0]: f for sub in fl_sections().values()
@@ -1730,6 +2016,8 @@ class NicoTerminal(App):
     #os-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
     #panel-row { height: 3; }
     #panel-toggle-label { padding: 1 1 0 1; }
+    .brick-edit { width: 100; }
+    #be-text { height: 16; }
     #rs-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
     #rawbox { height: 1fr; border: round $panel-lighten-2; }
     #rawbox:focus-within { border: round $accent; }
@@ -1787,6 +2075,9 @@ class NicoTerminal(App):
         self.unmappable = False
         self.file_type = None
         self.toggle_busy = False
+        self.sec_names: dict | None = None
+        self.sec_host_prefix = "HOST:"
+        self.last_brick = ""
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
         self.last_single = self.values["desktop_environment"]
         self.dm_touched = False
@@ -3460,19 +3751,328 @@ class NicoTerminal(App):
             return
         btn = self.m(f"#key-{action}", KeyButton)
         lift = self.m("#keybar").outer_size.height
-        self.push_screen(MenuScreen(name, btn.region.x, lift),
+        items = self._tools_items() if name == "tools" else None
+        self.push_screen(MenuScreen(name, btn.region.x, lift, items),
                          lambda choice: self._menu_choice(choice))
 
     def _menu_choice(self, choice: str | None) -> None:
         if choice is None:
             return
         actions = {"keys": self._show_keys, "validate": self._validate,
-                   "rebuild": self._rebuild}
+                   "rebuild": self._rebuild, "reload": self._reload_file,
+                   "settype": lambda: self.push_screen(SetType(), self._set_type),
+                   "brixinsert": lambda: self.run_worker(self._brick_insert()),
+                   "brix": lambda: self.run_worker(self._brick_list())}
         if choice in actions:
             actions[choice]()
         else:
             label = next(l for items in MENUS.values() for oid, l in items if oid == choice)
             self.notify(f"{label}: im Entwurf nicht belegt.")
+
+    def _tools_items(self) -> list:
+        """sidebar.js _setRawModeUI: in text mode of a panel file (and for a
+        file NiCo cannot represent) no file type and no Nix-Brick; the
+        brick list stands for the ⋮ menus, which only the panel preview has."""
+        items = MENUS["tools"]
+        if self.client is None:
+            return items
+        panel_text = self.text_reason is not None and (
+            self.file_type in ("co", "fl", "hm") or self.unmappable)
+        drop = set()
+        if panel_text:
+            drop |= {"settype", "brixinsert"}
+        if self.form is None and self.hm is None and self.fl is None:
+            drop.add("brix")
+        return [(o, l) for o, l in items if o not in drop]
+
+    def _reload_file(self) -> None:
+        """sidebar.js _reloadFile: the file as it is on disk."""
+        if self._raw_dirty():
+            self.m("#raw-editor", TextArea)._nico_path = None
+        if self.form is not None:
+            self.values = dict(self.saved)
+        self._open_file(self.current_file)
+        self.run_worker(self._clear_fields())
+        self.notify(DE["tools.reloaded"])
+
+    def _set_type(self, code: str | None) -> None:
+        """sidebar.js _applyFileType."""
+        if not code:
+            return
+        try:
+            d = self.client.post("/api/file/set-type", {"path": self.current_file,
+                                                       "file_type": code})
+        except ApiError as err:
+            d = {"error": err.code}
+        if d.get("error"):
+            self.notify(t_err(d["error"]), severity="error")
+            return
+        self.notify(DE["setType.saved"])
+        self.m("#raw-editor", TextArea)._nico_path = None
+        self.run_worker(self._clear_fields())
+        self._open_file(self.current_file)
+
+    # ── Nix-Brix (brix.js; the ⋮ menu of preview.js as a list)
+    def _brick_file_type(self) -> str:
+        return "fl" if self.fl is not None else "hm" if self.hm is not None else "co"
+
+    def _brick_sections(self) -> list[str]:
+        """preview.js BRICK_SECTIONS / brix.js HM_BRICK_SECTIONS,
+        _getFlakeBrickSections (with HOST:<name> per host)."""
+        ft = self._brick_file_type()
+        if ft == "fl":
+            return ["HEAD", "INPX", "OUTX", "TAIL"] + [
+                "HOST:" + h for h in self.values.get("flf_hosts") or []]
+        if ft == "hm":
+            return ["HEAD", "HOME", "TAIL"]
+        return ["HEAD", "BOOT", "SYST", "I18N", "NETW", "SERV", "DESK", "AUDI", "USER",
+                "PROG", "FONT", "NIXS", "HDWR", "VIRT", "FSYS", "HOME", "TAIL"]
+
+    def _sec_label(self, code: str) -> str:
+        """core.js secLabel: the section's name from /api/sections."""
+        if self.sec_names is None:
+            try:
+                d = self.client.get("/api/sections")
+                self.sec_names = {x["code"]: x["i18n"] for x in d.get("sections") or []}
+                self.sec_host_prefix = d.get("host_prefix") or "HOST:"
+            except ApiError:
+                self.sec_names = {}
+        if code.startswith(self.sec_host_prefix):
+            return DE["sec.host"].replace("{0}", code[len(self.sec_host_prefix):])
+        key = self.sec_names.get(code)
+        return DE.get(key, code) if key else code
+
+    def _brick_answer(self, data: dict) -> bool:
+        """brix.js _handleNestedResponse + _brickErrText: True when the write
+        happened."""
+        if data.get("error") == "ERR_BRICK_NESTED":
+            self.push_screen(Dialog(DE["brix.nested.title.refused"],
+                                    nested_text(data.get("nested"), "refused"), cancel=None))
+            return False
+        if data.get("error"):
+            self.notify(brick_err_text(data), severity="error")
+            return False
+        key = ",".join(f"{n.get('file')}|{n.get('inner')}" for n in data.get("nested") or [])
+        if key and key not in self.nested_reported:
+            self.nested_reported.add(key)
+            self.push_screen(Dialog(DE["brix.nested.title.existing"],
+                                    nested_text(data["nested"], "existing"), cancel=None))
+        return True
+
+    def _brick_refresh(self) -> None:
+        """preview.js _refreshPreviewForFile."""
+        if self.fl is not None:
+            self._fl_preview()
+        elif self.hm is not None or self.raw is not None:
+            try:
+                content = self.client.file(self.current_file).get("content", "")
+            except ApiError:
+                return
+            self.code_text = content
+            if self.raw is not None and not self._raw_dirty():
+                self.m("#raw-editor", TextArea)._nico_path = None
+                self.raw["header"], self.raw["orig"] = split_nico_header(content)
+                try:
+                    self.raw["base"] = self.client.file(self.current_file).get("_base")
+                except ApiError:
+                    pass
+            self._refresh_code()
+        elif self.form is not None:
+            self._preview()
+
+    def _blocks(self) -> dict | None:
+        try:
+            d = self.client.get(f"/api/brix/blocks?file={urllib.parse.quote(self.current_file)}")
+        except ApiError as err:
+            self.notify(t_err(err.code), severity="error")
+            return None
+        return d.get("blocks") or {}
+
+    async def _brick_insert(self) -> None:
+        """brix.js insertBrix: name and section, errors in the dialog; the
+        new brick opens in its editor."""
+        secs = [(self._sec_label(c), c) for c in self._brick_sections()]
+
+        def submit(name: str, section: str) -> str | None:
+            d = self.client.request("POST", "/api/brick", {"name": name, "section": section,
+                                                          "file": self.current_file})
+            if d.get("error") == "ERR_BRICK_NESTED":
+                self._brick_answer(d)
+                return ""
+            if d.get("error"):
+                return brick_err_text(d)
+            self._brick_answer(d)
+            self.last_brick = d.get("brick_name") or name
+            return None
+        name = await self._ask(BrickInsert(secs, submit))
+        if not name:
+            return
+        self.notify(DE["brix.inserted"].replace("{0}", self.last_brick))
+        self._brick_refresh()
+        blocks = self._blocks() or {}
+        if self.last_brick in blocks:
+            await self._brick_edit(self.last_brick, blocks[self.last_brick])
+
+    async def _brick_list(self) -> None:
+        blocks = self._blocks()
+        if blocks is None:
+            return
+        if not blocks:
+            self.notify(DE["brix.noBlocks"], severity="error")
+            return
+        rows = []
+        for name, b in sorted(blocks.items(), key=lambda kv: (
+                self._brick_sections().index(kv[1].get("section"))
+                if kv[1].get("section") in self._brick_sections() else 99, kv[1].get("order", 0))):
+            tag = (f" · {DE['brix.inactiveTag']}" if b.get("inactive") else "") + \
+                (f" · {DE['brix.reservedTag']}" if name == RESERVED_BRICK else "")
+            rows.append((name, f"{self._sec_label(b.get('section', ''))} / #{b.get('order')}"
+                               f" · {name}{tag}"))
+        name = await self._ask(PickList("Nix-Brix", rows))
+        if not name:
+            return
+        await self._brick_actions(name, blocks[name])
+
+    async def _brick_actions(self, name: str, b: dict) -> None:
+        """preview.js menuItems: what the ⋮ menu of this brick offers."""
+        if name == RESERVED_BRICK:
+            items = [("delete", DE["brix.menuDelete"])]
+        else:
+            # Bearbeiten stands for the web's click on the brick body
+            items = [("edit", "Bearbeiten"),
+                     ("rename", DE["brix.menuRename"]), ("move", DE["brix.menuMove"]),
+                     ("split", DE["brix.menuSplit"])]
+            if self.form is not None and not b.get("inactive"):
+                items.append(("adopt", DE["brix.menuAdopt"]))
+            items += [("toggle", DE["brix.menuActivate" if b.get("inactive")
+                                     else "brix.menuDeactivate"]),
+                      ("delete", DE["brix.menuDelete"])]
+        what = await self._ask(PickList(f"{DE['brix.menuTitle']}: {name}", items))
+        if what == "edit":
+            await self._brick_edit(name, b)
+        elif what == "rename":
+            await self._brick_rename(name)
+        elif what == "move":
+            await self._brick_move(name, b)
+        elif what == "split":
+            await self._brick_split(name)
+        elif what == "adopt":
+            d = self.client.request("POST", "/api/brick/adopt", {"name": name,
+                                                                "file": self.current_file})
+            if d.get("error"):
+                self.notify(brick_err_text(d), severity="error")
+                return
+            self.notify(DE["brix.adopted"].replace("{0}", name))
+            self.values = dict(self.saved)
+            self._load_form()
+            await self._clear_fields()
+            self._preview()
+        elif what == "toggle":
+            inactive = not b.get("inactive")
+            d = self.client.request("PATCH", f"/api/brick/{urllib.parse.quote(name)}",
+                                    {"file": self.current_file, "inactive": inactive})
+            if self._brick_answer(d):
+                self.notify(DE["brix.deactivated" if inactive else "brix.activated"]
+                            .replace("{0}", name))
+                self._brick_refresh()
+        elif what == "delete":
+            if not await self._ask(Dialog(DE["brix.deleteTitle"],
+                                          DE["brix.confirmDelete"].replace("{0}", name),
+                                          ok=DE["brix.deleteConfirmBtn"])):
+                return
+            d = self.client.request("DELETE", f"/api/brick/{urllib.parse.quote(name)}"
+                                              f"?file={urllib.parse.quote(self.current_file)}")
+            if not self._brick_answer(d):
+                return
+            self.notify(DE["brix.deleted"].replace("{0}", name))
+            if name == RESERVED_BRICK and self.form is not None:
+                # preview.js: deleting it drops the deactivated packages
+                keep = [x for x in self.values.get("packages") or []
+                        if x.get("enabled", True) is not False]
+                await self._set_list("packages", keep)
+            self._brick_refresh()
+
+    async def _brick_edit(self, name: str, b: dict) -> None:
+        """brix.js openBrixInlineEdit / saveBrixInline: the inner lines."""
+        inner = "\n".join(b.get("text", "").rstrip("\n").split("\n")[1:-1])
+
+        def save(content: str) -> bool:
+            d = self.client.request("PATCH", f"/api/brick/{urllib.parse.quote(name)}",
+                                    {"content": content, "file": self.current_file})
+            if d.get("error") and d.get("error") != "ERR_BRICK_NESTED":
+                msg = brick_err_text(d)
+                if d.get("details"):
+                    msg += ": " + bracket_details(d["details"])
+                self.notify(msg, severity="error")
+                return False
+            if not self._brick_answer(d):
+                return False
+            self.notify(DE["brix.editSaved"])
+            return True
+        if await self._ask(BrickEdit(name, inner, save)):
+            self._brick_refresh()
+
+    async def _brick_rename(self, name: str) -> None:
+        def submit(new: str) -> str | None:
+            d = self.client.request("POST", "/api/brick/rename", {
+                "old_name": name, "new_name": new, "file": self.current_file})
+            if d.get("error") == "ERR_BRICK_NESTED":
+                self._brick_answer(d)
+                return ""
+            if d.get("error"):
+                return brick_err_text(d)
+            self._brick_answer(d)
+            self.last_brick = d.get("new_name") or new
+            return None
+        if await self._ask(BrickName(DE["brix.renameTitle"], DE["brix.renameInfo"],
+                                     DE["brix.renameLabel"], name, DE["brix.renameBtn"],
+                                     submit)):
+            self.notify(DE["brix.renamed"].replace("{0}", self.last_brick))
+            self._brick_refresh()
+
+    async def _brick_split(self, name: str) -> None:
+        def submit(line: str) -> str | None:
+            if not line.strip().isdigit() or int(line) < 1:
+                return DE["brix.errSplitLine"]
+            d = self.client.request("POST", "/api/brick/split", {
+                "name": name, "split_line": int(line), "new_name": f"{name}-2",
+                "file": self.current_file})
+            if d.get("error") == "ERR_BRICK_NESTED":
+                self._brick_answer(d)
+                return ""
+            if d.get("error"):
+                return brick_err_text(d)
+            self._brick_answer(d)
+            self.last_brick = d.get("new_name") or f"{name}-2"
+            return None
+        if await self._ask(BrickName(DE["brix.splitTitle"], DE["brix.splitInfo"],
+                                     DE["brix.splitLineLabel"], "1", DE["brix.splitBtn"],
+                                     submit, check_name=False)):
+            self.notify(DE["brix.split"].replace("{0}", self.last_brick))
+            self._brick_refresh()
+
+    async def _brick_move(self, name: str, b: dict) -> None:
+        secs = [(self._sec_label(c), c) for c in self._brick_sections()]
+
+        def submit(section: str, order: str) -> str | None:
+            if not section or not order.strip().isdigit() or int(order) < 1:
+                return DE["brix.movePosError"]
+            d = self.client.request("POST", "/api/brick/move", {
+                "name": name, "section": section, "order": int(order),
+                "file": self.current_file})
+            if d.get("error") == "ERR_BRICK_NESTED":
+                self._brick_answer(d)
+                return ""
+            if d.get("error"):
+                self.notify(brick_err_text(d), severity="error")
+                return ""
+            self._brick_answer(d)
+            return None
+        src = f"{b.get('section', '?')} #{b.get('order', '?')} · {name}"
+        if await self._ask(BrickMove(src, secs, b.get("section") or "TAIL",
+                                     str(b.get("order") or 1), submit)):
+            self.notify(DE["brix.moved"].replace("{0}", name))
+            self._brick_refresh()
 
     def action_help(self) -> None:
         self._open_menu("help", "help")
@@ -3717,6 +4317,9 @@ class NicoTerminal(App):
             return
         await self._clear_fields()
         self._open_file(path)
+        # sidebar.js _renderFileIntoView: an untyped file in the editor asks
+        if self.raw is not None and self.file_type is None and self.text_reason is None:
+            self.push_screen(SetType(), self._set_type)
 
     def action_discard(self) -> None:
         if not self._on_main():
