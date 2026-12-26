@@ -41,7 +41,7 @@ def fake_run(cmd, *a, **kw):
     return _real(cmd, *a, **kw)
 optionlist.subprocess.run = fake_run
 
-PORT = 8819
+PORT = int(os.environ.get("NICO_UI_PORT", 8819))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

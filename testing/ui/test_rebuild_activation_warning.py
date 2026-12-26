@@ -28,7 +28,7 @@ if not (pathlib.Path(cfg_dir) / ".git").exists():
                  ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]):
         subprocess.run(["git", *args], cwd=cfg_dir, check=False)
 
-PORT = 8797
+PORT = int(os.environ.get("NICO_UI_PORT", 8797))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

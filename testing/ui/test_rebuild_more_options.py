@@ -29,7 +29,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8849
+PORT = int(os.environ.get("NICO_UI_PORT", 8849))  # run_all.py gives each test its own
 settings = json.loads((pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "nico" / "settings.json")
                       .read_text(encoding="utf-8"))
 cfg = pathlib.Path(settings["nixos_config_dir"])

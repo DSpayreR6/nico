@@ -35,7 +35,7 @@ data["desktop_environment"] = "gnome"
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8865
+PORT = int(os.environ.get("NICO_UI_PORT", 8865))  # run_all.py gives each test its own
 PKG = "gnomeExtensions.appindicator"
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 app = create_app()

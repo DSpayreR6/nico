@@ -23,7 +23,7 @@ from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from werkzeug.serving import make_server
 
-PORT = 8861
+PORT = int(os.environ.get("NICO_UI_PORT", 8861))  # run_all.py gives each test its own
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 DONE, LOST = DE["quit.done"], DE["quit.lost"]
 

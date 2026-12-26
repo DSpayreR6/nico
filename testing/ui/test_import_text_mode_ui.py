@@ -67,7 +67,7 @@ git_manager.auto_commit(str(cfg), label="start")
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8817
+PORT = int(os.environ.get("NICO_UI_PORT", 8817))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

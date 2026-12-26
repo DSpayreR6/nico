@@ -44,7 +44,7 @@ CONF.write_text(generator.generate_configuration_nix(start), encoding="utf-8")
     '{ ... }:\n{\n  fileSystems."/" = { device = "/dev/sda1"; fsType = "ext4"; };\n}\n',
     encoding="utf-8")
 
-PORT = 8858
+PORT = int(os.environ.get("NICO_UI_PORT", 8858))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

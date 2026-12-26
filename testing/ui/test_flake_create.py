@@ -41,7 +41,7 @@ data.update({"hostname": "kiste", "hardware_config": True})
 (cfg / "hardware-configuration.nix").write_text(HW, encoding="utf-8")
 (cfg / "configuration.nix").write_text(generator.generate_configuration_nix(data), encoding="utf-8")
 
-PORT = 8798
+PORT = int(os.environ.get("NICO_UI_PORT", 8798))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

@@ -34,7 +34,7 @@ prebuild.dry_build_cmd = lambda *a, **k: ["sh", "-c", f"sleep 60 & echo $! > {pi
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8833
+PORT = int(os.environ.get("NICO_UI_PORT", 8833))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)
