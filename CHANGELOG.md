@@ -1,6 +1,10 @@
 # NiCo – Changelog
 
-## Unreleased
+## 0.34.0 (2026-12-26)
+
+### New Features
+
+- A new start always opens this machine's own config, no longer the one used last. Another config is opened on purpose for the session; a restart within the session (update, config moved) keeps it
 
 ### Bug Fixes
 
@@ -8,10 +12,6 @@
 - Same for changes to an existing config.json or .gitignore: keeping foreign files, cleaning up or changing a config setting left config.json changed and the start dialog reported "changed locally" – *Discard* would have dropped the choice just made. NiCo now puts its own change into a checkpoint right away ("NiCo: config.json updated")
 - Nix-Bricks: the ⋮ menu (rename, move, delete …) was out of sight when the file had a line longer than the window – it sat at the far right end since the preview got one scrollbar for the whole file (0.32.0). It now stays at the visible right edge
 - "Update NiCo" when NiCo is installed in the profile but this one was started another way (`nix run`, a checkout): the message no longer claims NiCo is not installed, it says to start NiCo with the command `nico` to update
-
-### Changes
-
-- A new start always opens this machine's own config, no longer the one used last. Another config is opened on purpose for the session; a restart within the session (update, config moved) keeps it
 
 ## 0.33.0 (2026-12-23)
 
