@@ -1,5 +1,11 @@
 # NiCo – Changelog
 
+## Unreleased
+
+### Bug Fixes
+
+- Validator: "Host … cannot be checked here" appears once per run instead of once per check that reads this machine
+
 ## 0.34.0 (2026-12-26)
 
 ### New Features
