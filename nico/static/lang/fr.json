@@ -2144,5 +2144,12 @@
   "term.info.blueman": "Gestionnaire Bluetooth, recommandé avec un bureau (services.blueman.enable).",
   "term.info.ratbagd": "Configuration de la souris, p. ex. pour Piper (services.ratbagd.enable).",
   "term.notYet": "{0} : pas encore disponible dans le terminal.",
-  "term.notSavedErr": "Non enregistré : {0}"
+  "term.notSavedErr": "Non enregistré : {0}",
+  "brix.nested.line": "Ligne {0}",
+  "hm.argPlaceholder": "Argument (p. ex. lib, osConfig)",
+  "users.namePlaceholder": "utilisateur",
+  "users.descPlaceholder": "Jean Dupont",
+  "field.kernelParamsPlaceholder": "p. ex. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "p. ex. \"breeze\"",
+  "field.fontsExtraPlaceholder": "p. ex. cascadia-code"
 }

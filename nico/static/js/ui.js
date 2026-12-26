@@ -307,7 +307,7 @@ function _showSkippedLargeModal(files, { incomplete = false, onClose = null } = 
  */
 function _showNestedBricksModal(nested, mode = 'existing') {
   const rows = (nested || []).map(n => {
-    const where = n.file ? `${n.file}:${n.line}` : `Zeile ${n.line}`;
+    const where = n.file ? `${n.file}:${n.line}` : t('brix.nested.line', n.line);
     return `<div style="overflow-wrap:anywhere;margin:2px 0">${
       escHtml(t('brix.nested.row', where, n.outer, n.inner))}</div>`;
   }).join('');

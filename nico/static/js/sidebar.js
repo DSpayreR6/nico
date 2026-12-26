@@ -1278,8 +1278,8 @@ const Sidebar = (() => {
 
     const argsRowsHtml = customArgs.map(a => `
       <div class="hm-arg-row">
-        <input type="text" class="hm-arg-name mono-input" value="${escHtml(a)}" placeholder="Argument (z.B. lib, osConfig)" spellcheck="false">
-        <button type="button" class="fh-item-remove" title="Entfernen">${niIcon('x')}</button>
+        <input type="text" class="hm-arg-name mono-input" value="${escHtml(a)}" placeholder="${escHtml(t('hm.argPlaceholder'))}" spellcheck="false">
+        <button type="button" class="fh-item-remove" title="${escHtml(t('pkg.removeTitle'))}">${niIcon('x')}</button>
       </div>`).join('');
 
     container.innerHTML = `
@@ -1287,10 +1287,10 @@ const Sidebar = (() => {
         <button type="button" id="hm-collapse-all-btn"
                 data-i18n="sections.collapseAll"
                 data-i18n-title="sections.collapseAllTitle"
-                title="Alle Sektionen einklappen">${niIcon('chevron-up')} <span data-i18n="sections.collapseAll">Einklappen</span></button>
+                title="${escHtml(t('sections.collapseAllTitle'))}">${niIcon('chevron-up')} <span data-i18n="sections.collapseAll">Einklappen</span></button>
         <button type="button" id="hm-expand-all-btn"
                 data-i18n-title="sections.expandAllTitle"
-                title="Alle Sektionen aufklappen">${niIcon('chevron-down')} <span data-i18n="sections.expandAll">Aufklappen</span></button>
+                title="${escHtml(t('sections.expandAllTitle'))}">${niIcon('chevron-down')} <span data-i18n="sections.expandAll">Aufklappen</span></button>
       </div>
       <section class="collapsible hm-section" data-section="HEAD">
         <h3 class="sec-toggle"><span data-i18n="hm.argsSection">Argumente</span></h3>
@@ -1369,8 +1369,8 @@ const Sidebar = (() => {
       const row = document.createElement('div');
       row.className = 'hm-arg-row';
       row.innerHTML = `
-        <input type="text" class="hm-arg-name mono-input" value="" placeholder="Argument (z.B. lib, osConfig)" spellcheck="false">
-        <button type="button" class="fh-item-remove" title="Entfernen">${niIcon('x')}</button>
+        <input type="text" class="hm-arg-name mono-input" value="" placeholder="${escHtml(t('hm.argPlaceholder'))}" spellcheck="false">
+        <button type="button" class="fh-item-remove" title="${escHtml(t('pkg.removeTitle'))}">${niIcon('x')}</button>
       `;
       argsList.appendChild(row);
       row.querySelector('.hm-arg-name').focus();

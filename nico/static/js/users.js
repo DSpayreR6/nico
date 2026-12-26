@@ -31,13 +31,13 @@ function _userCard(idx, user, isOnly) {
     <div class="extra-user-body">
       <label>${escHtml(t('field.username'))}</label>
       <input type="text" class="eu-username" data-eu-idx="${idx}"
-             value="${uname}" placeholder="benutzer"
+             value="${uname}" placeholder="${escHtml(t('users.namePlaceholder'))}"
              spellcheck="false" autocomplete="off">
 
       <label>${escHtml(t('field.userDesc'))}
         <span class="hint">${escHtml(t('field.userDescHint'))}</span></label>
       <input type="text" class="eu-description" data-eu-idx="${idx}"
-             value="${desc}" placeholder="Max Mustermann">
+             value="${desc}" placeholder="${escHtml(t('users.descPlaceholder'))}">
 
       <label class="toggle-row" style="margin-top:4px">
         <span>${escHtml(t('field.userPass'))}

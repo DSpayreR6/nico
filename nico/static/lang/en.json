@@ -2144,5 +2144,12 @@
   "term.info.blueman": "Bluetooth manager, recommended with a desktop (services.blueman.enable).",
   "term.info.ratbagd": "Mouse configuration, e.g. for Piper (services.ratbagd.enable).",
   "term.notYet": "{0}: not available in the terminal yet.",
-  "term.notSavedErr": "Not saved: {0}"
+  "term.notSavedErr": "Not saved: {0}",
+  "brix.nested.line": "Line {0}",
+  "hm.argPlaceholder": "Argument (e.g. lib, osConfig)",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "Jane Doe",
+  "field.kernelParamsPlaceholder": "e.g. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "e.g. \"breeze\"",
+  "field.fontsExtraPlaceholder": "e.g. cascadia-code"
 }

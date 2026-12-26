@@ -81,6 +81,34 @@ unknown = sorted(f"{k} ({term[k]})" for k in term if k not in de)
 check(f"{len(term)} Schlüssel des Terminals stehen in de.json", len(term) > 500 and not unknown,
       unknown[:5] or len(term))
 
+print("\n1d. Kein fest eingetragener Text in title und placeholder")
+# A title or placeholder without data-i18n-title / -placeholder stays in
+# the language it was written in (2026-12-26: "Zeile n", "Max Mustermann",
+# "Schließen" … appeared German in every language). Allowed are only
+# values that are the same in every language: examples of what to type.
+SAME_EVERYWHERE = {
+    "Sprache / Language", "nixos", "YY.MM", "config, pkgs, lib", "/boot",
+    "6.12 / linuxPackages_6_12 / linuxPackages_zen", "libgpg-error, libepoxy", "de, en-US",
+    '"intl.locale.requested" = "de-DE,de";', "inputs.foo.homeModules.bar",
+    "NixOS configuration for hostname", "nixos-config", "git@github.com:user/nixos-config.git",
+    "https://...", "ripgrep&#10;bat&#10;fastfetch", "1000", "wheel networkmanager"}
+import html.parser  # noqa: E402
+fixed = []
+class _Attrs(html.parser.HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        for at in ("title", "placeholder"):
+            v = a.get(at)
+            if v and not a.get(f"data-i18n-{at}") and v not in SAME_EVERYWHERE and "{{" not in v:
+                fixed.append(f"index.html:{self.getpos()[0]} {at}={v!r}")
+_Attrs().feed((ROOT / "nico" / "templates" / "index.html").read_text(encoding="utf-8"))
+for f in sorted((ROOT / "nico" / "static" / "js").glob("*.js")):
+    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        for m in re.finditer(r'(?<![\w-])(title|placeholder)="([^"$]+)"', line):
+            if m.group(2) not in SAME_EVERYWHERE:
+                fixed.append(f"{f.name}:{n} {m.group(1)}={m.group(2)!r}")
+check("title/placeholder übersetzt oder in jeder Sprache gleich", not fixed, fixed[:5])
+
 print("\n2. Platzhalter gegen die Parameter im Validator")
 tree = ast.parse((ROOT / "nico" / "validator.py").read_text(encoding="utf-8"))
 sites = 0

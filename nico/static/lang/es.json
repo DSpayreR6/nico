@@ -2144,5 +2144,12 @@
   "term.info.blueman": "Gestor de Bluetooth, recomendado con escritorio (services.blueman.enable).",
   "term.info.ratbagd": "Configuración del ratón, p. ej. para Piper (services.ratbagd.enable).",
   "term.notYet": "{0}: todavía no disponible en el terminal.",
-  "term.notSavedErr": "No guardado: {0}"
+  "term.notSavedErr": "No guardado: {0}",
+  "brix.nested.line": "Línea {0}",
+  "hm.argPlaceholder": "Argumento (p. ej. lib, osConfig)",
+  "users.namePlaceholder": "usuario",
+  "users.descPlaceholder": "Juan Pérez",
+  "field.kernelParamsPlaceholder": "p. ej. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "p. ej. \"breeze\"",
+  "field.fontsExtraPlaceholder": "p. ej. cascadia-code"
 }

@@ -2144,5 +2144,12 @@
   "term.info.blueman": "蓝牙管理器，使用桌面时推荐 (services.blueman.enable)。",
   "term.info.ratbagd": "鼠标配置，例如用于 Piper (services.ratbagd.enable)。",
   "term.notYet": "{0}：终端中暂不可用。",
-  "term.notSavedErr": "未保存：{0}"
+  "term.notSavedErr": "未保存：{0}",
+  "brix.nested.line": "第 {0} 行",
+  "hm.argPlaceholder": "参数（例如 lib、osConfig）",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "张三",
+  "field.kernelParamsPlaceholder": "例如 \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "例如 \"breeze\"",
+  "field.fontsExtraPlaceholder": "例如 cascadia-code"
 }

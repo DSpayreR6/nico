@@ -2144,5 +2144,12 @@
   "term.info.blueman": "Bluetooth マネージャー。デスクトップ環境では推奨 (services.blueman.enable)。",
   "term.info.ratbagd": "マウスの設定（Piper など）(services.ratbagd.enable)。",
   "term.notYet": "{0}：端末ではまだ使えません。",
-  "term.notSavedErr": "保存されていません：{0}"
+  "term.notSavedErr": "保存されていません：{0}",
+  "brix.nested.line": "{0} 行目",
+  "hm.argPlaceholder": "引数（例：lib、osConfig）",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "山田 太郎",
+  "field.kernelParamsPlaceholder": "例：\"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "例：\"breeze\"",
+  "field.fontsExtraPlaceholder": "例：cascadia-code"
 }

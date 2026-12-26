@@ -81,9 +81,7 @@ import ast, re  # noqa: E401,E402
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(und|oder|nicht|wählen|Datei|Dateien|zurück|Fehler|bitte|"
                     r"läuft|gespeichert|Speichern|Beenden|Abbrechen|Schließen|Einstellungen|"
                     r"Hilfe|Kapitel|Felder|Entwurf|Beispiel|Zeile)\b")
-# The web writes these literally too (ui.js, sidebar.js): the same text here,
-# until the web has keys for them.
-SAME_AS_WEB = {"Zeile "}
+SAME_AS_WEB: set = set()   # since 2026-12-26 the web has keys for all
 hits = []
 for f in sorted((appmod.ROOT / "nico" / "terminal").glob("*.py")):
     tree = ast.parse(f.read_text(encoding="utf-8"))

@@ -2144,5 +2144,12 @@
   "term.info.blueman": "Менеджер Bluetooth, рекомендуется с рабочим столом (services.blueman.enable).",
   "term.info.ratbagd": "Настройка мыши, напр. для Piper (services.ratbagd.enable).",
   "term.notYet": "{0}: в терминале пока недоступно.",
-  "term.notSavedErr": "Не сохранено: {0}"
+  "term.notSavedErr": "Не сохранено: {0}",
+  "brix.nested.line": "Строка {0}",
+  "hm.argPlaceholder": "Аргумент (напр. lib, osConfig)",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "Иван Иванов",
+  "field.kernelParamsPlaceholder": "напр. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "напр. \"breeze\"",
+  "field.fontsExtraPlaceholder": "напр. cascadia-code"
 }

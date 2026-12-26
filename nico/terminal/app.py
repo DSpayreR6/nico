@@ -485,7 +485,7 @@ def nested_text(nested, mode: str) -> str:
     from rich.markup import escape
     rows = []
     for n in nested or []:
-        where = f"{n.get('file')}:{n.get('line')}" if n.get("file") else f"Zeile {n.get('line')}"
+        where = f"{n.get('file')}:{n.get('line')}" if n.get("file") else tf("brix.nested.line", n.get("line"))
         rows.append(T["brix.nested.row"].replace("{0}", where)
                     .replace("{1}", str(n.get("outer"))).replace("{2}", str(n.get("inner"))))
     return escape(T[f"brix.nested.body.{mode}"] + "\n\n" + "\n".join(rows)
@@ -8009,7 +8009,7 @@ class NicoTerminal(App):
         elif key == "hmf_args":
             for i, a in enumerate(self.values.get("hmf_args") or []):
                 rows.append(Horizontal(
-                    Input(a, placeholder="Argument (z.B. lib, osConfig)", id=f"ha-{i}"),
+                    Input(a, placeholder=T["hm.argPlaceholder"], id=f"ha-{i}"),
                     Button("✕", id=f"ha-del-{i}", classes="list-del"), classes="list-row"))
         elif key == "hm_files":
             # form.js loadHmFileList: one line per file, read at each opening
@@ -8086,9 +8086,9 @@ class NicoTerminal(App):
         shell = u.get("shell") or "bash"
         body = [
             Label(T["field.username"]),
-            Input(u.get("username", ""), placeholder="benutzer", id=f"us-username-{i}"),
+            Input(u.get("username", ""), placeholder=T["users.namePlaceholder"], id=f"us-username-{i}"),
             Label(T["field.userDesc"]), hint("field.userDescHint"),
-            Input(u.get("description", ""), placeholder="Max Mustermann", id=f"us-description-{i}"),
+            Input(u.get("description", ""), placeholder=T["users.descPlaceholder"], id=f"us-description-{i}"),
             Horizontal(Label(T["field.userPass"], classes="field-label"),
                        Switch(value=bool(u.get("_has_pw")), id=f"us-haspw-{i}"), classes="field-row"),
             hint("field.userPassHint"),
