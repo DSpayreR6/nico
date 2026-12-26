@@ -560,6 +560,47 @@ async def fsys():
             client.status = real
 asyncio.run(fsys())
 
+print("\n6i. Panel: Kapitel Nix & System echt")
+
+async def nixs():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 45)) as p:
+        await p.pause(0.5)
+        tree = app.query_one("#chapters")
+        node = next(n for n in tree.root.children if str(n.label) == "Nix & System")
+        node.expand(); await p.pause(0.2)
+        tree.select_node(node.children[0]); await p.pause(0.5)
+        row = lambda k: app.query_one(f"#row-{k}").display
+        hint = lambda i: " ".join(str(w.render()) for w in app.query(i) if w.display)
+        check("keine flake.nix: Hinweis wie im Web", "keine flake.nix" in hint("#flake-create-hint"),
+              hint("#flake-create-hint"))
+        check("GC- und Update-Optionen erst mit ihrem Schalter",
+              not row("nix_gc_age") and not row("auto_upgrade_operation"))
+        app.query_one("#f-nix_gc").value = True; await p.pause(0.3)
+        app.query_one("#f-nix_gc_age").value = "14d"
+        app.query_one("#f-nix_gc_frequency").value = "monthly"
+        app.query_one("#f-nix_optimize_store").value = True; await p.pause(0.3)
+        check("GC an: Optionen da", row("nix_gc_age") and row("nix_gc_frequency"))
+        app.query_one("#f-auto_upgrade").value = True; await p.pause(0.5)
+        check("Update an: Optionen und „was fehlt“ (/etc/nixos)",
+              row("auto_upgrade_operation") and "/etc/nixos" in hint("#auto-upgrade-missing"),
+              hint("#auto-upgrade-missing"))
+        app.query_one("#f-auto_upgrade").value = False; await p.pause(0.3)
+        check("Update aus: Hinweis weg", not hint("#auto-upgrade-missing"))
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        text = CO.read_text(encoding="utf-8")
+        check("geschrieben: GC monthly 14d, Store optimieren",
+              'dates = "monthly";' in text and "--delete-older-than 14d" in text
+              and "auto-optimise-store = true;" in text,
+              [l for l in text.splitlines() if "gc" in l or "optimise" in l or "dates" in l])
+        fresh = client.parse_form("configuration.nix")
+        check("frisch gelesen = Terminal",
+              all(fresh.get(k) == app.values[k] for k in ("nix_gc", "nix_gc_age",
+                  "nix_gc_frequency", "nix_optimize_store", "auto_upgrade")),
+              {k: (fresh.get(k), app.values[k]) for k in ("nix_gc_age", "nix_gc_frequency")})
+asyncio.run(nixs())
+
 print("\n7. Beenden")
 server.stop()
 check("abgemeldet", instance.read() is None, instance.read())

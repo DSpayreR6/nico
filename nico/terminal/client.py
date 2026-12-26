@@ -98,6 +98,14 @@ class Client:
             raise ApiError(res.get("error") or "ERR_SAVE")
         return res.get("_base") or ""
 
+    def flake_hosts(self) -> dict:
+        """/api/flake/hosts: flake_mode False = no flake.nix."""
+        return self._call("GET", "/api/flake/hosts")
+
+    def auto_upgrade_ready(self) -> dict:
+        """/api/autoupgrade/ready: what the update still lacks here."""
+        return self._call("GET", "/api/autoupgrade/ready")
+
     def status(self) -> dict:
         """/api/status: among others the running machine's root file system."""
         return self._call("GET", "/api/status")

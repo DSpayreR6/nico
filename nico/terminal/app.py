@@ -169,6 +169,31 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "Leerzeichen-getrennt – gilt nur mit „UDP-Ports freigeben“.", None),
         ],
     },
+    # Real (2026-12-26): the web section NIXS. Left out for now: the
+    # button "flake.nix anlegen" (its hint shows), it asks a host name and
+    # turns the config into a flake.
+    "Nix & System": {
+        "Nix & System": [
+            ("flakes", "Flake-Befehle erlauben", "switch", False,
+             "Erlaubt die Befehle nix flake … (nix.settings.experimental-features) – "
+             "stellt die Config nicht auf Flakes um.", None),
+            ("nix_optimize_store", "Store automatisch optimieren", "switch", False,
+             "Gleiche Dateien im Store nur einmal ablegen (nix.settings.auto-optimise-store).", None),
+            ("nix_gc", "Automatische Garbage Collection", "switch", False,
+             "Löscht regelmäßig alte generations (nix.gc).", None),
+            ("nix_gc_frequency", "Häufigkeit", "select", "weekly",
+             "Wie oft aufgeräumt wird (nix.gc.dates).", "tpl:nix_gc_frequency"),
+            ("nix_gc_age", "Generationen löschen älter als", "select", "30d",
+             "nix.gc.options = --delete-older-than …", "tpl:nix_gc_age"),
+            ("auto_upgrade", "Updates vom Remote-Repository", "switch", False,
+             "NiCo Tray holt neue Stände der Config aus dem Remote und baut sie "
+             "(system.autoUpgrade).", None),
+            ("auto_upgrade_operation", "Neue Version aktivieren", "select", "boot",
+             "Beim nächsten Start oder sofort.", "tpl:auto_upgrade_operation"),
+            ("auto_upgrade_nopass", "Ohne Passwort starten", "switch", True,
+             "Der Tray darf das Update ohne Passwortabfrage starten.", None),
+        ],
+    },
     # Real (2026-12-26): the web section FSYS. Old generations (nix.gc)
     # belong to "Nix & System" in the web and come there.
     "Wartung & Snapshots": {
@@ -274,7 +299,9 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "desktop_environment", "display_manager", "ssh_askpass", "autologin_user",
                "smartd", "tmp_use_tmpfs", "tmp_tmpfs_size", "tmp_clean_on_boot",
                "btrfs_scrub", "btrfs_balance", "btrfs_balance_frequency",
-               "btrfs_balance_dusage", "btrfs_balance_musage", "snapper_enable")
+               "btrfs_balance_dusage", "btrfs_balance_musage", "snapper_enable",
+               "flakes", "nix_optimize_store", "nix_gc", "nix_gc_frequency", "nix_gc_age",
+               "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass")
 # "Mehrere …": one switch per desktop, de_<name> here, the list
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
@@ -310,7 +337,12 @@ REAL_LABELS = {"hostname": "field.hostname", "nix_args": "field.nixArgs",
                "btrfs_balance_frequency": "field.btrfsBalanceFrequency",
                "btrfs_balance_dusage": "field.btrfsBalanceDusage",
                "btrfs_balance_musage": "field.btrfsBalanceMusage",
-               "snapper_enable": "field.snapperEnable"}
+               "snapper_enable": "field.snapperEnable", "flakes": "field.flakes",
+               "nix_optimize_store": "field.optimizeStore", "nix_gc": "field.gc",
+               "nix_gc_frequency": "field.gcFrequency", "nix_gc_age": "field.gcAge",
+               "auto_upgrade": "field.autoUpgrade",
+               "auto_upgrade_operation": "field.autoUpgradeOp",
+               "auto_upgrade_nopass": "field.autoUpgradeNopass"}
 REAL_FILE = "configuration.nix"     # opened first
 NO_FORM = ("Diese Datei hat keine Panel-Felder – F3: configuration.nix oder "
            "die default.nix eines Hosts wählen. Rechts steht ihr Inhalt.")
@@ -361,6 +393,10 @@ FIELD_CODE = {
     "btrfs_balance": "btrfs-balance", "btrfs_balance_frequency": "OnCalendar",
     "btrfs_balance_dusage": "dusage", "btrfs_balance_musage": "musage",
     "snapper_enable": "snapper", "firewall_disable": "firewall.enable",
+    "flakes": "experimental-features", "nix_optimize_store": "auto-optimise-store",
+    "nix_gc": "nix.gc", "nix_gc_frequency": "dates", "nix_gc_age": "delete-older-than",
+    "auto_upgrade": "autoUpgrade", "auto_upgrade_operation": "operation",
+    "auto_upgrade_nopass": "nixos-upgrade",
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
     "networkmanager": "networkmanager.enable", "ssh": "openssh.enable",
@@ -1274,6 +1310,10 @@ class NicoTerminal(App):
                      firewall_tcp_ports=bool(v.get("firewall_tcp_enable")),
                      firewall_udp_ports=bool(v.get("firewall_udp_enable")),
                      plymouth_theme=bool(v.get("plymouth_enabled")),
+                     nix_gc_frequency=bool(v.get("nix_gc")),
+                     nix_gc_age=bool(v.get("nix_gc")),
+                     auto_upgrade_operation=bool(v.get("auto_upgrade")),
+                     auto_upgrade_nopass=bool(v.get("auto_upgrade")),
                      boot_kernel_manual=(v.get("boot_kernel") == "manual"
                                          and not (self.form or {}).get("boot_kernel_in_brick")),
                      boot_config_limit=(v.get("boot_loader", "none") != "none"
@@ -1290,10 +1330,46 @@ class NicoTerminal(App):
         for w in box.query("#desktop-conflict"):
             w.display = multi and any(a in chosen and b in chosen for a, b in DE_CONFLICTS)
         tmpfs = bool(v.get("tmp_use_tmpfs"))
+        for w in box.query("#auto-upgrade-missing"):
+            # Asked again only when the switch changed, not on every key.
+            if getattr(w, "asked_for", None) != v.get("auto_upgrade"):
+                w.asked_for = v.get("auto_upgrade")
+                self._auto_upgrade_hint(w)
         for w in box.query("#tmp-clean-hint"):
             w.display = tmpfs
         for w in box.query("#f-tmp_clean_on_boot"):
             w.disabled = tmpfs        # keeps its value, as the web greys it out
+
+    def _auto_upgrade_hint(self, w) -> None:
+        """form.js under the update switch: what this machine still lacks
+        (/etc/nixos, a remote). Asked only while the switch is on."""
+        if not self.values.get("auto_upgrade") or self.client is None:
+            w.display = False
+            return
+        try:
+            missing = self.client.auto_upgrade_ready().get("missing") or []
+        except ApiError:
+            w.display = False
+            return
+        lines = []
+        if "etc_nixos" in missing:
+            where = " → ".join(DE[k] for k in ("admin.title", "admin.settings.rubrikGeneral",
+                                                 "admin.adm.symlinkLabel"))
+            lines.append(DE["autoUpgrade.needLink"].replace("{0}", where))
+        if "remote" in missing:
+            lines.append(DE["autoUpgrade.needRemote"])
+        w.update(" ".join(lines))
+        w.display = bool(lines)
+
+    def _flake_create_hint(self) -> str:
+        """save.js refreshFlakeCreateRow: configuration.nix of a config
+        without flake.nix. The web shows a button there too."""
+        if self.current_file != "configuration.nix":
+            return ""
+        try:
+            return DE["flake.createHint"] if self.client.flake_hosts().get("flake_mode") is False else ""
+        except ApiError:
+            return ""
 
     def _fs_hint(self) -> str:
         """form.js updateFsHint: the running machine has no btrfs. Speaks
@@ -1534,6 +1610,12 @@ class NicoTerminal(App):
             if key == "de_hyprland":
                 widgets.append(Static(DE["field.desktopConflict"], classes="field-hint",
                                       id="desktop-conflict"))
+            if key == "flakes" and self.form is not None:
+                hint = self._flake_create_hint()
+                if hint:
+                    widgets.append(Static(hint, classes="field-hint", id="flake-create-hint"))
+            if key == "auto_upgrade_nopass":
+                widgets.append(Static("", classes="field-hint", id="auto-upgrade-missing"))
             if key == "tmp_clean_on_boot":
                 widgets.append(Static(DE["field.tmpCleanOnBootTmpfs"], classes="field-hint",
                                       id="tmp-clean-hint"))
@@ -1774,7 +1856,7 @@ class NicoTerminal(App):
     def _validate(self) -> None:
         msg = "✓ 14 Regeln geprüft, keine Fehler.\n\n" \
               "Hinweis: generations älter als 90 Tage, aber kein automatisches Aufräumen."
-        if not self.values.get("gc", True):
+        if not self.values.get("nix_gc", True):
             msg += "\n⚠ Aufräumen ist aus."
         self.push_screen(Dialog("Prüfen (Validator)", msg, ok="OK", cancel=None))
 
