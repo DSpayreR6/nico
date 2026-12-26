@@ -82,7 +82,7 @@ class Client:
             "files": [{"path": path, "content": content, "base": base}],
             "overwrite": overwrite, "force": force})
 
-    def events(self, from_index: int = 0):
+    def events(self, from_index: int = 0, job: str | None = None):
         """/api/rebuild/stream (the browser's EventSource): yields each
         event as a dict until eof. A dropped connection is taken up again
         after the last event seen, as EventSource does with Last-Event-ID."""
@@ -90,7 +90,7 @@ class Client:
         tries = 0
         while True:
             url = (f"{self.base}/api/rebuild/stream?token={urllib.parse.quote(self.token)}"
-                   f"&from={last + 1}")
+                   f"&from={last + 1}" + (f"&job={urllib.parse.quote(job)}" if job else ""))
             try:
                 with urllib.request.urlopen(url, timeout=60) as r:
                     tries = 0

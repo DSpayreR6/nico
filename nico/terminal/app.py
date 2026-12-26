@@ -885,7 +885,7 @@ class HostPicker(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-def fit_scroll(screen, sel: str) -> None:
+def fit_scroll(screen, sel: str, low: int = 3) -> None:
     """The scrolling part of a dialog gets what is left of the dialog's
     80 % once its other rows are counted, so the buttons always show
     (Martin 2026-12-26: the summary's Schließen was cut in half). Measured
@@ -898,7 +898,7 @@ def fit_scroll(screen, sel: str) -> None:
         dlg = body.parent
         other = sum(c.outer_size.height for c in dlg.children if c is not body)
         other += dlg.styles.gutter.height
-        body.styles.max_height = max(3, int(screen.size.height * 0.8) - other)
+        body.styles.max_height = max(low, int(screen.size.height * 0.8) - other)
     screen.call_after_refresh(fit)
 
 
@@ -1686,6 +1686,39 @@ class PushError(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+def explain_widgets(findings):
+    """rebuild.js nixExplainBox: plain words for nix's message; a file
+    button per finding with id open-<index>."""
+    if not isinstance(findings, list) or not findings:
+        return
+    # Built as one widget, not with a compose context: the dry-run window
+    # mounts it after the result came.
+    kids = []
+    kids.append(Static(f"[$error][b]{escape_markup(DE['nixerr.title'])}[/b][/]"))
+    for i, f in enumerate(findings):
+        code = f.get("code") if f.get("code") in NIXERR_ARGS else "unknown"
+        d = f.get("data") or {}
+        parts = [f"[b]{escape_markup(tr('nixerr.' + code, *[d.get(k) or '?' for k in NIXERR_ARGS[code]]))}[/b]"]
+        kids.append(Static("\n".join(parts)))
+        if f.get("file"):
+            label = tr("nixerr.location", f["file"], f["line"]) if f.get("line") \
+                else tr("nixerr.locationFile", f["file"])
+            kids.append(Button(label, id=f"open-{i}", classes="small link"))
+        more = [f"[$text-muted]{escape_markup(DE.get('nixerr.' + code + '.hint', ''))}[/]"]
+        if code == "attr_missing" and d.get("suggest"):
+            more.append(escape_markup(tr("nixerr.didYouMean", d["suggest"])))
+        if code == "hash_mismatch" and d.get("got"):
+            more.append(escape_markup(tr("nixerr.hashGot", d["got"])))
+        if f.get("msg"):
+            more.append(f"[$text-muted]{escape_markup(DE['nixerr.nixSays'])}[/]\n"
+                        f"{escape_markup(f['msg'])}")
+        if f.get("tail"):
+            more.append(f"[$text-muted]{escape_markup(DE['nixerr.buildTail'])}[/]\n"
+                        f"{escape_markup(chr(10).join(f['tail']))}")
+        kids.append(Static("\n".join(more)))
+    yield Vertical(*kids, classes="rs-box")
+
+
 class RebuildResult(ModalScreen[str | None]):
     """The lower part of the web monitor after 'done' (attachRebuildMonitor):
     result line, the boxes in the web's order, Log öffnen, the checkpoint
@@ -1786,32 +1819,7 @@ class RebuildResult(ModalScreen[str | None]):
                                  classes="small", variant="warning")
 
     def _explain(self, findings):
-        """rebuild.js nixExplainBox."""
-        if not isinstance(findings, list) or not findings:
-            return
-        with Vertical(classes="rs-box"):
-            yield Static(f"[$error][b]{escape_markup(DE['nixerr.title'])}[/b][/]")
-            for i, f in enumerate(findings):
-                code = f.get("code") if f.get("code") in NIXERR_ARGS else "unknown"
-                d = f.get("data") or {}
-                parts = [f"[b]{escape_markup(tr('nixerr.' + code, *[d.get(k) or '?' for k in NIXERR_ARGS[code]]))}[/b]"]
-                yield Static("\n".join(parts))
-                if f.get("file"):
-                    label = tr("nixerr.location", f["file"], f["line"]) if f.get("line") \
-                        else tr("nixerr.locationFile", f["file"])
-                    yield Button(label, id=f"open-{i}", classes="small link")
-                more = [f"[$text-muted]{escape_markup(DE.get('nixerr.' + code + '.hint', ''))}[/]"]
-                if code == "attr_missing" and d.get("suggest"):
-                    more.append(escape_markup(tr("nixerr.didYouMean", d["suggest"])))
-                if code == "hash_mismatch" and d.get("got"):
-                    more.append(escape_markup(tr("nixerr.hashGot", d["got"])))
-                if f.get("msg"):
-                    more.append(f"[$text-muted]{escape_markup(DE['nixerr.nixSays'])}[/]\n"
-                                f"{escape_markup(f['msg'])}")
-                if f.get("tail"):
-                    more.append(f"[$text-muted]{escape_markup(DE['nixerr.buildTail'])}[/]\n"
-                                f"{escape_markup(chr(10).join(f['tail']))}")
-                yield Static("\n".join(more))
+        yield from explain_widgets(findings)
 
     def on_resize(self) -> None:
         fit_scroll(self, "#rs-body")
@@ -1941,6 +1949,308 @@ class RebuildResult(ModalScreen[str | None]):
 
     def action_close(self) -> None:
         self.dismiss(None)
+
+
+def html_text(raw: str) -> str:
+    """A language text with <strong>/<br> as terminal markup."""
+    out = re.sub(r"&lt;br\s*/?&gt;|<br\s*/?>", "\n", raw)
+    out = re.sub(r"</?(strong|b)>", "\x00", out)
+    out = re.sub(r"<[^>]+>", "", out)
+    parts = out.split("\x00")
+    return "".join(escape_markup(p) if i % 2 == 0 else f"[b]{escape_markup(p)}[/b]"
+                   for i, p in enumerate(parts))
+
+
+def output_markup(text: str) -> str:
+    """rebuild.js _colorizedOutput: error lines red, warnings yellow."""
+    lines = []
+    for line in ANSI_RE.sub("", str(text)).split("\n"):
+        cls = log_line_class(line)
+        e = escape_markup(line)
+        lines.append(f"[$error]{e}[/]" if cls == "error" else
+                     f"[$warning]{e}[/]" if cls == "warning" else e)
+    return "\n".join(lines)
+
+
+class DryRunWindow(ModalScreen[None]):
+    """rebuild.js dry-run window: the elapsed time while it runs, then
+    Erfolgreich / Fehler gefunden, nix's message in plain words, the output
+    and the note when the config changed meanwhile. The result is waited
+    for by the app, not the window: closed early, the run goes on and its
+    result stays until seen, as in the web (restoreDryRun)."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+    SPIN = ["|", "/", "-", "\\"]
+
+    def __init__(self, header: str = "", started: float | None = None) -> None:
+        super().__init__()
+        self.header, self.start = header, started or time.time()
+        self.frame = 0
+        self.data: dict | None = None
+        self.done = False
+        self.wish = None
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide", id="dr-dlg"):
+            yield Label(DE["dryrun.title"], classes="dialog-title", id="dr-title")
+            yield Static("", id="dr-status")
+            with VerticalScroll(id="dr-body"):
+                yield Vertical(id="dr-explain")
+                yield Static("", id="dr-output")
+                yield Static("", id="dr-note", classes="hint")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["rebuild.validateBtn"], id="validate")
+                yield Button(DE["dryrun.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#validate").display = False
+        self.query_one("#dr-status").display = False
+        self.query_one("#dr-note").display = False
+        self.timer = self.set_interval(0.15, self._tick)
+        self._tick()
+        fit_scroll(self, "#dr-body")
+        self.query_one("#close", Button).focus()
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#dr-body")
+
+    def _tick(self) -> None:
+        if self.done:
+            return
+        self.frame += 1
+        self.query_one("#dr-output", Static).update(
+            f"{self.SPIN[self.frame % 4]} {fmt_elapsed(time.time() - self.start)}")
+
+    async def show(self, data: dict | None) -> None:
+        """_showDryRunResult."""
+        self.done = True
+        self.timer.stop()
+        self.data = data
+        out = self.query_one("#dr-output", Static)
+        if not data:
+            out.update(escape_markup(DE["dryrun.networkError"]))
+            return
+        out.update(output_markup(self.header + (t_err(data["output"]) if data.get("output")
+                                                else "")))
+        ok = bool(data.get("ok"))
+        if not ok:
+            box = self.query_one("#dr-explain")
+            await box.mount_all(list(explain_widgets(data.get("explain"))))
+        if data.get("changed_during"):
+            note = self.query_one("#dr-note", Static)
+            note.update(escape_markup(DE["dryrun.changedDuring"]))
+            note.display = True
+        st = self.query_one("#dr-status", Static)
+        st.update(f"[$success][b]✓ {escape_markup(DE['dryrun.success'])}[/b][/]" if ok else
+                  f"[$error][b]✗ {escape_markup(DE['dryrun.failed'])}[/b][/]\n"
+                  f"[$text-muted]{escape_markup(DE['rebuild.validateHint'])}[/]")
+        st.display = True
+        self.query_one("#validate").display = not ok
+        fit_scroll(self, "#dr-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid == "validate":
+            self.wish = ("validate",)
+        elif bid.startswith("open-") and self.data:
+            f = self.data["explain"][int(bid[5:])]
+            self.wish = ("open", f.get("file"), f.get("line") or 0)
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+def log_size(n: int) -> str:
+    """rebuild.js _logSize."""
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 * 1024:
+        return f"{round(n / 1024)} KB"
+    return f"{n / 1024 / 1024:.1f} MB"
+
+
+class RebuildLogs(ModalScreen[None]):
+    """rebuild.js openRebuildLogs: the kept logs as rows, each opens in the
+    viewer."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, client, data: dict) -> None:
+        super().__init__()
+        self.client, self.logs, self.keep = client, data.get("logs") or [], data.get("keep") or 10
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["logs.title"], classes="dialog-title")
+            with VerticalScroll(id="lg-body"):
+                if not self.logs:
+                    yield Static(escape_markup(DE["logs.empty"]), classes="hint")
+                else:
+                    yield Static(escape_markup(tr("logs.intro", self.keep)), classes="hint")
+                for i, l in enumerate(self.logs):
+                    ok, legacy = l.get("result") == "ok", l.get("result") == "legacy"
+                    if legacy:
+                        what, mark = DE["logs.legacy"], "–"
+                    else:
+                        mode = DE["tray.jobUpgrade"] if l.get("mode") == "upgrade" else l.get("mode")
+                        what = " · ".join(x for x in (mode, l.get("host")) if x) + " · " + \
+                            DE["logs.ok" if ok else "logs.failed"]
+                        mark = "[$success]✓[/]" if ok else "[$error]✗[/]"
+                    with Horizontal(classes="lg-row"):
+                        yield Static(f"{mark} {escape_markup(what)}\n[$text-muted]"
+                                     f"{escape_markup(str(l.get('date', '')))} · "
+                                     f"{log_size(int(l.get('size') or 0))}[/]", classes="lg-what")
+                        yield Button(DE["logs.show"], id=f"log-{i}", classes="small")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#lg-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#lg-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if not bid.startswith("log-"):
+            self.dismiss(None)
+            return
+        l = self.logs[int(bid[4:])]
+        code, text = self.client.text("/api/rebuild/log?name=" + urllib.parse.quote(l["name"]))
+        if code != 200:
+            try:
+                err = json.loads(text).get("error")
+            except ValueError:
+                err = None
+            self.app.notify(t_err(err) or DE["toast.error"], severity="error")
+            return
+        self.app.push_screen(TextViewer(f"{DE['logs.title']} – {l.get('date', '')}", text))
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class MarkupViewer(ModalScreen[None]):
+    """openViewer with coloured content (the diff)."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, title: str, markup: str) -> None:
+        super().__init__()
+        self.t, self.markup = title, markup
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(self.t, classes="dialog-title")
+            with VerticalScroll(id="mv-body"):
+                yield Static(self.markup)
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#mv-body")
+        self.query_one("#mv-body").focus()
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#mv-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class WriteConfirm(ModalScreen[None]):
+    """save.js openWriteConfirm: label, "Vorher Dry-Run ausführen", and with
+    a remote, the remote switch on and no automatic upload also
+    "Sicherungspunkt anlegen & hochladen". The app runs the steps
+    (_write_run); a failed dry run shows here and the window stays."""
+    BINDINGS = [Binding("escape", "close", "Abbrechen")]
+    SPIN = ["|", "/", "-", "\\"]
+
+    def __init__(self, can_push: bool) -> None:
+        super().__init__()
+        self.can_push = can_push
+        self.running = False
+        self.start = 0.0
+        self.frame = 0
+        self.timer = None
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["write.title"], classes="dialog-title")
+            with VerticalScroll(id="wc-body"):
+                yield Static(html_text(DE["write.info"]), classes="dialog-body")
+                yield Static(html_text(DE["write.regenNote"]), classes="dialog-body")
+            # Below the text, never scrolled away: in a small window only
+            # the explanation scrolls.
+            yield Static(f"{escape_markup(DE['write.labelLabel'])} "
+                         f"[$text-muted]{escape_markup(DE['write.labelHint'])}[/]")
+            yield Input(placeholder=DE["write.labelPlaceholder"], max_length=80, id="wc-label")
+            with Horizontal(classes="rbo-row"):
+                yield Switch(value=True, id="wc-dry")
+                yield Static(escape_markup(DE["write.dryrunLabel"]), classes="rbo-label")
+            yield Static("", id="wc-result")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["write.cancel"], id="cancel")
+                if self.can_push:
+                    yield Button(DE["rebuild.commitPush"], id="push", variant="warning")
+                yield Button(DE["write.btn"], id="ok", variant="error")
+
+    def on_mount(self) -> None:
+        self.query_one("#wc-result").display = False
+        fit_scroll(self, "#wc-body", 1)
+        self.query_one("#wc-label", Input).focus()
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#wc-body", 1)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._go(False)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.action_close()
+        else:
+            self._go(event.button.id == "push")
+
+    def _go(self, push: bool) -> None:
+        # While it runs, buttons and Enter do nothing (_writeRunning).
+        if self.running:
+            return
+        self.running = True
+        for b in self.query(Button):
+            b.disabled = True
+        self.app.run_worker(self.app._write_run(self, push))
+
+    def ready(self) -> None:
+        self.running = False
+        for b in self.query(Button):
+            b.disabled = False
+
+    def dry_running(self) -> None:
+        res = self.query_one("#wc-result", Static)
+        res.display = True
+        fit_scroll(self, "#wc-body", 1)
+        self.start = time.time()
+        self.timer = self.set_interval(0.15, self._tick)
+        self._tick()
+
+    def _tick(self) -> None:
+        self.frame += 1
+        self.query_one("#wc-result", Static).update(
+            f"{self.SPIN[self.frame % 4]} {fmt_elapsed(time.time() - self.start)}")
+
+    def dry_result(self, text: str, ok: bool) -> None:
+        if self.timer is not None:
+            self.timer.stop()
+            self.timer = None
+        self.query_one("#wc-result", Static).update(
+            f"[{'$success' if ok else '$error'}]{escape_markup(text)}[/]")
+        fit_scroll(self, "#wc-body", 1)
+
+    def action_close(self) -> None:
+        if not self.running:
+            self.dismiss(None)
 
 
 class ViewerText(TextArea):
@@ -2792,10 +3102,7 @@ class FilePicker(Tree):
 MENUS = {
     "help": [("keys", "Tastenkürzel"), ("docs", "Hilfe (Handbuch)"),
              ("about", "Über NiCo")],
-    "nixos": [("validate", "Prüfen (Validator)"), ("dryrun", "Dry-Run"),
-              ("rebuild", "Rebuild"), ("logs", "Logs"),
-              ("push", "Hochladen (Push)"), ("pull", "Holen (Pull)"),
-              ("diff", "Unterschiede")],
+    "nixos": [],                       # filled below, once DE is read
     # The web's wrench menu (file tools) and its Tools icon (config
     # management) in one F key; which file tools show depends on the file.
     "tools": [],                       # filled below, once DE is read
@@ -2812,7 +3119,8 @@ class MenuScreen(ModalScreen[str | None]):
         self.items = items if items is not None else MENUS[name]
 
     def compose(self) -> ComposeResult:
-        yield OptionList(*[Option(label, id=oid) for oid, label in self.items], id="menu")
+        yield OptionList(*[Option(label, id=oid, disabled=oid.startswith("!"))
+                           for oid, label in self.items], id="menu")
 
     def on_mount(self) -> None:
         menu = self.query_one("#menu", OptionList)
@@ -2856,6 +3164,12 @@ from .. import settings_spec  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
+MENUS["nixos"] = [("save", DE["header.nixosSave"]), ("validate", DE["header.nixosValidate"]),
+                  ("dryrun", DE["header.nixosDryRun"]), ("rebuild", DE["header.nixosRebuild"]),
+                  ("logs", DE["header.nixosLogs"]), ("push", DE["header.nixosGitPush"]),
+                  ("pull", DE["header.nixosGitPull"]),
+                  ("!noremote", DE["header.nixosGitNoRemote"]),
+                  ("diff", DE["header.nixosDiff"])]
 MENUS["tools"] = [("reload", DE["tools.reload"]), ("settype", DE["tools.setType"]),
                   ("brixinsert", DE["tools.brixInsert"]), ("brix", "Nix-Brix …"),
                   ("configs", "Config-Verwaltung")]
@@ -3302,7 +3616,11 @@ class NicoTerminal(App):
     .rbo-num Input { width: 12; }
     .rbo-cmdrow { height: auto; }
     #rbo-cmd { width: 1fr; background: $panel; padding: 0 1; }
-    #rbo-body, #rs-body, #sum-body { height: auto; }
+    #rbo-body, #rs-body, #sum-body, #dr-body, #lg-body, #mv-body, #wc-body { height: auto; }
+    #dr-explain { height: auto; }
+    .lg-row { height: auto; margin-bottom: 1; }
+    .lg-what { width: 1fr; }
+    #wc-result { height: auto; max-height: 8; }
     #ff-list { height: auto; max-height: 20; }
     .ff-row { height: auto; }
     .ff-name { width: 1fr; padding: 1 0 0 0; }
@@ -5059,7 +5377,8 @@ class NicoTerminal(App):
             return
         btn = self.m(f"#key-{action}", KeyButton)
         lift = self.m("#keybar").outer_size.height
-        items = self._tools_items() if name == "tools" else None
+        items = self._tools_items() if name == "tools" else \
+            self._nixos_items() if name == "nixos" else None
         self.push_screen(MenuScreen(name, btn.region.x, lift, items),
                          lambda choice: self._menu_choice(choice))
 
@@ -5070,7 +5389,13 @@ class NicoTerminal(App):
                    "rebuild": self._rebuild, "reload": self._reload_file,
                    "settype": lambda: self.push_screen(SetType(), self._set_type),
                    "brixinsert": lambda: self.run_worker(self._brick_insert()),
-                   "brix": lambda: self.run_worker(self._brick_list())}
+                   "brix": lambda: self.run_worker(self._brick_list()),
+                   "save": lambda: self._f4(self._commit),
+                   "dryrun": lambda: self._f4(self._dry_run),
+                   "logs": lambda: self._f4(self._logs),
+                   "push": lambda: self._f4(self._git_push),
+                   "pull": lambda: self._f4(self._git_pull),
+                   "diff": lambda: self._f4(self._diff_last)}
         if choice in actions:
             actions[choice]()
         else:
@@ -5083,6 +5408,237 @@ class NicoTerminal(App):
         super().copy_to_clipboard(text)
         if text:
             system_clipboard(text)
+
+    def _nixos_items(self) -> list:
+        """The NixOS menu as the web shows it (git.js checkGitRemoteStatus,
+        setup.js): upload and fetch only with the remote switch on and a
+        remote; without a remote the greyed line saying so; the diff from
+        two checkpoints on."""
+        items = MENUS["nixos"]
+        if self.client is None:
+            return [(o, l) for o, l in items if o in ("validate", "rebuild")]
+        try:
+            sync = self.client.settings("machine").get("git_sync") is not False
+        except ApiError:
+            sync = False
+        st = self.client.request("GET", "/api/git/remote-status") if sync else {}
+        has_git, has_remote = bool(st.get("has_git")), bool(st.get("has_remote"))
+        drop = set()
+        if not (has_git and has_remote):
+            drop |= {"push", "pull"}
+        if not (has_git and not has_remote):
+            drop.add("!noremote")
+        commits = (self.client.request("GET", "/api/git/log").get("commits") or []) if sync else []
+        if len(commits) < 2:
+            drop.add("diff")
+        return [(o, l) for o, l in items if o not in drop]
+
+    def _f4(self, flow) -> None:
+        if self.client is None:
+            self.notify("Entwurf: kein Server.")
+            return
+        self.run_worker(flow())
+
+    # ── F4: checkpoint, dry run, logs, upload, fetch, diff
+    async def _commit(self) -> None:
+        """save.js openWriteConfirm / _syncWritePushBtn."""
+        try:
+            sync = self.client.settings("machine").get("git_sync") is not False
+        except ApiError:
+            sync = False
+        st = self.client.request("GET", "/api/git/remote-status")
+        cfg = self.client.request("GET", "/api/config/settings")
+        can_push = sync and bool(st.get("has_git") and st.get("has_remote")) \
+            and not cfg.get("push_after_save")
+        await self._ask(WriteConfirm(can_push))
+
+    async def _write_run(self, dlg: WriteConfirm, push: bool) -> None:
+        """save.js _writeFilesRun."""
+        try:
+            label = dlg.query_one("#wc-label", Input).value.strip()
+            dry = dlg.query_one("#wc-dry", Switch).value
+            if not await self._foreign_gate():
+                dlg.ready()
+                return
+            host = self._host_of(self.current_file)
+            if dry:
+                if not await self._save_all_open():
+                    dlg.ready()
+                    return
+                dlg.dry_running()
+                dd = await self._dry_result({"_host": host})
+                if not dd:
+                    dlg.dry_result(DE["dryrun.networkError"], False)
+                    dlg.ready()
+                    return
+                text = (t_err(dd["output"]) if dd.get("output") else
+                        ("✓ OK" if dd.get("ok") else DE["dryrun.failed"])) + \
+                    ("\n" + DE["dryrun.changedDuring"] if dd.get("changed_during") else "")
+                dlg.dry_result(ANSI_RE.sub("", text), bool(dd.get("ok")))
+                if not dd.get("ok"):
+                    dlg.ready()
+                    return
+            dlg.dismiss(None)
+            if not await self._save_all_open():
+                return
+            url = f"/api/host/{urllib.parse.quote(host)}/write" if host else "/api/write"
+            d = self.client.request("POST", url, {"label": label}, timeout=300)
+        except Exception:
+            if dlg.is_attached:
+                dlg.ready()
+            raise
+        if not d.get("success"):
+            self.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            return
+        if d.get("unchanged"):
+            u = d["unchanged"]
+            await self._ask(Dialog(DE["write.title"], escape_markup(tr(
+                "write.unchanged", u.get("hash", ""), str(u.get("date") or "")[:16],
+                u.get("message") or "")), cancel=None))
+            if push:
+                await self._git_push()
+        elif d.get("pushed"):
+            self.notify(DE["git.pushAutoSuccess"])
+        elif d.get("push_error"):
+            self.notify(tr("write.success", ", ".join(d.get("written") or [])))
+            await self._push_failed(d["push_error"], d.get("push_error_code"))
+        else:
+            self.notify(tr("write.success", ", ".join(d.get("written") or [])))
+            if push:
+                await self._git_push()
+        if d.get("nested"):
+            self._brick_answer({"nested": d["nested"]})
+
+    async def _dry_result(self, body: dict) -> dict | None:
+        """rebuild.js requestDryRun + waitDryRunResult."""
+        d = self.client.request("POST", "/api/dry-run", body)
+        if d.get("error"):
+            return {"ok": False, "output": d["error"]}
+        if not d.get("job_id"):
+            return None
+        return await self._wait_dry(d["job_id"])
+
+    async def _wait_dry(self, job_id: str) -> dict | None:
+        import asyncio
+
+        def follow():
+            res = None
+            for m in self.client.events(0, job=job_id):
+                t = m.get("type")
+                if t == "done" and m.get("kind") == "dryrun":
+                    res = m.get("dry")
+                    break
+                if t == "gone":
+                    res = {"ok": False, "output": "ERR_DRY_GONE"}
+                    break
+                if t == "error":
+                    res = {"ok": False, "output": m.get("message")}
+                    break
+                if t == "eof":
+                    break
+            self.client.request("POST", "/api/rebuild/ack", {"job": job_id or ""})
+            return res
+        return await asyncio.to_thread(follow)
+
+    async def _dry_run(self) -> None:
+        """rebuild.js runSaveAndDryRun."""
+        info = self._flake_hosts()
+        body: dict = {}
+        if info.get("flake_mode"):
+            if not info["hosts"]:
+                self.notify(DE["flake.noHosts"], severity="error")
+                return
+            choice = await self._ask(HostPicker(info["hosts"], DE["dryrun.title"], allow_all=True))
+            if choice is None:
+                return
+            body = {"all_hosts": choice == "__all__"}
+            if choice != "__all__":
+                body["hostname"] = choice
+        if not await self._save_all_open():
+            return
+        gate = (info["hosts"] if body.get("all_hosts") else [body["hostname"]]) \
+            if info.get("flake_mode") else []
+        if not await self._validation_gate(gate, "dryrun"):
+            return
+        header = f"Host: {DE['flake.allHosts']}\n\n" if body.get("all_hosts") else \
+            f"Host: {body['hostname']}\n\n" if body.get("hostname") else ""
+        d = self.client.request("POST", "/api/dry-run", body)
+        win = DryRunWindow(header)
+        self.push_screen(win)
+        if d.get("error"):
+            data = {"ok": False, "output": d["error"]}
+        elif d.get("job_id"):
+            data = await self._wait_dry(d["job_id"])
+        else:
+            data = None
+        await self._dry_shown(win, data)
+
+    async def _dry_shown(self, win: DryRunWindow, data) -> None:
+        if win.is_attached:
+            await win.show(data)
+            await self._wait_closed(win)
+            wish = win.wish
+            if wish and wish[0] == "validate":
+                self._validate()
+            elif wish and wish[0] == "open":
+                await self._reveal(wish[1], wish[2])
+
+    async def _wait_closed(self, screen) -> None:
+        import asyncio
+        while screen.is_attached:
+            await asyncio.sleep(0.1)
+
+    async def _restore_dry(self, job: dict) -> None:
+        """rebuild.js restoreDryRun."""
+        win = DryRunWindow(started=job.get("started"))
+        self.push_screen(win)
+        data = await self._wait_dry(job.get("id") or "")
+        await self._dry_shown(win, data)
+
+    async def _logs(self) -> None:
+        d = self.client.request("GET", "/api/rebuild/logs")
+        if not isinstance(d.get("logs"), list):
+            self.notify(DE["toast.error"], severity="error")
+            return
+        await self._ask(RebuildLogs(self.client, d))
+
+    async def _push_failed(self, msg: str, code: str | None) -> None:
+        """_showGitPushErrorModal; after "Zusammenführen und hochladen" what
+        came in, then the files again."""
+        err = PushError(self.client, msg or DE["toast.error"], code)
+        if await self._ask(err) == "merged":
+            self.notify(DE["rebuild.pushDone"])
+            await self._after_pull(err.info)
+
+    async def _git_push(self) -> None:
+        """ui.js gitPushManual."""
+        d = self.client.request("POST", "/api/git/push", timeout=300)
+        if not d.get("success"):
+            await self._push_failed(d.get("message"), d.get("error_code"))
+            return
+        if (d.get("info") or {}).get("commits"):
+            await self._ask(TransferInfo("push", d["info"]))
+        else:
+            self.notify(DE["git.pushNothing"])
+
+    async def _git_pull(self) -> None:
+        """ui.js gitPullManual."""
+        d = self.client.request("POST", "/api/git/pull", timeout=300)
+        if not d.get("success"):
+            await self._push_failed(d.get("message"), d.get("error_code"))
+            return
+        if (d.get("info") or {}).get("commits"):
+            await self._after_pull(d["info"])
+        else:
+            self.notify(DE["git.pullNothing"])
+
+    async def _diff_last(self) -> None:
+        """openDiff('HEAD~1', 'HEAD', diff.lastCommitTitle)."""
+        d = self.client.request("GET", "/api/git/diff?from=HEAD~1&to=HEAD")
+        if d.get("error"):
+            self.notify(t_err(d["error"]), severity="error")
+            return
+        await self._ask(MarkupViewer(DE["diff.lastCommitTitle"], diff_text(d, DE["diff.noChanges"])))
 
     def _tools_items(self) -> list:
         """sidebar.js _setRawModeUI: in text mode of a panel file (and for a
@@ -6018,6 +6574,8 @@ class NicoTerminal(App):
         job = self.client.request("GET", "/api/rebuild/status").get("job") or {}
         if job and job.get("mode") != "dryrun" and (job.get("running") or not job.get("acked")):
             self.run_worker(self._attach_rebuild(0))
+        elif job and job.get("mode") == "dryrun" and (job.get("running") or not job.get("acked")):
+            self.run_worker(self._restore_dry(job))
 
     def action_quit_app(self) -> None:
         if not self._on_main():
