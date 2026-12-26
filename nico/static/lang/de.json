@@ -2207,6 +2207,7 @@
   "term.mainInBrowser": "NiCo läuft gerade im Browser (Port {0}). Browser und Terminal gleichzeitig gibt es nicht.",
   "term.mainTakeOver": "Den laufenden NiCo beenden und hier weitermachen?",
   "term.mainYesNo": "[j/N]",
+  "term.mainNoBrowser": "Kein Browser verfügbar – NiCo startet hier im Terminal.",
   "term.info.printing": "Drucken über CUPS (services.printing.enable).",
   "term.info.avahi": "Netzwerkdienste-Erkennung, z. B. für Netzwerkdrucker (services.avahi.enable).",
   "term.info.blueman": "Bluetooth-Manager, empfohlen bei Desktop (services.blueman.enable).",

@@ -2139,6 +2139,7 @@
   "term.mainInBrowser": "NiCo 正在浏览器中运行（端口 {0}）。浏览器和终端不能同时使用。",
   "term.mainTakeOver": "退出正在运行的 NiCo 并在此继续？",
   "term.mainYesNo": "[y/N]",
+  "term.mainNoBrowser": "没有可用的浏览器——NiCo 将在此终端中启动。",
   "term.info.printing": "通过 CUPS 打印 (services.printing.enable)。",
   "term.info.avahi": "发现网络服务，例如网络打印机 (services.avahi.enable)。",
   "term.info.blueman": "蓝牙管理器，使用桌面时推荐 (services.blueman.enable)。",

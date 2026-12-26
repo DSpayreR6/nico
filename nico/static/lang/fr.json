@@ -2139,6 +2139,7 @@
   "term.mainInBrowser": "NiCo est ouvert dans le navigateur (port {0}). Navigateur et terminal en même temps, ce n'est pas possible.",
   "term.mainTakeOver": "Quitter le NiCo en cours et continuer ici ?",
   "term.mainYesNo": "[o/N]",
+  "term.mainNoBrowser": "Aucun navigateur disponible – NiCo démarre ici, dans le terminal.",
   "term.info.printing": "Impression via CUPS (services.printing.enable).",
   "term.info.avahi": "Découverte des services réseau, p. ex. pour les imprimantes réseau (services.avahi.enable).",
   "term.info.blueman": "Gestionnaire Bluetooth, recommandé avec un bureau (services.blueman.enable).",

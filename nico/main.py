@@ -391,6 +391,40 @@ def _announce(port: int) -> None:
     atexit.register(instance.remove)
 
 
+def _browser_possible(env=None) -> bool:
+    """Can a browser window open here? Not without a graphical session (a
+    text console, SSH without a display) - then webbrowser.open would at
+    best start a text browser in this window. $BROWSER set by the user is
+    taken as a yes: it is their choice."""
+    env = os.environ if env is None else env
+    if env.get("BROWSER"):
+        return True
+    if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        webbrowser.get()
+    except webbrowser.Error:
+        return False
+    return True
+
+
+def _in_terminal() -> bool:
+    """Started in a terminal window or console (not from the start menu):
+    NiCo Terminal can take over this window."""
+    import sys
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _start_terminal() -> None:
+    """No browser, but a terminal (Martin, 2026-12-25, manifest „Ohne
+    Browser“): NiCo Terminal in the same window instead of an address
+    nobody can open. From the start menu without a browser NiCo stays as
+    before (a desktop message is for later, 80/20)."""
+    from nico.terminal import __main__ as term, lang
+    print(lang.load(lang.choose())["term.mainNoBrowser"])
+    raise SystemExit(term.main())
+
+
 def main():
     print("NiCo – NixOS Configurator")
 
@@ -413,6 +447,9 @@ def main():
               "gleichzeitig gibt es nicht – NiCo Terminal mit F10 beenden "
               "und NiCo dann neu starten." % running["port"])
         return
+
+    if not _browser_possible() and _in_terminal():
+        _start_terminal()
 
     if _is_port_free(PREFERRED_PORT):
         port = PREFERRED_PORT
