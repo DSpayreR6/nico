@@ -59,3 +59,9 @@ class Client:
             res = self._call("POST", "/api/git/check-write")
             return bool(res.get("ok")), res.get("error_code") or ""
         return False, "ERR_UNKNOWN_CHECK"
+
+    # ── Named conditions of settings_spec.py (show_if) that need the server
+    def has_remote(self) -> bool:
+        """Does the config have a remote? (as admin.js asks for the push rows)"""
+        res = self._call("GET", "/api/git/remote-status")
+        return bool(res.get("has_git") and res.get("has_remote"))

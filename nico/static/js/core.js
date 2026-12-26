@@ -440,7 +440,7 @@ document.addEventListener('click', async e => {
   (btn.closest('.host-read-btns') || btn).replaceWith(note);
   note.dispatchEvent(new CustomEvent('host-read-released', { bubbles: true, detail: kind }));
   if (!once) {
-    document.querySelectorAll(`input[data-host-read-setting="${kind}"]`)
+    document.querySelectorAll(`input[data-setting="${kind}"]`)
       .forEach(cb => { cb.checked = true; });
   }
 });
@@ -457,7 +457,7 @@ async function askHostRead(kind, text) {
   if (v === 'once') { releaseHostReadOnce(kind); return true; }
   if (v !== 'always') return false;
   if (!await releaseHostRead(kind)) { showToast(t('toast.error'), 'error'); return false; }
-  document.querySelectorAll(`input[data-host-read-setting="${kind}"]`)
+  document.querySelectorAll(`input[data-setting="${kind}"]`)
     .forEach(cb => { cb.checked = true; });
   return true;
 }

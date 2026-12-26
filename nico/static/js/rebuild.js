@@ -214,7 +214,7 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     defaultVerbose     = !!app.rebuild_verbose;
     configDir          = (app.nixos_config_dir || '').trim();
   } catch {
-    defaultFlakeUpdate = !!(document.getElementById('flake-update-toggle')?.checked);
+    defaultFlakeUpdate = !!(document.getElementById('setting-flake-update-on-rebuild')?.checked);
   }
 
   const isFlake = !!hostInfo.flake_mode;

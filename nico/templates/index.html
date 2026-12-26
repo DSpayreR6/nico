@@ -2182,27 +2182,9 @@
             </div>
 
             <!-- Git-Sync -->
-            <label class="toggle-row" for="setting-git-sync" style="margin-top:10px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.gitSync">Mit dem Remote abgleichen (holen, hochladen)</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.gitSyncInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-git-sync" checked>
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("git_sync", "margin-top:10px") }}
             <div id="setting-git-status-only-row" class="hidden" style="margin-left:20px;margin-top:4px">
-              <label class="toggle-row" for="setting-git-status-only">
-                <span class="settings-label">
-                  <span data-i18n="admin.settings.gitStatusOnly">Stand der Versionierung trotzdem prüfen</span>
-                  <button type="button" class="info-tip" data-tip="admin.settings.gitStatusOnlyInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-                </span>
-                <span class="toggle-wrap">
-                  <input type="checkbox" id="setting-git-status-only">
-                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                </span>
-              </label>
+              {{ setting_row("git_status_only") }}
             </div>
 
             <!-- NiCo Tray (N5, Martin 2026-12-20): on = starts with the
@@ -2232,16 +2214,7 @@
             <!-- Built from nico/settings_spec.py (stage A, 2026-12-25) -->
             {{ setting_row("theme") }}
             {{ setting_row("code_view_plain", "margin-top:10px") }}
-            <label class="toggle-row" for="setting-show-flake-lock" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.showFlakeLock">flake.lock im Dateibaum anzeigen</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.showFlakeLockInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-show-flake-lock">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("show_flake_lock", "margin-top:8px") }}
             <div class="settings-action-row">
               <span class="settings-label">
                 <span data-i18n="admin.sections.rowLabel">Sichtbare Sektionen im Panel</span>
@@ -2261,36 +2234,9 @@
               </div>
               <div class="settings-group-body">
 
-            <label class="toggle-row" for="setting-rebuild-terminal">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.rebuildTerminal">Rebuild in Terminal-Fenster öffnen</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.rebuildTerminalInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-rebuild-terminal">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
-            <label class="toggle-row" for="setting-prefetch-dry-run" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.prefetchDryRun">Analyse vor dem Rebuild</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.prefetchDryRunHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-prefetch-dry-run">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
-            <label class="toggle-row" for="setting-rebuild-summary" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.rebuildSummary">Zusammenfassung nach dem Rebuild</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.rebuildSummaryHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-rebuild-summary">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("rebuild_terminal") }}
+            {{ setting_row("prefetch_dry_run", "margin-top:8px") }}
+            {{ setting_row("rebuild_summary", "margin-top:8px") }}
 
               </div>
             </div>
@@ -2304,16 +2250,7 @@
                 </span>
               </div>
               <div class="settings-group-body">
-            <label class="toggle-row" for="setting-read-net-channels">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.readNetChannels">Channel-Liste</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.readNetChannelsHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-read-net-channels" data-host-read-setting="read_net_channels">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("read_net_channels") }}
               </div>
             </div>
 
@@ -2327,58 +2264,13 @@
               </div>
               <div class="settings-group-body">
 
-            <label class="toggle-row" for="setting-read-validator">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.readValidator">Validator</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.readValidatorHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-read-validator" data-host-read-setting="read_host_validator">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
-            <label class="toggle-row" for="setting-read-hardware" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.readHardware">Hardware</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.readHardwareHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-read-hardware" data-host-read-setting="read_host_hardware">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
-            <label class="toggle-row" for="setting-read-generations" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.readGenerations">Generationen</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.readGenerationsHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-read-generations" data-host-read-setting="read_host_generations">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("read_host_validator") }}
+            {{ setting_row("read_host_hardware", "margin-top:8px") }}
+            {{ setting_row("read_host_generations", "margin-top:8px") }}
             <!-- Revision 2026-11-25, S3: `nix profile list` for "Update NiCo". -->
-            <label class="toggle-row" for="setting-read-profile" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.readProfile">Installierte Programme</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.readProfileHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-read-profile" data-host-read-setting="read_host_profile">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("read_host_profile", "margin-top:8px") }}
             <!-- 2026-12-18: the option list for the info window (optionlist.py). -->
-            <label class="toggle-row" for="setting-read-options" style="margin-top:8px">
-              <span class="settings-label">
-                <span data-i18n="admin.settings.readOptions">Vorschläge für Optionen</span>
-                <button type="button" class="info-tip" data-tip="admin.settings.readOptionsHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="setting-read-options" data-host-read-setting="read_host_options">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("read_host_options", "margin-top:8px") }}
 
               </div>
             </div>
@@ -2434,16 +2326,7 @@
               </div>
               <div class="settings-group-body">
             <div id="flake-update-row">
-              <label class="toggle-row" for="flake-update-toggle">
-                <span class="settings-label">
-                  <span data-i18n="admin.flakeUpdate">Flake bei Rebuild immer aktualisieren</span>
-                  <button type="button" class="info-tip" data-tip="admin.flakeUpdateInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-                </span>
-                <span class="toggle-wrap">
-                  <input type="checkbox" id="flake-update-toggle">
-                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                </span>
-              </label>
+              {{ setting_row("flake_update_on_rebuild") }}
             </div>
             <!-- N5: when NiCo Tray looks for updates - per machine in
                  config.json (Martin 2026-12-20: every PC decides itself). -->
@@ -2485,32 +2368,14 @@
             </div>
 
             <div id="git-push-settings-row" class="hidden" style="margin-top:10px">
-              <label class="toggle-row" for="push-after-save-toggle">
-                <span class="settings-label">
-                  <span data-i18n="admin.settings.pushAfterSave">Nach dem Speichern automatisch hochladen</span>
-                  <button type="button" class="info-tip" data-tip="admin.settings.pushAfterSaveInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-                </span>
-                <span class="toggle-wrap">
-                  <input type="checkbox" id="push-after-save-toggle">
-                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                </span>
-              </label>
+              {{ setting_row("push_after_save") }}
               {{ setting_row("push_after_rebuild", "margin-top:8px") }}
             </div>
 
             <!-- Moved here from the time machine (Martin, 2026-11-25): settings
                  and upkeep of the versioning belong to the config, the time
                  machine keeps comparing and restoring. -->
-            <label class="toggle-row" for="foreign-guard-toggle" style="margin-top:10px">
-              <span class="settings-label">
-                <span data-i18n="git.foreign.toggleLabel">Vor Aufnahme fremder Dateien fragen</span>
-                <button type="button" class="info-tip" data-tip="git.foreign.sectionHint" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <span class="toggle-wrap">
-                <input type="checkbox" id="foreign-guard-toggle">
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </span>
-            </label>
+            {{ setting_row("git_foreign_guard", "margin-top:10px") }}
             <div class="settings-action-row">
               <span class="settings-label">
                 <span data-i18n="admin.gitignore.title">Ausgenommene Dateien</span>
@@ -2546,17 +2411,7 @@
                 <span data-i18n="admin.settings.rubrikEditor">Editor</span>
               </div>
               <div class="settings-group-body">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-              <span class="settings-label">
-                <label for="panel-default-select" data-i18n="admin.settings.panelDefault">Bearbeitungsmodus</label>
-                <button type="button" class="info-tip" data-tip="admin.settings.panelDefaultInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
-              </span>
-              <select id="panel-default-select" class="settings-path-input" style="width:auto;flex-shrink:0">
-                <option value="p" data-i18n="admin.settings.panelDefaultP">Panel-Modus</option>
-                <option value="r" data-i18n="admin.settings.panelDefaultR">Textmodus / Panel optional</option>
-                <option value="x" data-i18n="admin.settings.panelDefaultX">Textmodus / ohne Panel</option>
-              </select>
-            </div>
+            {{ setting_row("panel_default") }}
             <div class="settings-action-row">
               <span class="settings-label">
                 <span data-i18n="admin.validation.rowLabel">Validator-Regeln</span>

@@ -129,8 +129,8 @@ try:
     js("openAdmin(); _switchAdminTab('einstellungen');")
     time.sleep(2)
     check("Auswahl steht auf Profi", lambda: js(
-        "return document.getElementById('panel-default-select').value;") == "x")
-    js("""const s = document.getElementById('panel-default-select'); s.value = 'p';
+        "return document.getElementById('setting-panel-default').value;") == "x")
+    js("""const s = document.getElementById('setting-panel-default'); s.value = 'p';
           s.dispatchEvent(new Event('change'));""")
     time.sleep(4)
     check("config.json: p", lambda: json.loads((cfg / "config.json").read_text())
@@ -143,7 +143,7 @@ try:
     check("Panel-Schalter sichtbar", lambda: shown("#panel-toggle"))
     js("openAdmin(); _switchAdminTab('einstellungen');")
     time.sleep(2)
-    js("""const s = document.getElementById('panel-default-select'); s.value = 'x';
+    js("""const s = document.getElementById('setting-panel-default'); s.value = 'x';
           s.dispatchEvent(new Event('change'));""")
     time.sleep(4)
     js("closeAdmin();")

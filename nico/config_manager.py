@@ -118,6 +118,11 @@ DEFAULT_APP_SETTINGS = {
     "section_filter": "all",
     "git_sync": True,
     "git_status_only": False,
+    # Read with these defaults since they came; named here once they stood
+    # in settings_spec.py (step 4a, 2026-12-26).
+    "show_flake_lock": False,
+    "rebuild_terminal": False,
+    "prefetch_dry_run": True,
     # Off unless switched on (VM test 2026-11-21, was on since 2026-11-13).
     # Its suggestion reads the free memory of this machine, and NiCo reads
     # outside the config directory only once the user chooses it; switching

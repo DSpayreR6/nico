@@ -117,7 +117,7 @@ try:
     check("nur der Vergleich als Rubrik, zu", st["groups"] == [["Vergleich zweier Sicherungspunkte", True]],
           st["groups"])
     check("keine .gitignore/Fremddateien mehr hier", d.execute_script(
-        "return !document.querySelector('#tm-config #foreign-guard-toggle, #tm-config #git-gitignore-edit-btn')"))
+        "return !document.querySelector('#tm-config #setting-git-foreign-guard, #tm-config #git-gitignore-edit-btn')"))
     check("Einrichten-Knopf heißt „Versionierung einrichten“",
           d.execute_script("return document.getElementById('git-init-btn').textContent.trim()") == "Versionierung einrichten")
     check("Liste heißt „Sicherungspunkte“", st["head"] == "Sicherungspunkte", st["head"])

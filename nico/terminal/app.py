@@ -422,12 +422,15 @@ DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))
 GROUPS = {"nico": "NiCo (dieser Rechner)", "config": "Config (wandert mit)"}
 
 
-def spec_options(source: str) -> list[str]:
-    """The named option sources of settings_spec.py, as this interface
-    fetches them (the web page asks /api/themes for the same list)."""
-    if source == "themes":
-        return ["auto"] + sorted(p.parent.name for p in
-                                 (ROOT / "nico/static/themes").glob("*/theme.toml"))
+def spec_options(options) -> list[tuple[str, str]]:
+    """The choices of a select in settings_spec.py as (label, value): a
+    fixed list with language keys, or a named source as this interface
+    fetches it (the web page asks /api/themes for the same list)."""
+    if isinstance(options, list):
+        return [(DE[label], value) for value, label in options]
+    if options == "themes":
+        return [(n, n) for n in ["auto"] + sorted(
+            p.parent.name for p in (ROOT / "nico/static/themes").glob("*/theme.toml"))]
     return []
 
 
@@ -435,14 +438,16 @@ def from_spec(key: str) -> tuple:
     e = settings_spec.BY_KEY[key]
     entry = dict(key=key, kind=e["kind"], default=e["default"], store=e["store"],
                  ui=e["ui"], label=DE[e["label"]],
-                 info=DE[e["info"]] if e["info"] else "", shared=True)
+                 info=DE[e["info"]] if e["info"] else "", shared=True,
+                 show_if=e["show_if"])
     if e["options"]:
         entry["options"] = spec_options(e["options"])
     return (GROUPS[e["group"]], DE[e["rubric"]], entry)
 
 
 SETTINGS = [
-    # group, rubric, entry
+    # group, rubric, entry. from_spec: real (◆), described in
+    # nico/settings_spec.py; the others are still samples (step 4b).
     ("NiCo (dieser Rechner)", "Allgemein", dict(
         key="config_path", kind="action", label="Config-Pfad",
         button="Ändern …", value="~/.nixos-config",
@@ -451,38 +456,25 @@ SETTINGS = [
         key="symlink", kind="action", label="Symlink /etc/nixos",
         button="Anlegen …", value="fehlt",
         info="/etc/nixos zeigt auf die Config, damit nixos-rebuild sie findet.")),
+    from_spec("git_sync"),
+    from_spec("git_status_only"),
     ("NiCo (dieser Rechner)", "Allgemein", dict(
-        key="git_sync", kind="switch", default=True, store="machine",
-        label="Mit dem Remote abgleichen",
-        info="Holt und lädt hoch, wenn eine Remote eingetragen ist.")),
-    ("NiCo (dieser Rechner)", "Allgemein", dict(
-        key="language", kind="select", default="Deutsch", store="machine",
-        options=["Deutsch", "English", "Español", "Français", "日本語", "Русский", "中文"],
+        key="language", kind="select", default="de", store="machine",
+        options=[("Deutsch", "de"), ("English", "en"), ("Español", "es"),
+                 ("Français", "fr"), ("日本語", "ja"), ("Русский", "ru"), ("中文", "zh")],
         label="Sprache", info="Sprache von NiCo – nicht die des NixOS-Systems.")),
     from_spec("theme"),
     from_spec("code_view_plain"),
-    ("NiCo (dieser Rechner)", "Rebuild", dict(
-        key="rebuild_summary", kind="switch", default=True, store="machine",
-        label="Zusammenfassung danach",
-        info="Nach dem Rebuild zeigen, welche Pakete sich geändert haben.")),
-    ("NiCo (dieser Rechner)", "Rebuild", dict(
-        key="prefetch_dry_run", kind="switch", default=True, store="machine",
-        label="Vorab-Analyse", info="Vor dem Rebuild prüfen, was gebaut wird.")),
-    ("NiCo (dieser Rechner)", "Rebuild", dict(
-        key="rebuild_terminal", kind="switch", default=False, store="machine", ui="web",
-        label="Im eigenen Terminalfenster",
-        info="Rebuild in einem Terminalfenster statt im Monitor der Seite.")),
-    ("NiCo (dieser Rechner)", "Diesen Rechner lesen", dict(
-        key="read_host_validator", kind="switch", default=False, store="machine",
-        label="Für den Validator",
-        info="/etc/passwd, Mounts, Swap … – Lesen außerhalb der Config.")),
-    ("NiCo (dieser Rechner)", "Diesen Rechner lesen", dict(
-        key="read_host_hardware", kind="switch", default=False, store="machine",
-        label="Für den Hardware-Abgleich",
-        info="hardware-configuration.nix dieses Rechners, Laufwerke.")),
-    ("NiCo (dieser Rechner)", "Diesen Rechner lesen", dict(
-        key="read_host_generations", kind="switch", default=False, store="machine",
-        label="Für die generations", info="Liste der generations, Zeitmaschine.")),
+    from_spec("show_flake_lock"),
+    from_spec("rebuild_terminal"),
+    from_spec("prefetch_dry_run"),
+    from_spec("rebuild_summary"),
+    from_spec("read_net_channels"),
+    from_spec("read_host_validator"),
+    from_spec("read_host_hardware"),
+    from_spec("read_host_generations"),
+    from_spec("read_host_profile"),
+    from_spec("read_host_options"),
     ("Config (wandert mit)", "Verzeichnisse", dict(
         key="hosts_dir", kind="text", default="hosts", store="config",
         label="Hosts", info="Verzeichnis der Hosts in der Config.")),
@@ -492,14 +484,11 @@ SETTINGS = [
     ("Config (wandert mit)", "Verzeichnisse", dict(
         key="hm_dir", kind="text", default="home", store="config",
         label="Home Manager", info="Verzeichnis der Home-Manager-Dateien.")),
-    ("Config (wandert mit)", "Versionierung", dict(
-        key="push_after_save", kind="switch", default=False, store="config",
-        label="Nach dem Speichern hochladen", info="Sicherungspunkt gleich hochladen.")),
+    from_spec("flake_update_on_rebuild"),
+    from_spec("push_after_save"),
     from_spec("push_after_rebuild"),
-    ("Config (wandert mit)", "Versionierung", dict(
-        key="git_foreign_guard", kind="switch", default=True, store="config",
-        label="Fremddateien abfragen",
-        info="Vor dem Sicherungspunkt nach Dateien fragen, die keine Config sind.")),
+    from_spec("git_foreign_guard"),
+    from_spec("panel_default"),
     ("Administration", "Übertragen", dict(
         key="zip_export", kind="action", label="Als ZIP sichern", button="Exportieren …",
         info="Die ganze Config samt Sicherungspunkten als ZIP.")),
@@ -508,6 +497,12 @@ SETTINGS = [
         button="Verschieben …", info="Das Config-Verzeichnis an einen anderen Ort.")),
     ("Zeitmaschine", None, dict(key="timemachine", kind="view")),
 ]
+# Named behaviour of settings_spec.py here: before_on "check_write" and
+# show_if are kept; before "save_open" and after "reload_tree" /
+# "reload_editor" have nothing to do yet - NiCo Terminal has no real file
+# tree or editor so far (panel, step 5); "reload" is the web page's only.
+# Changing one of these keys shows the rubric again (show_if follows).
+SHOW_IF_KEYS = {"git_sync"}
 UI = "terminal"   # this interface
 
 
@@ -524,6 +519,8 @@ class SettingsScreen(Screen):
         super().__init__()
         self.values = values          # shared with the app: one stored value
         self.client = client          # None: sample values only (tests, demo)
+        self.rubric: tuple | None = None   # (group, rubric) shown right now
+        self.remote: bool | None = None    # show_if "has_remote", asked once
 
     def compose(self) -> ComposeResult:
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]Einstellungen[/]   "
@@ -559,7 +556,27 @@ class SettingsScreen(Screen):
         if not event.node.data:
             return
         group, rubric = event.node.data
+        self.rubric = (group, rubric)
         self._load_real(group, rubric)
+        await self._show_rubric(group, rubric)
+
+    def _visible(self, e: dict) -> bool:
+        """show_if of settings_spec.py, named once here."""
+        cond = e.get("show_if")
+        if cond == "git_sync_off":
+            return not self.values.get("git_sync", True)
+        if cond == "has_remote":
+            if self.client is None:
+                return True
+            if self.remote is None:
+                try:
+                    self.remote = self.client.has_remote()
+                except ApiError:
+                    self.remote = False
+            return self.remote
+        return True
+
+    async def _show_rubric(self, group: str, rubric: str | None, focus: str | None = None) -> None:
         box = self.query_one("#set-fields", FieldBox)
         await box.remove_children()
         box.border_title = rubric or group
@@ -567,7 +584,7 @@ class SettingsScreen(Screen):
         widgets: list = []
         hidden = [e["label"] for e in entries if not shown_here(e)]
         for e in entries:
-            if not shown_here(e):
+            if not shown_here(e) or not self._visible(e):
                 continue
             if e["kind"] == "view":
                 widgets.append(Static("Sicherungspunkte – Enter: Stand ansehen "
@@ -586,8 +603,11 @@ class SettingsScreen(Screen):
                 w = Switch(value=bool(self.values[e["key"]]), id=f"s-{e['key']}")
                 label = e["label"]
             elif e["kind"] == "select":
-                w = Select([(o, o) for o in e["options"]], value=self.values[e["key"]],
-                           allow_blank=False, id=f"s-{e['key']}")
+                opts = e["options"]
+                value = self.values[e["key"]]
+                if value not in [v for _l, v in opts]:
+                    value = opts[0][1]   # like the web page: unknown keeps the first
+                w = Select(opts, value=value, allow_blank=False, id=f"s-{e['key']}")
                 label = e["label"]
             else:
                 w = Input(value=str(self.values[e["key"]]), id=f"s-{e['key']}")
@@ -600,7 +620,8 @@ class SettingsScreen(Screen):
             widgets.append(Static(f"Nur in der Weboberfläche: {', '.join(hidden)}",
                                   classes="placeholder"))
         await box.mount_all(widgets)
-        first = box.query("Input, Select, Switch, Button, OptionList").first(None)
+        target = box.query(f"#{focus}").first(None) if focus else None
+        first = target or box.query("Input, Select, Switch, Button, OptionList").first(None)
         if first is not None:
             first.focus()
 
@@ -641,6 +662,8 @@ class SettingsScreen(Screen):
         self._saved(e, value, sample=True)
 
     def _saved(self, e: dict, value, sample: bool = False) -> None:
+        if e["key"] in SHOW_IF_KEYS and self.rubric:
+            self.run_worker(self._show_rubric(*self.rubric, focus=f"s-{e['key']}"))
         where = "auf diesem Rechner" if e.get("store") == "machine" else "in der Config"
         shown = ({True: "an", False: "aus"}.get(value, value) if isinstance(value, bool)
                  else str(value))

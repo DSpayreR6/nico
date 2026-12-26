@@ -48,7 +48,7 @@ try:
     d.execute_script("_loadAdminSettings();"); time.sleep(1)
     state = d.execute_script("""
       return ['read_host_validator', 'read_host_hardware', 'read_host_generations'].map(k => {
-        const cb = document.querySelector(`input[data-host-read-setting="${k}"]`);
+        const cb = document.querySelector(`input[data-setting="${k}"]`);
         return cb ? cb.checked : null;
       });""")
     check("drei Schalter vorhanden und aus", state == [False, False, False], state)
@@ -72,7 +72,7 @@ try:
         check("Knopf durch Bestätigung ersetzt",
               d.execute_script("return !document.querySelector('[data-host-read=\"read_host_validator\"]');"))
         check("Schalter in den Einstellungen mitgezogen",
-              d.execute_script("return document.getElementById('setting-read-validator').checked;"))
+              d.execute_script("return document.getElementById('setting-read-host-validator').checked;"))
     d.execute_script("closeValidationResults();")
 
     print("3. Import-Dialog")

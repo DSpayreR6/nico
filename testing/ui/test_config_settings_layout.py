@@ -141,7 +141,7 @@ try:
           d.execute_script("return document.getElementById('settings-modules-dir').value") == "eigene")
 
     print("3. Rebuild")
-    in_rebuild = d.execute_script("""return document.getElementById('flake-update-toggle')
+    in_rebuild = d.execute_script("""return document.getElementById('setting-flake-update-on-rebuild')
       .closest('.settings-group').querySelector('.settings-group-toggle').textContent.trim()""")
     check("Flake-Update unter Rebuild", in_rebuild == "Rebuild", in_rebuild)
 
@@ -182,7 +182,7 @@ try:
     print("4b. Pflege der Versionierung (aus der Zeitmaschine hierher)")
     st = d.execute_script("""return { maint: !document.getElementById('git-maint-rows').classList.contains('hidden'),
       nogit: !document.getElementById('git-settings-nogit').classList.contains('hidden'),
-      guard: !!document.querySelector('[data-subtab-panel=config] #foreign-guard-toggle'),
+      guard: !!document.querySelector('[data-subtab-panel=config] #setting-git-foreign-guard'),
       btn: document.getElementById('git-gitignore-edit-btn').textContent.trim() };""")
     check("mit Versionierung: Pflege-Zeilen da, kein Einrichten", st["maint"] and not st["nogit"], st)
     check("Fremddatei-Schalter in den Config-Einstellungen", st["guard"], st)

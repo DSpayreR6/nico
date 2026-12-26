@@ -9,7 +9,8 @@ bleibt, prüft dieser Test:
   * der Standardwert gleicht dem in config_manager.py
   * das Backend nimmt den Schlüssel an (Freigabeliste in routes/config.py)
   * Name, ⓘ und Rubrik gibt es in allen Sprachen
-  * genannte Verhalten (options, before_on, after) sind bekannte Namen
+  * genannte Verhalten (options, before_on, before, after, show_if) sind
+    bekannte Namen; feste Auswahlwerte haben Texte in allen Sprachen
 
 Läuft ohne Server und ohne Browser.
 """
@@ -28,7 +29,7 @@ def check(label, cond, got=None):
         fails.append(label)
 
 FIELDS = {"key", "kind", "store", "group", "rubric", "label", "info",
-          "default", "ui", "options", "before_on", "after"}
+          "default", "ui", "options", "before_on", "before", "after", "show_if"}
 
 print("1. Aufbau jedes Eintrags")
 keys = [e.get("key") for e in spec.SETTINGS]
@@ -41,14 +42,22 @@ for e in spec.SETTINGS:
     check(f"{k}: ui (wo anzeigen) erlaubt", e.get("ui") in spec.UIS, e.get("ui"))
     check(f"{k}: group erlaubt", e.get("group") in ("nico", "config"), e.get("group"))
     if e.get("kind") == "select":
-        check(f"{k}: Auswahl nennt ihre Quelle", e.get("options") in spec.OPTION_SOURCES,
-              e.get("options"))
+        opts = e.get("options")
+        fixed = isinstance(opts, list) and opts and all(
+            isinstance(o, list) and len(o) == 2 for o in opts)
+        check(f"{k}: Auswahl nennt ihre Quelle oder feste Werte",
+              opts in spec.OPTION_SOURCES or fixed, opts)
+        if fixed:
+            check(f"{k}: Standardwert ist eine der festen Werte",
+                  e.get("default") in [o[0] for o in opts], e.get("default"))
     else:
         check(f"{k}: keine Quelle ohne Auswahl", e.get("options") is None)
     check(f"{k}: before_on bekannt", e.get("before_on") in (None, *spec.BEFORE_ON))
     check(f"{k}: before_on nur bei Schaltern",
           e.get("before_on") is None or e.get("kind") == "switch")
+    check(f"{k}: before bekannt", e.get("before") in (None, *spec.BEFORE))
     check(f"{k}: after bekannt", e.get("after") in (None, *spec.AFTER))
+    check(f"{k}: show_if bekannt", e.get("show_if") in (None, *spec.SHOW_IF))
 
 print("\n2. Standardwert und Backend")
 src = (ROOT / "nico" / "routes" / "config.py").read_text(encoding="utf-8")

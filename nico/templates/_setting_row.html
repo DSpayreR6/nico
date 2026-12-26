@@ -1,6 +1,9 @@
 {#- One settings row, built from its entry in nico/settings_spec.py
     (stage A, 2026-12-25). Same markup and classes as the hand-written
     rows; admin.js loads and saves every [data-setting] element.
+    A select with fixed choices gets its options here; a named source
+    (data-options) is fetched by admin.js. show_if is kept by the wrapper
+    around the row (setting-git-status-only-row, git-push-settings-row).
     de: the German texts as the first paint, replaced by i18n like
     every other data-i18n element. -#}
 {%- macro setting_row(key, style="") -%}
@@ -18,6 +21,7 @@
   <span class="toggle-wrap">
     <input type="checkbox" id="{{ id }}" data-setting="{{ key }}" data-store="{{ e.store }}"
            {%- if e.before_on %} data-before-on="{{ e.before_on }}"{% endif %}
+           {%- if e.before %} data-before="{{ e.before }}"{% endif %}
            {%- if e.after %} data-after="{{ e.after }}"{% endif %}>
     <span class="toggle-track"><span class="toggle-thumb"></span></span>
   </span>
@@ -33,8 +37,14 @@
   <label for="{{ id }}" data-i18n="{{ e.label }}">{{ de[e.label] }}</label>
   {%- endif %}
   <select id="{{ id }}" class="settings-path-input" style="width:auto;flex-shrink:0"
-          data-setting="{{ key }}" data-store="{{ e.store }}" data-options="{{ e.options }}"
-          {%- if e.after %} data-after="{{ e.after }}"{% endif %}></select>
+          data-setting="{{ key }}" data-store="{{ e.store }}"
+          {%- if e.options is string %} data-options="{{ e.options }}"{% endif %}
+          {%- if e.before %} data-before="{{ e.before }}"{% endif %}
+          {%- if e.after %} data-after="{{ e.after }}"{% endif %}>
+    {%- if e.options is not string %}{% for value, label in e.options %}
+    <option value="{{ value }}" data-i18n="{{ label }}">{{ de[label] }}</option>
+    {%- endfor %}{% endif %}
+  </select>
 </div>
 {%- else %}
 <div class="settings-path-row"{% if style %} style="{{ style }}"{% endif %}>

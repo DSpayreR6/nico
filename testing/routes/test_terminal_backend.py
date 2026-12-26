@@ -43,7 +43,10 @@ config_manager.APP_SETTINGS_FILE = SETTINGS
 (cfg / "configuration.nix").write_text(
     generator.generate_configuration_nix({"hostname": "t", "username": "nico"}), encoding="utf-8")
 for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@t"],
-             ["config", "user.name", "t"], ["add", "-A"], ["commit", "-q", "-m", "init"]):
+             ["config", "user.name", "t"], ["add", "-A"], ["commit", "-q", "-m", "init"],
+             # A remote nobody can reach: the push rows show (show_if
+             # has_remote) and check_write fails.
+             ["remote", "add", "origin", str(tmp / "nowhere.git")]):
     subprocess.run(["git"] + args, cwd=cfg, capture_output=True)
 
 from nico.terminal import runtime  # noqa: E402
@@ -96,7 +99,11 @@ check("meldet NiCo Terminal", "NiCo Terminal läuft bereits" in out.getvalue(), 
 check("öffnet keinen Browser", not opened)
 
 print("\n6. Oberfläche")
-from nico.terminal.app import NicoTerminal  # noqa: E402
+from nico import settings_spec  # noqa: E402
+from nico.terminal.app import NicoTerminal, SETTINGS as T_SETTINGS  # noqa: E402
+real = {e["key"] for _g, _r, e in T_SETTINGS if e.get("shared")}
+check("jede Einstellung der Beschreibung steht im Terminal (◆)",
+      real == set(settings_spec.BY_KEY), sorted(real ^ set(settings_spec.BY_KEY)))
 client.save_setting("machine", "code_view_plain", False)
 
 async def ui():
@@ -131,6 +138,42 @@ async def ui():
               stored(CONFIG).get("push_after_rebuild") is not True,
               stored(CONFIG).get("push_after_rebuild"))
         check("ⓘ-Zeile nennt es", "nicht gespeichert" in str(app.screen.query_one("#info").render()))
+
+        async def rubric(name, group="NiCo (dieser Rechner)"):
+            def walk(n):
+                yield n
+                for c in n.children:
+                    yield from walk(c)
+            node = next(n for n in walk(tree.root)
+                        if n.data and n.data[1] == name and n.data[0] == group)
+            tree.select_node(node); await p.pause(0.6)
+        fields = lambda: [w.id for w in app.screen.query("#set-fields Switch, #set-fields Select")]
+
+        await rubric("Allgemein")
+        check("Abgleich aus: „trotzdem prüfen“ da (show_if)", "s-git_status_only" in fields(), fields())
+        app.screen.query_one("#s-git_sync").value = True
+        for _ in range(25):
+            await p.pause(0.2)
+            if "s-git_status_only" not in fields():
+                break
+        check("Abgleich an: in settings.json", stored(SETTINGS).get("git_sync") is True)
+        check("Abgleich an: „trotzdem prüfen“ verschwindet", "s-git_status_only" not in fields(), fields())
+
+        await rubric("Editor", "Config (wandert mit)")
+        sel = app.screen.query_one("#s-panel_default")
+        check("Bearbeitungsmodus: feste Auswahl mit Text aus der Sprachdatei",
+              [v for _l, v in sel._options] == ["p", "r", "x"], sel._options)
+        sel.value = "r"
+        for _ in range(25):
+            await p.pause(0.2)
+            if stored(CONFIG).get("panel_default") == "r":
+                break
+        check("Bearbeitungsmodus speichert echt in config.json",
+              stored(CONFIG).get("panel_default") == "r", stored(CONFIG).get("panel_default"))
+
+        await rubric("Rebuild")
+        check("Rebuild im Terminalfenster nur im Web", "s-rebuild_terminal" not in fields()
+              and "s-prefetch_dry_run" in fields(), fields())
 asyncio.run(ui())
 
 print("\n7. Beenden")

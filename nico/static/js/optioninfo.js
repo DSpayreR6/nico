@@ -266,7 +266,7 @@ const OptionInfo = (() => {
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ yes }) });
       } catch { /* the question comes again next time */ }
       _state = { allowed: yes, asked: true };
-      document.querySelectorAll('input[data-host-read-setting="read_host_options"]')
+      document.querySelectorAll('input[data-setting="read_host_options"]')
         .forEach(cb => { cb.checked = yes; });
       return yes;
     })();

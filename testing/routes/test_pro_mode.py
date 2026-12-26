@@ -197,9 +197,12 @@ check("Textmodus vorgewählt (Fenster)",
 check("Textmodus vorgewählt (Ablauf-Fenster)",
       re.search(r"value: 'r', primary: true", ask) is not None)
 html = (ROOT / "nico/templates/index.html").read_text(encoding="utf-8")
-sel = re.search(r'<select id="panel-default-select".*?</select>', html, re.S)
+# The select is built from settings_spec.py since step 4a (2026-12-26).
+from nico import settings_spec  # noqa: E402
+pd = settings_spec.BY_KEY["panel_default"]
 check("Einstellungen: Auswahl p, r, x",
-      sel is not None and re.findall(r'value="(\w)"', sel.group(0)) == ["p", "r", "x"])
+      [o[0] for o in pd["options"]] == ["p", "r", "x"] and pd["kind"] == "select")
+check("Einstellungen: Zeile aus der Beschreibung", '{{ setting_row("panel_default") }}' in html)
 check("alter Schalter entfernt", 'id="panel-default-toggle"' not in html)
 check("Hinweiszeile über dem Editor vorhanden", 'id="pro-hint"' in html)
 css = (ROOT / "nico/static/style.css").read_text(encoding="utf-8")

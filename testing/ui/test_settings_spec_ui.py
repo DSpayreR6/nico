@@ -1,9 +1,10 @@
 """Browser-Test: Einstellungszeilen aus nico/settings_spec.py.
 
-Stufe A (NiCo Terminal, 2026-12-25): drei Einstellungen stehen als Daten und
+Stufe A (NiCo Terminal, 2026-12-25): die Einstellungen stehen als Daten und
 die Weboberfläche baut ihre Zeilen daraus; ein allgemeiner Block in admin.js
-lädt und speichert sie. Geprüft:
-  1. die Zeilen sind da, mit Text, ⓘ und Schalter wie vorher
+lädt und speichert sie. Seit Schritt 4a (2026-12-26) alle mit nur einem Wert.
+Geprüft:
+  1. jede Zeile der Beschreibung (ui both/web) ist da, mit Text und ⓘ
   2. Farbschema: Auswahl aus /api/themes, Wechsel speichert und lädt neu
      (Verhalten „reload“)
   3. Code ohne Farben: zeigt den gespeicherten Wert, Klick speichert in
@@ -11,6 +12,12 @@ lädt und speichert sie. Geprüft:
   4. Nach dem Rebuild hochladen: Prüfung „check_write“ schlägt fehl →
      Schalter bleibt aus, nichts gespeichert; Prüfung erfolgreich →
      gespeichert in config.json (Speicherort „config“)
+  5. Abgleich aus → „trotzdem prüfen“ erscheint, die Seite folgt (git_mode)
+  6. flake.lock anzeigen: speichert und lädt den Dateibaum (reload_tree)
+  7. Bearbeitungsmodus: Speichern der offenen Datei scheitert → Wert bleibt;
+     gelingt es → config.json und Editor folgt (save_open, reload_editor)
+  8. „Diesen Rechner lesen“: Klick speichert; eine Freigabe im Dialog setzt
+     den Schalter (core.js findet ihn über data-setting)
 Selbstversorgend: legt Config und Einstellungen selbst an.
 """
 import json, os, pathlib, sys, tempfile, threading, time
@@ -30,7 +37,7 @@ SETTINGS.write_text(json.dumps(
 CONFIG = cfg / "config.json"
 CONFIG.write_text(json.dumps({"hosts_dir": "hosts"}), encoding="utf-8")
 
-from nico import config_manager, generator
+from nico import config_manager, generator, settings_spec
 from nico.server import create_app
 data = config_manager.get_defaults(); data["_flake_mode"] = False
 (cfg / "configuration.nix").write_text(generator.generate_configuration_nix(data), encoding="utf-8")
@@ -81,7 +88,15 @@ try:
         label: el.closest('label, div').textContent.replace(/\\s+/g, ' ').trim(),
         tip: !!el.closest('label, div').querySelector('.info-tip') }));""")
     by = {r["key"]: r for r in rows}
-    check("drei Einträge", sorted(by) == ["code_view_plain", "push_after_rebuild", "theme"], sorted(by))
+    want = sorted(e["key"] for e in settings_spec.shown_in("web"))
+    check(f"alle {len(want)} Einträge der Beschreibung", sorted(by) == want,
+          sorted(set(by) ^ set(want)))
+    check("keiner doppelt", len(rows) == len(by), len(rows))
+    no_tip = [k for k in want if settings_spec.BY_KEY[k]["info"] and not by.get(k, {}).get("tip")]
+    check("jede Zeile mit ⓘ, wo die Beschreibung eins nennt", not no_tip, no_tip)
+    check("Bearbeitungsmodus: feste Auswahl p, r, x", d.execute_script(
+        "return [...document.getElementById('setting-panel-default').options].map(o => o.value)")
+        == ["p", "r", "x"])
     check("Farbschema ist eine Auswahl", by.get("theme", {}).get("tag") == "SELECT")
     check("Code ohne Farben hat Text und ⓘ",
           "Vorschau" in by.get("code_view_plain", {}).get("label", "")
@@ -129,6 +144,51 @@ try:
     check("Prüfung erfolgreich: in config.json gespeichert",
           wait(lambda: stored(CONFIG).get("push_after_rebuild") is True), stored(CONFIG))
     check("nicht in settings.json", "push_after_rebuild" not in stored(SETTINGS))
+
+    print("\n5. Abgleich mit dem Remote")
+    check("Abgleich aus (gespeichert): „trotzdem prüfen“ sichtbar", d.execute_script(
+        "return !document.getElementById('setting-git-status-only-row').classList.contains('hidden')"))
+    d.execute_script("document.querySelector('label[for=setting-git-sync]').click()")
+    check("an: in settings.json", wait(lambda: stored(SETTINGS).get("git_sync") is True))
+    check("an: Zeile verschwindet, Seite folgt", d.execute_script(
+        "return document.getElementById('setting-git-status-only-row').classList.contains('hidden') && _gitSync === true"))
+    d.execute_script("document.querySelector('label[for=setting-git-sync]').click()")
+    wait(lambda: stored(SETTINGS).get("git_sync") is False)
+    d.execute_script("document.querySelector('label[for=setting-git-status-only]').click()")
+    check("trotzdem prüfen: gespeichert, Seite folgt",
+          wait(lambda: stored(SETTINGS).get("git_status_only") is True
+               and d.execute_script("return _gitStatusOnly === true")))
+
+    print("\n6. flake.lock anzeigen")
+    d.execute_script("window.__tree = 0; const o = Sidebar.loadTree; Sidebar.loadTree = (...a) => { window.__tree++; return o(...a); };")
+    d.execute_script("document.querySelector('label[for=setting-show-flake-lock]').click()")
+    check("in settings.json", wait(lambda: stored(SETTINGS).get("show_flake_lock") is True))
+    check("Dateibaum neu geladen", wait(lambda: d.execute_script("return window.__tree") >= 1))
+
+    print("\n7. Bearbeitungsmodus")
+    d.execute_script("window.__save = Sidebar.saveActive; Sidebar.saveActive = async () => false;")
+    d.execute_script("""const s = document.getElementById('setting-panel-default');
+      s.value = 'r'; s.dispatchEvent(new Event('change', {bubbles: true}));""")
+    time.sleep(1)
+    check("Speichern scheitert: Wert bleibt p", d.execute_script(
+        "return document.getElementById('setting-panel-default').value") == "p")
+    check("Speichern scheitert: config.json bleibt bei p", stored(CONFIG).get("panel_default", "p") == "p",
+          stored(CONFIG).get("panel_default"))
+    d.execute_script("Sidebar.saveActive = window.__save;")
+    d.execute_script("""const s = document.getElementById('setting-panel-default');
+      s.value = 'r'; s.dispatchEvent(new Event('change', {bubbles: true}));""")
+    check("gelingt: r in config.json", wait(lambda: stored(CONFIG).get("panel_default") == "r"), stored(CONFIG))
+    check("Editor folgt", wait(lambda: d.execute_script("return Sidebar.getPanelDefault()") == "r"))
+
+    print("\n8. Diesen Rechner lesen")
+    d.execute_script("document.querySelector('label[for=setting-read-host-hardware]').click()")
+    check("Klick speichert in settings.json",
+          wait(lambda: stored(SETTINGS).get("read_host_hardware") is True))
+    d.execute_script("""releaseHostRead = async () => true;
+      openFlowDialog = () => ({ step: async () => 'always', close: () => {} });
+      askHostRead('read_host_generations', 'x');""")
+    check("Freigabe im Dialog setzt den Schalter", wait(lambda: d.execute_script(
+        "return document.getElementById('setting-read-host-generations').checked")))
 
     errs = [e["message"] for e in d.get_log("browser") if e["level"] == "SEVERE"]
     check("keine JavaScript-Fehler", not errs, errs[:3])

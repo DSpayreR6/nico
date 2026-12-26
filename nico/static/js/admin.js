@@ -38,8 +38,32 @@ const _SETTING_BEFORE_ON = {
     return false;
   },
 };
+// Before any change is saved; false refuses it and the value goes back.
+const _SETTING_BEFORE = {
+  // Into or out of pro mode the layout changes: save what is open first.
+  save_open: async () => {
+    const ok = await Sidebar.saveActive({ toast: false });
+    if (!ok) showToast(t('toast.error'), 'error');
+    return ok;
+  },
+};
 const _SETTING_AFTER = {
   reload: () => setTimeout(() => location.reload(), 600),
+  reload_tree: (el) => {
+    if (!el.checked) Sidebar.clearFlkIfActive();
+    Sidebar.loadTree();
+  },
+  // Show the open file again in the new mode.
+  reload_editor: async (el) => {
+    Sidebar.setPanelDefault(el.value);
+    await Sidebar.reloadActive();
+  },
+  // Sync on/off and "check anyway": the page follows at once.
+  git_mode: () => {
+    _gitSync = document.getElementById('setting-git-sync')?.checked !== false;
+    _gitStatusOnly = !!document.getElementById('setting-git-status-only')?.checked;
+    _updateGitStatusOnlyVisibility();
+  },
 };
 const _SETTING_URL = { machine: '/api/app/settings', config: '/api/config/settings' };
 
@@ -83,7 +107,9 @@ function _loadSpecSettings() {
       el.addEventListener('change', async () => {
         const value = _settingValue(el);
         const check = _SETTING_BEFORE_ON[el.dataset.beforeOn];
-        if (check && value === true && !(await check())) {
+        const before = _SETTING_BEFORE[el.dataset.before];
+        if ((check && value === true && !(await check()))
+            || (before && !(await before()))) {
           _setSettingValue(el, JSON.parse(el.dataset.saved));
           return;
         }
@@ -95,13 +121,14 @@ function _loadSpecSettings() {
           if (!r.ok) throw new Error();
           el.dataset.saved = JSON.stringify(value);
           showToast(t('admin.settings.saved'), 'success');
-          _SETTING_AFTER[el.dataset.after]?.();
+          _SETTING_AFTER[el.dataset.after]?.(el);
         }).catch(() => {
           _setSettingValue(el, JSON.parse(el.dataset.saved));
           showToast(t('toast.error'), 'error');
         });
       });
     }
+    _SETTING_AFTER.git_mode();
   }).catch(() => {});
 }
 
@@ -111,35 +138,6 @@ function _loadAdminSettings() {
 
   // Load app settings
   fetch('/api/app/settings').then(r => r.json()).then(data => {
-    const cbFlakeLock = document.getElementById('setting-show-flake-lock');
-    if (cbFlakeLock) cbFlakeLock.checked = !!data.show_flake_lock;
-    const cbRebuildTerminal = document.getElementById('setting-rebuild-terminal');
-    if (cbRebuildTerminal) cbRebuildTerminal.checked = !!data.rebuild_terminal;
-    const cbPrefetchDryRun = document.getElementById('setting-prefetch-dry-run');
-    if (cbPrefetchDryRun) cbPrefetchDryRun.checked = data.prefetch_dry_run !== false;
-    const cbSummary = document.getElementById('setting-rebuild-summary');
-    if (cbSummary) cbSummary.checked = data.rebuild_summary !== false;
-    const cbGitSync = document.getElementById('setting-git-sync');
-    if (cbGitSync) cbGitSync.checked = data.git_sync !== false;
-    const cbGitStatusOnly = document.getElementById('setting-git-status-only');
-    if (cbGitStatusOnly) cbGitStatusOnly.checked = !!data.git_status_only;
-    _updateGitStatusOnlyVisibility();
-    // Reading this machine (hostread.py): three releases, each saved at once.
-    document.querySelectorAll('input[data-host-read-setting]').forEach(cb => {
-      const key = cb.dataset.hostReadSetting;
-      cb.checked = data[key] === true;
-      if (cb.dataset.listenerAttached) return;
-      cb.dataset.listenerAttached = '1';
-      cb.addEventListener('change', () => {
-        csrfFetch('/api/app/settings', {
-          method:  'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ [key]: cb.checked }),
-        }).then(r => { if (!r.ok) throw new Error(); showToast(t('admin.settings.saved'), 'success'); })
-          .catch(() => { cb.checked = !cb.checked; showToast(t('toast.error'), 'error'); });
-      });
-    });
-
     // Standard-Host Dropdown (nur bei Flake-Modus)
     const defaultHostRow = document.getElementById('default-host-row');
     const defaultHostSel = document.getElementById('setting-default-host');
@@ -174,96 +172,6 @@ function _loadAdminSettings() {
       updateSectionVisibility();
     }
   }).catch(() => {});
-
-  // Auto-save Checkbox: rebuild_terminal
-  const cbRebuildTerminal = document.getElementById('setting-rebuild-terminal');
-  if (cbRebuildTerminal && !cbRebuildTerminal.dataset.listenerAttached) {
-    cbRebuildTerminal.dataset.listenerAttached = '1';
-    cbRebuildTerminal.addEventListener('change', () => {
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ rebuild_terminal: cbRebuildTerminal.checked }),
-      }).then(() => showToast(t('admin.settings.saved'), 'success'))
-        .catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
-
-  // Auto-save Checkbox: prefetch_dry_run
-  const cbPrefetchDryRun = document.getElementById('setting-prefetch-dry-run');
-  if (cbPrefetchDryRun && !cbPrefetchDryRun.dataset.listenerAttached) {
-    cbPrefetchDryRun.dataset.listenerAttached = '1';
-    cbPrefetchDryRun.addEventListener('change', () => {
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ prefetch_dry_run: cbPrefetchDryRun.checked }),
-      }).then(() => showToast(t('admin.settings.saved'), 'success'))
-        .catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
-
-  // Auto-save Checkbox: rebuild_summary (window "what changed", 2026-12-06)
-  const cbSummary = document.getElementById('setting-rebuild-summary');
-  if (cbSummary && !cbSummary.dataset.listenerAttached) {
-    cbSummary.dataset.listenerAttached = '1';
-    cbSummary.addEventListener('change', () => {
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ rebuild_summary: cbSummary.checked }),
-      }).then(() => showToast(t('admin.settings.saved'), 'success'))
-        .catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
-
-  // Auto-save Checkbox: show_flake_lock + Tree-Reload
-  const cbShowFlakeLock = document.getElementById('setting-show-flake-lock');
-  if (cbShowFlakeLock && !cbShowFlakeLock.dataset.listenerAttached) {
-    cbShowFlakeLock.dataset.listenerAttached = '1';
-    cbShowFlakeLock.addEventListener('change', () => {
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ show_flake_lock: cbShowFlakeLock.checked }),
-      }).then(() => {
-        showToast(t('admin.settings.saved'), 'success');
-        if (!cbShowFlakeLock.checked) Sidebar.clearFlkIfActive();
-        Sidebar.loadTree();
-      }).catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
-
-  // Auto-save: git_sync
-  const cbGitSyncEl = document.getElementById('setting-git-sync');
-  if (cbGitSyncEl && !cbGitSyncEl.dataset.listenerAttached) {
-    cbGitSyncEl.dataset.listenerAttached = '1';
-    cbGitSyncEl.addEventListener('change', () => {
-      _gitSync = cbGitSyncEl.checked;
-      _updateGitStatusOnlyVisibility();
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ git_sync: cbGitSyncEl.checked }),
-      }).then(() => showToast(t('admin.settings.saved'), 'success'))
-        .catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
-
-  // Auto-save: git_status_only
-  const cbGitStatusOnlyEl = document.getElementById('setting-git-status-only');
-  if (cbGitStatusOnlyEl && !cbGitStatusOnlyEl.dataset.listenerAttached) {
-    cbGitStatusOnlyEl.dataset.listenerAttached = '1';
-    cbGitStatusOnlyEl.addEventListener('change', () => {
-      _gitStatusOnly = cbGitStatusOnlyEl.checked;
-      csrfFetch('/api/app/settings', {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ git_status_only: cbGitStatusOnlyEl.checked }),
-      }).then(() => showToast(t('admin.settings.saved'), 'success'))
-        .catch(() => showToast(t('toast.error'), 'error'));
-    });
-  }
 
   // NiCo Tray (N5): the switch reflects the autostart file; without an
   // installed nico-tray (nix run, checkout) it only starts the tray now.
@@ -320,40 +228,6 @@ function _loadAdminSettings() {
 
   // Load config settings from config.json (travels with the config)
   csrfFetch('/api/config/settings').then(r => r.json()).then(data => {
-    // Flake-Update-Toggle (auto-save on change)
-    const toggle = document.getElementById('flake-update-toggle');
-    if (toggle) {
-      toggle.checked = !!data.flake_update_on_rebuild;
-      if (!toggle.dataset.listenerAttached) {
-        toggle.dataset.listenerAttached = '1';
-        toggle.addEventListener('change', () => {
-          csrfFetch('/api/config/settings', {
-            method:  'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ flake_update_on_rebuild: toggle.checked }),
-          }).then(() => showToast(t('admin.settings.saved'), 'success'))
-            .catch(() => showToast(t('toast.error'), 'error'));
-        });
-      }
-    }
-
-    // Fremddatei-Guard-Toggle (config.json, auto-save on change)
-    const fgToggle = document.getElementById('foreign-guard-toggle');
-    if (fgToggle) {
-      fgToggle.checked = data.git_foreign_guard !== false;
-      if (!fgToggle.dataset.listenerAttached) {
-        fgToggle.dataset.listenerAttached = '1';
-        fgToggle.addEventListener('change', () => {
-          csrfFetch('/api/config/settings', {
-            method:  'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ git_foreign_guard: fgToggle.checked }),
-          }).then(() => showToast(t('admin.settings.saved'), 'success'))
-            .catch(() => showToast(t('toast.error'), 'error'));
-        });
-      }
-    }
-
     // Remote: a read-only line with "Set up"; the form is a window
     // (_remoteFlow, 2026-11-25). Push toggles only with a remote.
     csrfFetch('/api/git/remote-status').then(r => r.json()).then(rs => {
@@ -368,33 +242,7 @@ function _loadAdminSettings() {
       // Push-Settings-Sektion einblenden
       const pushRow = document.getElementById('git-push-settings-row');
       if (pushRow) pushRow.classList.remove('hidden');
-      // push_after_rebuild: built from settings_spec.py (_loadSpecSettings)
-      const pas = document.getElementById('push-after-save-toggle');
-      if (pas) pas.checked = !!data.push_after_save;
-      [['push-after-save-toggle', 'push_after_save']].forEach(([id, key]) => {
-        const el = document.getElementById(id);
-        if (el && !el.dataset.listenerAttached) {
-          el.dataset.listenerAttached = '1';
-          el.addEventListener('change', async () => {
-            if (el.checked) {
-              // Schreibzugriff prüfen bevor Auto-Push aktiviert wird
-              const wr = await csrfFetch('/api/git/check-write', { method: 'POST' })
-                .then(r => r.json()).catch(() => null);
-              if (!wr || !wr.ok) {
-                el.checked = false;
-                const code = wr?.error_code || 'UNKNOWN';
-                _showGitPushErrorModal(wr?.raw || '', code);
-                return;
-              }
-            }
-            csrfFetch('/api/config/settings', {
-              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ [key]: el.checked }),
-            }).then(() => showToast(t('admin.settings.saved'), 'success'))
-              .catch(() => showToast(t('toast.error'), 'error'));
-          });
-        }
-      });
+      // push_after_save, push_after_rebuild: built from settings_spec.py
     }).catch(() => {});
 
     // Hosts-Verzeichnis
@@ -411,39 +259,8 @@ function _loadAdminSettings() {
 
     // Panel-Default
     Sidebar.setPanelDefault(data.panel_default);
-    // Panel | text mode | pro (2026-12-15; a switch "text mode" before).
-    const panelDefaultSelect = document.getElementById('panel-default-select');
-    if (panelDefaultSelect) {
-      panelDefaultSelect.value = ['r', 'x'].includes(data.panel_default) ? data.panel_default : 'p';
-      if (!panelDefaultSelect.dataset.listenerAttached) {
-        panelDefaultSelect.dataset.listenerAttached = '1';
-        panelDefaultSelect.addEventListener('change', async () => {
-          const newVal = panelDefaultSelect.value;
-          // Into or out of pro mode the layout changes: save what is open
-          // first, then show the open file again in the new mode.
-          const ok = await Sidebar.saveActive({ toast: false });
-          if (!ok) {
-            panelDefaultSelect.value = Sidebar.getPanelDefault();
-            showToast(t('toast.error'), 'error');
-            return;
-          }
-          try {
-            const res = await csrfFetch('/api/config/settings', {
-              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ panel_default: newVal }),
-            });
-            if (!res.ok) throw new Error();
-          } catch {
-            panelDefaultSelect.value = Sidebar.getPanelDefault();
-            showToast(t('toast.error'), 'error');
-            return;
-          }
-          Sidebar.setPanelDefault(newVal);
-          await Sidebar.reloadActive();
-          showToast(t('admin.settings.saved'), 'success');
-        });
-      }
-    }
+    // The select itself is built from settings_spec.py
+    // (before: save_open, after: reload_editor).
   }).catch(() => {});
 }
 

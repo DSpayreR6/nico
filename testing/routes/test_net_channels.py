@@ -88,7 +88,7 @@ js = (ROOT / "nico/static/js/sidebar.js").read_text(encoding="utf-8")
 check("keine Kopie in sidebar.js", "FALLBACK_NIXOS_CHANNELS" not in js
       and not re.search(r"'nixos-\d\d\.\d\d'", js))
 html = (ROOT / "nico/templates/index.html").read_text(encoding="utf-8")
-check("Schalter in den Einstellungen", 'data-host-read-setting="read_net_channels"' in html)
+check("Schalter in den Einstellungen", '{{ setting_row("read_net_channels") }}' in html)
 check("Knopf unter der Auswahl", 'id="flake-channel-net-btn"' in html)
 
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not FAILS else f"{len(FAILS)} FEHLGESCHLAGEN: {FAILS}"))

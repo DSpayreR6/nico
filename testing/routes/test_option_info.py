@@ -176,7 +176,7 @@ check("ERR_OPT_NOT_LOCAL", code == 502 and d.get("error") == optionlist.ERR_NOT_
 mode["fail"] = None
 
 print("\n8. Oberfläche")
-check("Schalter in den Einstellungen", 'data-host-read-setting="read_host_options"' in page)
+check("Schalter in den Einstellungen", 'data-setting="read_host_options"' in page)
 check("optioninfo.js geladen", "/static/js/optioninfo.js" in page)
 
 print("\n9. Pfad zerlegen")
