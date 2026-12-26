@@ -2897,6 +2897,77 @@ class Banner(Horizontal):
     a line with an optional button and ✕."""
 
 
+class ConfigManager(ModalScreen[tuple | None]):
+    """configs.js openConfigManager: the own config on top, set apart, the
+    others below; per row Öffnen / Als eigene festlegen / Entfernen.
+    Answers (action, entry), ('add', None) or None."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, configs: list) -> None:
+        super().__init__()
+        self.configs = configs
+
+    def _rows(self, entries):
+        for e in entries:
+            i = self.configs.index(e)
+            label = f"[b]{escape_markup(e.get('name') or '')}[/b]"
+            if e.get("active"):
+                label += f" [reverse $accent] {escape_markup(DE['cfgmgr.isOpen'])} [/]"
+            label += f"\n[$text-muted]{escape_markup(e.get('path') or '')}[/]"
+            if not e.get("exists"):
+                label += f"\n[$error]{escape_markup(DE['cfgmgr.missing'])}[/]"
+            with Horizontal(classes="lg-row" + (" cm-active" if e.get("active") else "")):
+                yield Static(label, classes="lg-what")
+                if not e.get("active") and e.get("exists"):
+                    yield Button(DE["cfgmgr.open"], id=f"open-{i}", classes="small", variant="primary")
+                if e.get("active") and not e.get("own") and e.get("exists"):
+                    yield Button(DE["cfgmgr.makeOwn"], id=f"own-{i}", classes="small")
+                if not e.get("active") and not e.get("own"):
+                    yield Button(DE["cfgmgr.remove"], id=f"remove-{i}", classes="small", variant="error")
+
+    def compose(self) -> ComposeResult:
+        own = [e for e in self.configs if e.get("own")]
+        others = [e for e in self.configs if not e.get("own")]
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["cfgmgr.title"], classes="dialog-title")
+            with VerticalScroll(id="cm-body"):
+                yield Static(f"[b $accent]{escape_markup(DE['cfgmgr.ownHead'])}[/]\n"
+                             f"[$text-muted]ⓘ {escape_markup(DE['cfgmgr.ownInfo'])}[/]")
+                with Vertical(classes="vr-card cm-own"):
+                    if own:
+                        yield from self._rows(own)
+                    else:
+                        yield Static(escape_markup(DE["cfgmgr.noOwn"]), classes="hint")
+                yield Static(f"[b $accent]{escape_markup(DE['cfgmgr.otherHead'])}[/]\n"
+                             f"[$text-muted]ⓘ {escape_markup(DE['cfgmgr.otherInfo'])}[/]")
+                if others:
+                    yield from self._rows(others)
+                else:
+                    yield Static(escape_markup(DE["cfgmgr.noOther"]), classes="hint")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.close"], id="close")
+                yield Button(DE["cfgmgr.add"], id="add", variant="primary")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#cm-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#cm-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid == "close":
+            self.dismiss(None)
+        elif bid == "add":
+            self.dismiss(("add", None))
+        else:
+            act, i = bid.rsplit("-", 1)
+            self.dismiss((act, self.configs[int(i)]))
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
 class ViewerText(TextArea):
     """Read-only text where Ctrl+A selects everything (TextArea's own
     Ctrl+A goes to the line start, F7 is taken by the app)."""
@@ -3817,7 +3888,7 @@ MENUS["nixos"] = [("save", DE["header.nixosSave"]), ("validate", DE["header.nixo
                   ("diff", DE["header.nixosDiff"])]
 MENUS["tools"] = [("reload", DE["tools.reload"]), ("settype", DE["tools.setType"]),
                   ("brixinsert", DE["tools.brixInsert"]), ("brix", "Nix-Brix …"),
-                  ("configs", "Config-Verwaltung")]
+                  ("configs", DE["header.cfgMgr"])]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
 FIELDS.update({f[0]: f for sub in fl_sections().values()
@@ -4272,6 +4343,9 @@ class NicoTerminal(App):
     #gg-body, #hy-body, #lf-body, #hw-body { height: auto; }
     #hw-new-row { height: auto; }
     Aborted { align: center middle; }
+    #cm-body { height: auto; }
+    .cm-own { padding: 0 1; }
+    .cm-active .lg-what { text-style: bold; }
     #ab-box { width: 80; height: auto; border: round $panel-lighten-2; padding: 1 2; }
     #wc-result { height: auto; max-height: 8; }
     #ff-list { height: auto; max-height: 20; }
@@ -4464,6 +4538,7 @@ class NicoTerminal(App):
         except ApiError:
             st = {}
         self.status = st
+        self._refresh_title()
         job = self.client.request("GET", "/api/rebuild/status").get("job") or {}
         self.owns_tree = bool(job) and job.get("mode") != "dryrun" and \
             bool(job.get("running") or not job.get("acked"))
@@ -4621,10 +4696,127 @@ class NicoTerminal(App):
         self._boot()
 
     async def _config_manager(self) -> None:
-        self.notify("Config-Verwaltung: kommt als Nächstes.")
+        """configs.js openConfigManager."""
+        while True:
+            st = self.client.request("GET", "/api/configs")
+            if not isinstance(st.get("configs"), list):
+                self.notify(DE["toast.error"], severity="error")
+                return
+            pick = await self._ask(ConfigManager(st["configs"]))
+            if pick is None:
+                return
+            act, e = pick
+            if act == "add":
+                if not await self._may_leave():
+                    continue
+                kind = await self._ask(Choice(DE["cfgmgr.title"], DE["cfgmgr.addAsk"], [
+                    ("cancel", DE["dialog.cancel"]), ("own", DE["cfgmgr.addForOwn"]),
+                    ("other", DE["cfgmgr.addForOther"])]))
+                if kind in (None, "cancel"):
+                    continue
+                # Vorläufig: the assistant is the next step in the terminal.
+                await self._ask(Dialog(DE["cfgmgr.title"],
+                                       "Der Einrichtungs-Assistent kommt im Terminal als "
+                                       "Nächstes. Bis dahin bitte im Browser einrichten.",
+                                       cancel=None))
+                continue
+            if act == "open":
+                if await self._switch_config(e["path"], bool(e.get("own"))):
+                    return
+            elif act == "own":
+                if await self._make_own(e):
+                    return
+            elif act == "remove":
+                if await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(tr(
+                        "cfgmgr.removeAsk", e.get("name"), e.get("path"))), ok=DE["cfgmgr.remove"])):
+                    r = self.client.request("POST", "/api/configs/remove", {"path": e["path"]})
+                    if r.get("error"):
+                        self.notify(t_err(r["error"]) or DE["toast.error"], severity="error")
+
+    async def _may_leave(self) -> bool:
+        """Nothing running that a switch would cut, and what is open saved
+        (configs.js: /api/shutdown/check, saveBeforeLeave)."""
+        chk = self.client.request("GET", "/api/shutdown/check")
+        if chk.get("busy"):
+            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(chk["busy"])), cancel=None))
+            return False
+        return await self._save_all_open()
+
+    async def _switch_config(self, path: str, to_own: bool) -> bool:
+        """configs.js _switchConfig."""
+        if not await self._may_leave():
+            return False
+        self.notify(DE["cfgmgr.switching"])
+        r = self.client.request("POST", "/api/configs/switch", {"path": path})
+        if r.get("error"):
+            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(r["error"]) or DE["toast.error"]),
+                                   cancel=None))
+            return False
+        if to_own:
+            await self._offer_etc_retarget()
+        await self._reload_session()
+        return True
+
+    async def _offer_etc_retarget(self) -> None:
+        """configs.js _offerEtcRetarget: /etc/nixos points elsewhere."""
+        st = self.client.request("GET", "/api/symlink/status")
+        if st.get("status") != "symlink" or st.get("points_to_nico"):
+            return
+        v = await self._ask(Choice(DE["cfgmgr.title"], escape_markup(tr("cfgmgr.etcElsewhere",
+                                                                          st.get("target") or "")),
+                                   [("cancel", DE["admin.adm.moveLater"]),
+                                    ("ok", DE["admin.symlinkRetarget"])]))
+        if v != "ok":
+            return
+        pw = await self._ask(SudoPrompt())
+        if pw is None:
+            return
+        nonce = self.client.request("POST", "/api/sudo/acquire", {"password": pw}).get("nonce")
+        if not nonce:
+            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["toast.error"]), cancel=None))
+            return
+        r = self.client.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
+        if r.get("error"):
+            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(r["error"]) or DE["toast.error"]),
+                                   cancel=None))
 
     async def _make_own(self, entry: dict) -> bool:
-        return False
+        """configs.js _makeOwn: only when it fits this machine."""
+        if not await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(tr("cfgmgr.makeOwnAsk",
+                                                                           entry.get("name"))),
+                                      ok=DE["cfgmgr.makeOwn"])):
+            return False
+        check = lambda: self.client.request("GET", "/api/hardware/check?as_own=1")   # noqa: E731
+        d = check()
+        if d.get("allowed") is False:
+            v = await self._ask(Choice(DE["hostRead.askTitle"], escape_markup(DE["cfgmgr.askHardware"]),
+                                       [("cancel", DE["dialog.cancel"]), ("once", DE["hostRead.once"]),
+                                        ("always", DE["hostRead.release"])]))
+            if v == "once":
+                self.client.read_once.add("read_host_hardware")
+            elif v == "always":
+                if self.client.request("PATCH", "/api/app/settings",
+                                       {"read_host_hardware": True}).get("error"):
+                    self.notify(DE["toast.error"], severity="error")
+                    return False
+            else:
+                return False
+            d = check()
+        if d.get("blocking"):
+            await self._ask(HardwareCheck(self.client, d))
+            d = check()
+        if not d or d.get("allowed") is False or d.get("blocking"):
+            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["cfgmgr.notFitting"]), cancel=None))
+            return False
+        r = self.client.request("POST", "/api/configs/make-own")
+        if r.get("error"):
+            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(r["error"]) or DE["toast.error"]),
+                                   cancel=None))
+            return False
+        await self._offer_etc_retarget()
+        await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["cfgmgr.madeOwn"]), cancel=None))
+        await self._reload_session()
+        return True
 
     # ── Real files and forms (step 5)
     def _load_files(self) -> None:
@@ -5442,7 +5634,13 @@ class NicoTerminal(App):
             return
         self.m("#title", Static).update(
             f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Vorschau – echt: ◆ Kapitel System, Einstellungen (F6)[/]"
-            f"   [$foreground]{self.root} · {self.current_file}[/]{mark}")
+            f"   [$foreground]{self.root} · {self.current_file}[/]{self._role_badge()}{mark}")
+
+    def _role_badge(self) -> str:
+        """configs.js applyConfigRole: the badge beside the directory."""
+        if self.status.get("own_config") is False:
+            return f" [reverse $warning] {escape_markup(DE['cfgmgr.otherBadge'])} [/]"
+        return ""
 
     def _info(self, text: str) -> None:
         self.m("#info", Static).update("ⓘ " + text)
@@ -6226,6 +6424,7 @@ class NicoTerminal(App):
                    "settype": lambda: self.push_screen(SetType(), self._set_type),
                    "brixinsert": lambda: self.run_worker(self._brick_insert()),
                    "brix": lambda: self.run_worker(self._brick_list()),
+                   "configs": lambda: self._f4(self._config_manager),
                    "save": lambda: self._f4(self._commit),
                    "dryrun": lambda: self._f4(self._dry_run),
                    "logs": lambda: self._f4(self._logs),
@@ -6253,6 +6452,8 @@ class NicoTerminal(App):
         items = MENUS["nixos"]
         if self.client is None:
             return [(o, l) for o, l in items if o in ("validate", "rebuild")]
+        if self.status.get("own_config") is False:
+            items = [("!rebuild", l) if o == "rebuild" else (o, l) for o, l in items]
         try:
             sync = self.client.settings("machine").get("git_sync") is not False
         except ApiError:
