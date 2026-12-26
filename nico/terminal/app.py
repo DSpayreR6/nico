@@ -809,6 +809,157 @@ class Dialog(ModalScreen[bool]):
         self.dismiss(False)
 
 
+def t_or(key, fallback, *args) -> str:
+    """core.js tOr: the text of `key` with {0}.. filled in, else the fallback."""
+    raw = DE.get(key) if key else None
+    if not raw or raw == "__TODO__":
+        return fallback or ""
+    for i, a in enumerate(args):
+        raw = raw.replace("{" + str(i) + "}", str(a))
+    return raw
+
+
+class HostPicker(ModalScreen[str | None]):
+    """rebuild.js _showHostPicker."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, hosts: list[str], title: str = "", allow_all: bool = False,
+                 default: str | None = None) -> None:
+        super().__init__()
+        self.hosts, self.t, self.allow_all, self.default = hosts, title, allow_all, default
+
+    def compose(self) -> ComposeResult:
+        opts = ([(DE["flake.allHosts"], "__all__")] if self.allow_all else []) + \
+            [(h, h) for h in self.hosts]
+        values = [v for _l, v in opts]
+        with Vertical(classes="dialog"):
+            yield Label(self.t or DE["flake.pickHost"], classes="dialog-title")
+            yield Static(DE["flake.pickHostInfo"], classes="dialog-body")
+            yield Select(opts, allow_blank=False, id="hp-sel",
+                         value=self.default if self.default in values else values[0])
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["unsaved.cancel"], id="cancel")
+                yield Button(DE["flake.pickHostOk"], id="ok", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(self.query_one("#hp-sel", Select).value if event.button.id == "ok"
+                     else None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ValidationResults(ModalScreen[bool]):
+    """admin.js _showValidationResults / showValidationGate: one card per
+    finding ("Hinweis N von M"); as a gate red first, the notice on top and
+    the force button below everything. True only for the force button."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    ICON = {"error": ("✖", "$error"), "warning": ("⚠", "$warning"), "info": ("ⓘ", "$accent")}
+
+    def __init__(self, findings: list[dict], sec_params, client, gate: bool = False,
+                 mode: str = "switch", open_settings=None) -> None:
+        super().__init__()
+        if gate:
+            rank = {"error": 0, "warning": 1, "info": 2}
+            findings = sorted(findings, key=lambda f: rank.get(f.get("severity"), 3))
+        self.findings, self.sec_params, self.client = findings, sec_params, client
+        self.gate, self.mode, self.open_settings = gate, mode, open_settings
+
+    def compose(self) -> ComposeResult:
+        n = len(self.findings)
+        with Vertical(classes="dialog wide validation"):
+            yield Label(DE["admin.validation.resultsTitle"], classes="dialog-title")
+            with VerticalScroll(id="vr-body"):
+                if self.gate:
+                    errors = sum(1 for f in self.findings if f.get("severity") == "error")
+                    key = "validator.gate.noticeDryRun" if self.mode == "dryrun" \
+                        else "validator.gate.noticeBuild"
+                    yield Static(DE[key].replace("{0}", str(errors)), classes="vr-notice")
+                if not n:
+                    yield Static(f"[$success]{escape_markup(DE['admin.validation.noFindings'])}[/]")
+                for i, f in enumerate(self.findings):
+                    icon, color = self.ICON.get(f.get("severity"), ("ⓘ", "$text"))
+                    counter = t_or("admin.validation.findingCounter", f"Hinweis {i + 1} von {n}",
+                                   i + 1, n)
+                    msg = t_or(f.get("message_key"), f.get("message"),
+                               *self.sec_params(f.get("params")))
+                    detail = t_or(f.get("detail_key"), f.get("detail"),
+                                  *self.sec_params(f.get("detail_params")))
+                    with Vertical(classes="vr-card"):
+                        yield Static(f"[{color}]{icon}[/] [b]{escape_markup(counter)}[/b]\n"
+                                     f"{escape_markup(msg)}"
+                                     + (f"\n[$text-muted]{escape_markup(detail)}[/]"
+                                        if detail else ""))
+                        kind = self._read_kind(f)
+                        if kind:
+                            with Horizontal(classes="vr-actions", id=f"vr-read-{i}"):
+                                yield Button(DE["hostRead.once"], id=f"once-{i}",
+                                             classes="small")
+                                yield Button(DE["hostRead.release"], id=f"always-{i}",
+                                             classes="small")
+                        elif f.get("rule_id") == "git_missing_gitignore" and self.open_settings:
+                            with Horizontal(classes="vr-actions"):
+                                yield Button(DE["admin.gitignore.goToSettings"],
+                                             id="go-settings", classes="small")
+                if self.gate:
+                    force = DE["validator.gate.forceDryRun" if self.mode == "dryrun"
+                               else "validator.gate.forceBuild"]
+                    with Horizontal(classes="dialog-buttons"):
+                        yield Button(DE["validator.gate.cancel"], id="cancel")
+                        yield Button(force, id="force", variant="error")
+            if not self.gate:
+                with Horizontal(classes="dialog-buttons"):
+                    yield Button(DE["brix.closeBtn"], id="cancel", variant="primary")
+
+    def on_mount(self) -> None:
+        self._fit()
+
+    def on_resize(self) -> None:
+        self._fit()
+
+    def _fit(self) -> None:
+        # The list scrolls, the buttons stay visible in any window size
+        # (dialogs on small screens): .dialog is at most 80 %, and frame,
+        # title and buttons take about 11 rows.
+        self.query_one("#vr-body").styles.max_height = max(4, int(self.size.height * 0.8) - 11)
+
+    @staticmethod
+    def _read_kind(f: dict) -> str | None:
+        if f.get("rule_id") != "host_read_off":
+            return None
+        return {"validator.f.host_read_off_hardware": "read_host_hardware",
+                "validator.f.host_read_off_generations": "read_host_generations"}.get(
+            f.get("message_key"), "read_host_validator")
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid in ("cancel", "force"):
+            self.dismiss(bid == "force")
+            return
+        if bid == "go-settings":
+            self.dismiss(False)
+            self.open_settings()
+            return
+        once = bid.startswith("once-")
+        i = int(bid.split("-")[1])
+        kind = self._read_kind(self.findings[i])
+        if once:
+            self.client.read_once.add(kind)
+        else:
+            try:
+                self.client.save_setting("machine", kind, True)
+            except ApiError:
+                self.app.notify(DE["toast.error"], severity="error")
+                return
+        row = self.query_one(f"#vr-read-{i}")
+        await row.remove_children()
+        await row.mount(Static(DE["hostRead.releasedOnce" if once else "hostRead.released"],
+                               classes="hint"))
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
 class RebuildDialog(ModalScreen[None]):
     """Fake rebuild monitor: lines arrive one by one, Close only at the end."""
     LINES = [
@@ -2017,6 +2168,11 @@ class NicoTerminal(App):
     #panel-row { height: 3; }
     #panel-toggle-label { padding: 1 1 0 1; }
     .brick-edit { width: 100; }
+    .validation { width: 100; }
+    #vr-body { height: auto; }
+    .vr-card { height: auto; border-left: thick $panel; padding: 0 1; margin-bottom: 1; }
+    .vr-notice { color: $error; margin-bottom: 1; }
+    .vr-actions { height: auto; }
     #be-text { height: 16; }
     #rs-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
     #rawbox { height: 1fr; border: round $panel-lighten-2; }
@@ -4351,11 +4507,82 @@ class NicoTerminal(App):
         self.push_screen(Dialog("Änderungen verwerfen?", changes, ok="Verwerfen"), done)
 
     def _validate(self) -> None:
-        msg = "✓ 14 Regeln geprüft, keine Fehler.\n\n" \
-              "Hinweis: generations älter als 90 Tage, aber kein automatisches Aufräumen."
-        if not self.values.get("nix_gc", True):
-            msg += "\n⚠ Aufräumen ist aus."
-        self.push_screen(Dialog("Prüfen (Validator)", msg, ok="OK", cancel=None))
+        if self.client is None:
+            self.push_screen(Dialog("Prüfen (Validator)", "Entwurf: kein Server.",
+                                    ok="OK", cancel=None))
+            return
+        self.run_worker(self._run_validation())
+
+    def _sec_params(self, params) -> list:
+        """core.js secParams: section codes in a parameter by name."""
+        self._sec_label("HEAD")                       # loads the table once
+        out = []
+        for p in params or []:
+            parts = str(p).split(", ")
+            if all(x in self.sec_names or x.startswith(self.sec_host_prefix) for x in parts):
+                out.append(", ".join(f'"{self._sec_label(x)}"' for x in parts))
+            else:
+                out.append(p)
+        return out
+
+    def _flake_hosts(self) -> dict:
+        """rebuild.js _fetchFlakeHosts."""
+        try:
+            d = self.client.get("/api/flake/hosts")
+        except ApiError:
+            return {"flake_mode": False, "hosts": []}
+        if d.get("flake_mode") and not d.get("hosts") and d.get("build_hosts"):
+            d["hosts"] = d["build_hosts"]
+        d["hosts"] = [h["name"] if isinstance(h, dict) else h for h in d.get("hosts") or []]
+        return d
+
+    async def _save_all_open(self) -> bool:
+        """Everything open on disk first, a refused save stops (admin.js
+        runValidation: saveActive, flakeSave, _autoSave, _writeNix - in the
+        terminal one file is open, and its save writes the .nix)."""
+        if self.raw is not None and not self._raw_dirty():
+            return True
+        if self.form is None and self.hm is None and self.fl is None and self.raw is None:
+            return True
+        return await self._save_active_quiet()
+
+    async def _save_active_quiet(self) -> bool:
+        if self.raw is not None:
+            return await self._save_raw()
+        if self.fl is not None:
+            return await self._fl_save()
+        if self.hm is not None:
+            if self.hm_timer is not None:
+                self._hm_flush()
+            elif self.hm_pending is not None:
+                self._hm_save()
+            return not self.hm_failed
+        if self._real_changes() or self.file_type == "co":
+            return await self._write_form()
+        return True
+
+    async def _run_validation(self) -> None:
+        """admin.js runValidation."""
+        if not await self._save_all_open():
+            return
+        host = None
+        info = self._flake_hosts()
+        if info.get("flake_mode"):
+            if len(info["hosts"]) > 1:
+                host = await self._ask(HostPicker(info["hosts"]))
+                if host is None:
+                    return
+            elif len(info["hosts"]) == 1:
+                host = info["hosts"][0]
+        d = self.client.request("POST", "/api/validate", {"host": host})
+        if not isinstance(d.get("findings"), list):
+            await self._ask(Dialog(DE["admin.validation.resultsTitle"],
+                                   DE["validator.checkFailed"].replace(
+                                       "{0}", t_err(d.get("error")) or "HTTP"),
+                                   ok="OK", cancel=None))
+            return
+        self.push_screen(ValidationResults(d["findings"], self._sec_params, self.client,
+                                           open_settings=self.action_settings))
 
     def _rebuild(self) -> None:
         if self.values != self.saved:
