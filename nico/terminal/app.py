@@ -49,6 +49,14 @@ LANG = _lang.choose()
 T = _lang.load(LANG)
 LANG_TITLE = "Sprache / Language"     # index.html lang-current-btn, in two languages there too
 
+
+def tf(key: str, *args) -> str:
+    """core.js t(key, ...args): the text with {0}, {1} … filled in."""
+    text = T[key]
+    for i, a in enumerate(args):
+        text = text.replace("{%d}" % i, str(a))
+    return text
+
 # ── Colours: read from NiCo's own theme file, as the web interface does ─────
 THEME_FILE = (pathlib.Path(__file__).resolve().parents[2]
               / "nico/static/themes/adwaita-dark/theme.toml")
@@ -72,113 +80,102 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
     # Real since step 5 (2026-12-26): the fields of the web panel's section
     # SYST, read and written through the server (REAL_FIELDS). The labels
     # are the web's (de.json); the others are still samples.
-    "System": {
-        "Grundeinstellungen": [
-            ("hostname", "Hostname", "text", "nix-desktop",
-             "Name des Rechners im Netzwerk (networking.hostName).", None),
-            ("state_version", "System-State-Version", "text", "25.11",
-             "Version, mit der das System installiert wurde. Nicht ändern, "
-             "wenn man nicht weiß, warum (system.stateVersion).", None),
-            ("nix_args", "Modulargumente", "text", "config, pkgs, lib",
-             "Die Argumente im Kopf der Datei, etwa config, pkgs, lib.", None),
+    T["sec.system"]: {
+        T["term.sub.basic"]: [
+            ("hostname", T["field.hostname"], "text", "nix-desktop",
+             T["term.info.hostname"], None),
+            ("state_version", T["field.stateVersion"], "text", "25.11",
+             T["term.info.state_version"], None),
+            ("nix_args", T["field.nixArgs"], "text", "config, pkgs, lib",
+             T["term.info.nix_args"], None),
         ],
     },
     # Real (2026-12-26): the web section I18N. The choices are the web's,
     # read from its template (template_options) - one list, not two.
-    "Lokalisierung": {
-        "Sprache & Tastatur": [
-            ("timezone", "Zeitzone", "select", "Europe/Berlin",
-             "Zeitzone des Systems (time.timeZone).", "tpl:timezone"),
-            ("locale", "Systemsprache", "select", "de_DE.UTF-8",
-             "Sprache des NixOS-Systems – nicht die Sprache von NiCo "
-             "(i18n.defaultLocale).", "tpl:locale"),
-            ("keyboard_layout", "Tastaturlayout (xkb)", "select", "de",
-             "Tastaturbelegung der grafischen Oberfläche "
-             "(services.xserver.xkb.layout).", "tpl:keyboard_layout"),
-            ("keyboard_console", "Konsolen-Layout", "select", "de",
-             "Tastaturbelegung der Textkonsole (console.keyMap).", "tpl:keyboard_console"),
-            ("extra_locale", "Erweiterte Locale-Einstellungen (LC_*)", "select", "",
-             "Eine Locale für alle LC_*-Felder (i18n.extraLocaleSettings) – "
-             "aus: es gilt die Systemsprache.", "tpl:extra_locale"),
+    T["sec.localization"]: {
+        T["term.sub.langKeyboard"]: [
+            ("timezone", T["field.timezone"], "select", "Europe/Berlin",
+             T["term.info.timezone"], "tpl:timezone"),
+            ("locale", T["field.locale"], "select", "de_DE.UTF-8",
+             T["term.info.locale"], "tpl:locale"),
+            ("keyboard_layout", T["field.keyboardLayout"], "select", "de",
+             T["term.info.keyboard_layout"], "tpl:keyboard_layout"),
+            ("keyboard_console", T["field.keyboardConsole"], "select", "de",
+             T["term.info.keyboard_console"], "tpl:keyboard_console"),
+            ("extra_locale", T["field.extraLocale"], "select", "",
+             T["term.info.extra_locale"], "tpl:extra_locale"),
         ],
     },
     # Real (2026-12-26): the web section BOOT. EFI and limit rows only with
     # a boot loader, the manual kernel only with "Manuell", the theme only
     # with Plymouth - as the web unfolds them (_sync_rows).
-    "Boot": {
-        "Bootloader": [
-            ("boot_loader", "Bootloader", "select", "systemd-boot",
-             "Programm, das beim Einschalten das System startet.", "tpl:boot_loader"),
-            ("boot_efi_can_touch", "EFI-Variablen schreibbar", "switch", True,
-             "Der Bootloader darf die EFI-Einträge ändern "
-             "(boot.loader.efi.canTouchEfiVariables).", None),
-            ("boot_efi_mount_point", "EFI-Mountpunkt", "text", "/boot",
-             "Wo die EFI-Partition eingehängt ist (boot.loader.efi.efiSysMountPoint).", None),
-            ("boot_config_limit_enabled", "Einträge begrenzen", "switch", True,
-             "Nur so viele generations im Bootmenü (…configurationLimit).", None),
-            ("boot_config_limit", "Max. Konfigurationen", "number", 5,
-             "Zahl der Einträge im Bootmenü – gilt mit „Einträge begrenzen“.", None),
+    T["sec.boot"]: {
+        T["field.bootLoader"]: [
+            ("boot_loader", T["field.bootLoader"], "select", "systemd-boot",
+             T["term.info.boot_loader"], "tpl:boot_loader"),
+            ("boot_efi_can_touch", T["field.bootCanTouch"], "switch", True,
+             T["term.info.boot_efi_can_touch"], None),
+            ("boot_efi_mount_point", T["field.bootEfiMount"], "text", "/boot",
+             T["term.info.boot_efi_mount_point"], None),
+            ("boot_config_limit_enabled", T["term.label.boot_config_limit_enabled"], "switch", True,
+             T["term.info.boot_config_limit_enabled"], None),
+            ("boot_config_limit", T["field.bootConfigLimit"], "number", 5,
+             T["term.info.boot_config_limit"], None),
         ],
-        "Kernel": [
-            ("boot_kernel", "Kernel", "select", "lts",
-             "LTS ist der Standard des Channels; Neuester kann mit NVIDIA, "
-             "VirtualBox oder ZFS Probleme machen (boot.kernelPackages).", "tpl:boot_kernel"),
-            ("boot_kernel_manual", "Kernel von Hand", "text", "",
-             "Nur bei Kernel = Manuell: 6.12, linuxPackages_6_12, linuxPackages_zen.", None),
-            ("boot_kernel_params", "Kernel-Parameter", "text", "",
-             'Zum Beispiel "quiet" "splash" (boot.kernelParams).', None),
-            ("plymouth_enabled", "Plymouth (Bootsplash)", "switch", False,
-             "Grafischer Startbildschirm (boot.plymouth.enable).", None),
-            ("plymouth_theme", "Theme", "text", "",
-             'Zum Beispiel "breeze" – gilt mit Plymouth (boot.plymouth.theme).', None),
+        T["field.kernel"]: [
+            ("boot_kernel", T["field.kernel"], "select", "lts",
+             T["term.info.boot_kernel"], "tpl:boot_kernel"),
+            ("boot_kernel_manual", T["term.label.boot_kernel_manual"], "text", "",
+             T["term.info.boot_kernel_manual"], None),
+            ("boot_kernel_params", T["field.kernelParams"], "text", "",
+             T["term.info.boot_kernel_params"], None),
+            ("plymouth_enabled", T["field.plymouth"], "switch", False,
+             T["term.info.plymouth_enabled"], None),
+            ("plymouth_theme", T["field.plymouthTheme"], "text", "",
+             T["term.info.plymouth_theme"], None),
         ],
     },
     # Real (2026-12-26): the web section DESK. "Mehrere …" shows a switch
     # per desktop, the login screen and - GNOME and KDE together - the SSH
     # password prompt, as the web unfolds them (form.js syncDesktopChoice).
     # Left out for now: the GNOME tray hint, its button adds a package.
-    "Desktop": {
-        "Oberfläche": [
-            ("desktop_environment", "Desktop-Umgebung", "select", "kde",
-             "Die grafische Oberfläche; „Mehrere …“ für mehr als eine.",
+    T["sec.desktop"]: {
+        T["term.sub.desktopUi"]: [
+            ("desktop_environment", T["field.desktopEnv"], "select", "kde",
+             T["term.info.desktop_environment"],
              "tpl:desktop_environment"),
         ] + [(f"de_{d}", label, "switch", False,
-              "Bei „Mehrere …“: diese Oberfläche mit installieren.", None)
+              T["term.info.de_multi"], None)
              for d, label in (("gnome", "GNOME"), ("kde", "KDE Plasma 6"),
                               ("xfce", "XFCE"), ("cinnamon", "Cinnamon"),
                               ("cosmic", "COSMIC"), ("i3", "i3 (X11)"),
                               ("sway", "Sway (Wayland)"), ("hyprland", "Hyprland (Wayland)"))] + [
-            ("display_manager", "Anmeldebildschirm", "select", "",
-             "Welcher Anmeldebildschirm startet – vorbelegt mit dem der ersten "
-             "gewählten Oberfläche, bis du selbst wählst.", "tpl:display_manager"),
-            ("ssh_askpass", "SSH-Passwortabfrage", "select", "",
-             "GNOME und KDE bringen beide eine mit; NixOS braucht genau eine "
-             "(programs.ssh.askPassword).", "tpl:ssh_askpass"),
-            ("autologin_user", "Auto-Login Benutzer", "text", "",
-             "Leer = aus (services.displayManager.autoLogin).", None),
+            ("display_manager", T["field.displayManager"], "select", "",
+             T["term.info.display_manager"], "tpl:display_manager"),
+            ("ssh_askpass", T["field.sshAskpass"], "select", "",
+             T["term.info.ssh_askpass"], "tpl:ssh_askpass"),
+            ("autologin_user", T["field.autologin"], "text", "",
+             T["term.info.autologin_user"], None),
         ],
     },
     # Real (2026-12-26): the web section NETW. The port fields only with
     # their switch on, as in the web (_sync_rows).
-    "Netzwerk": {
-        "Netzwerk & Firewall": [
-            ("networkmanager", "NetworkManager", "switch", True,
-             "Netzwerk über NetworkManager (networking.networkmanager.enable).", None),
-            ("ssh", "SSH-Server", "switch", False,
-             "Anmelden über das Netz (services.openssh.enable).", None),
-            ("firewall_disable", "Firewall deaktivieren", "switch", False,
-             "Schaltet die Firewall ganz ab (networking.firewall.enable = false).", None),
-            ("firewall_tcp_enable", "TCP-Ports freigeben", "switch", True,
-             "Eingehende Verbindungen auf diesen TCP-Ports erlauben "
-             "(networking.firewall.allowedTCPPorts).", None),
-            ("firewall_tcp_ports", "TCP-Ports", "text", "22",
-             "Leerzeichen-getrennt, z. B. 22 80 443 – gilt nur mit "
-             "„TCP-Ports freigeben“.", None),
-            ("firewall_udp_enable", "UDP-Ports freigeben", "switch", False,
-             "Eingehende Verbindungen auf diesen UDP-Ports erlauben "
-             "(networking.firewall.allowedUDPPorts).", None),
-            ("firewall_udp_ports", "UDP-Ports", "text", "",
-             "Leerzeichen-getrennt – gilt nur mit „UDP-Ports freigeben“.", None),
+    T["sec.network"]: {
+        T["term.sub.netFirewall"]: [
+            ("networkmanager", T["field.networkmanager"], "switch", True,
+             T["term.info.networkmanager"], None),
+            ("ssh", T["field.ssh"], "switch", False,
+             T["term.info.ssh"], None),
+            ("firewall_disable", T["field.firewallDisable"], "switch", False,
+             T["term.info.firewall_disable"], None),
+            ("firewall_tcp_enable", T["field.firewallTcpEnable"], "switch", True,
+             T["term.info.firewall_tcp_enable"], None),
+            ("firewall_tcp_ports", T["term.label.firewall_tcp_ports"], "text", "22",
+             T["term.info.firewall_tcp_ports"], None),
+            ("firewall_udp_enable", T["field.firewallUdpEnable"], "switch", False,
+             T["term.info.firewall_udp_enable"], None),
+            ("firewall_udp_ports", T["term.label.firewall_udp_ports"], "text", "",
+             T["term.info.firewall_udp_ports"], None),
         ],
     },
     # Real (2026-12-26): the web section NIXS. Left out for now: the
@@ -186,104 +183,101 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
     # turns the config into a flake.
     # Real (2026-12-26): the web section USER - one card per user (users.js),
     # the first one is the form's primary user, the others extra_users.
-    "Benutzer": {
-        "Benutzer": [
-            ("users", "Benutzer", "users", [],
-             "Benutzerkonten (users.users): je Karte ein Benutzer.", None),
-            ("guest_user", "Gastzugang aktivieren", "switch", False,
-             "Legt Benutzer 'gast' ohne Passwort an, kein sudo.", None),
+    T["sec.user"]: {
+        T["sec.user"]: [
+            ("users", T["sec.user"], "users", [],
+             T["term.info.users"], None),
+            ("guest_user", T["field.guestUser"], "switch", False,
+             T["term.info.guest_user"], None),
         ],
     },
     # Real (2026-12-26): the web section HOME - the HM files of hm_dir
     # (form.js loadHmFileList) and the home-manager module options.
-    "Home Manager": {
-        "Home Manager": [
-            ("hm_files", "HM-Dateien", "hmfiles", [],
-             "Die Home-Manager-Dateien der Config (hm_dir), eine je Benutzer.", None),
-            ("hm_use_global_pkgs", "useGlobalPkgs", "switch", False,
+    T["sec.homeManager"]: {
+        T["sec.homeManager"]: [
+            ("hm_files", T["term.label.hm_files"], "hmfiles", [],
+             T["term.info.hm_files"], None),
+            ("hm_use_global_pkgs", T["hm.useGlobalPkgs"], "switch", False,
              "home-manager.useGlobalPkgs", None),
-            ("hm_use_user_packages", "useUserPackages", "switch", False,
+            ("hm_use_user_packages", T["hm.useUserPackages"], "switch", False,
              "home-manager.useUserPackages", None),
             ("hm_plasma_manager", "plasma-manager", "switch", False,
              "home-manager.sharedModules: plasma-manager", None),
-            ("hm_shared_modules_extra", "Weitere Module", "textarea", "",
-             "home-manager.sharedModules, eine pro Zeile.", None),
+            ("hm_shared_modules_extra", T["hm.sharedModulesExtra"], "textarea", "",
+             T["term.info.hm_shared_modules_extra"], None),
         ],
     },
     # Real (2026-12-26): the web section PROG - switches, AppImage and
     # Firefox details, Flatpak remotes and the package list with search.
-    "Programme": {
-        "Programme": [
-            ("allowUnfree", "Unfree Pakete erlauben", "switch", False,
-             "Pakete mit nicht-freier Lizenz erlauben (nixpkgs.config.allowUnfree).", None),
-            ("steam", "Steam", "switch", False, "programs.steam.enable", None),
-            ("appimage", "AppImage-Support", "switch", False,
-             "AppImages direkt starten (programs.appimage + binfmt).", None),
-            ("appimage_libs", "Zusätzliche Bibliotheken", "text", "",
-             "Paketnamen, kommagetrennt – für AppImages, die mit „cannot open "
-             "shared object file“ abbrechen.", None),
-            ("firefox", "Firefox", "switch", False, "programs.firefox.enable", None),
-            ("firefox_lang_packs", "Sprachpakete", "text", "",
-             "Kommagetrennt, z. B. de, en-US (programs.firefox.languagePacks).", None),
-            ("firefox_prefs", "Einstellungen", "textarea", "",
-             'Eine pro Zeile: "schlüssel" = "wert" (programs.firefox.preferences).', None),
-            ("flatpak_enable", "Flatpak", "switch", False, "services.flatpak.enable", None),
-            ("flatpak_remotes", "Remotes", "remotes", [],
-             "Quellen für Flatpak-Apps: Name und Adresse.", None),
-            ("packages", "Pakete", "packages", [],
-             "environment.systemPackages – Leertaste schaltet ein/aus, ✕ entfernt.", None),
+    T["sec.packages"]: {
+        T["sec.packages"]: [
+            ("allowUnfree", T["field.allowUnfree"], "switch", False,
+             T["term.info.allowUnfree"], None),
+            ("steam", T["field.steam"], "switch", False, "programs.steam.enable", None),
+            ("appimage", T["field.appimage"], "switch", False,
+             T["term.info.appimage"], None),
+            ("appimage_libs", T["field.appimageLibs"], "text", "",
+             T["term.info.appimage_libs"], None),
+            ("firefox", T["field.firefox"], "switch", False, "programs.firefox.enable", None),
+            ("firefox_lang_packs", T["field.firefoxLangPacks"], "text", "",
+             T["term.info.firefox_lang_packs"], None),
+            ("firefox_prefs", T["field.firefoxPrefs"], "textarea", "",
+             T["term.info.firefox_prefs"], None),
+            ("flatpak_enable", T["field.flatpak"], "switch", False, "services.flatpak.enable", None),
+            ("flatpak_remotes", T["field.flatpakRemotes"], "remotes", [],
+             T["term.info.flatpak_remotes"], None),
+            ("packages", T["hm.packages"], "packages", [],
+             T["term.info.packages"], None),
         ],
     },
-    "Nix & System": {
-        "Nix & System": [
-            ("flakes", "Flake-Befehle erlauben", "switch", False,
-             "Erlaubt die Befehle nix flake … (nix.settings.experimental-features) – "
-             "stellt die Config nicht auf Flakes um.", None),
-            ("nix_optimize_store", "Store automatisch optimieren", "switch", False,
-             "Gleiche Dateien im Store nur einmal ablegen (nix.settings.auto-optimise-store).", None),
-            ("nix_gc", "Automatische Garbage Collection", "switch", False,
-             "Löscht regelmäßig alte generations (nix.gc).", None),
-            ("nix_gc_frequency", "Häufigkeit", "select", "weekly",
-             "Wie oft aufgeräumt wird (nix.gc.dates).", "tpl:nix_gc_frequency"),
-            ("nix_gc_age", "Generationen löschen älter als", "select", "30d",
+    T["sec.nixSystem"]: {
+        T["sec.nixSystem"]: [
+            ("flakes", T["field.flakes"], "switch", False,
+             T["term.info.flakes"], None),
+            ("nix_optimize_store", T["field.optimizeStore"], "switch", False,
+             T["term.info.nix_optimize_store"], None),
+            ("nix_gc", T["field.gc"], "switch", False,
+             T["term.info.nix_gc"], None),
+            ("nix_gc_frequency", T["field.gcFrequency"], "select", "weekly",
+             T["term.info.nix_gc_frequency"], "tpl:nix_gc_frequency"),
+            ("nix_gc_age", T["field.gcAge"], "select", "30d",
              "nix.gc.options = --delete-older-than …", "tpl:nix_gc_age"),
-            ("auto_upgrade", "Updates vom Remote-Repository", "switch", False,
-             "NiCo Tray holt neue Stände der Config aus dem Remote und baut sie "
-             "(system.autoUpgrade).", None),
-            ("auto_upgrade_operation", "Neue Version aktivieren", "select", "boot",
-             "Beim nächsten Start oder sofort.", "tpl:auto_upgrade_operation"),
-            ("auto_upgrade_nopass", "Ohne Passwort starten", "switch", True,
-             "Der Tray darf das Update ohne Passwortabfrage starten.", None),
+            ("auto_upgrade", T["field.autoUpgrade"], "switch", False,
+             T["term.info.auto_upgrade"], None),
+            ("auto_upgrade_operation", T["field.autoUpgradeOp"], "select", "boot",
+             T["term.info.auto_upgrade_operation"], "tpl:auto_upgrade_operation"),
+            ("auto_upgrade_nopass", T["field.autoUpgradeNopass"], "switch", True,
+             T["term.info.auto_upgrade_nopass"], None),
         ],
     },
     # Real (2026-12-26): the web section FSYS. Old generations (nix.gc)
     # belong to "Nix & System" in the web and come there.
-    "Wartung & Snapshots": {
-        "Alle Dateisysteme": [
-            ("smartd", "Festplatten-Überwachung", "switch", False,
-             "Prüft die Platten regelmäßig (services.smartd.enable).", None),
-            ("tmp_use_tmpfs", "/tmp im Arbeitsspeicher", "switch", False,
-             "/tmp liegt im RAM und ist nach jedem Start leer (boot.tmp.useTmpfs).", None),
-            ("tmp_tmpfs_size", "Größe", "text", "50%",
-             "Zum Beispiel 50% – große Nix-Builds brauchen Platz (boot.tmp.tmpfsSize).", None),
-            ("tmp_clean_on_boot", "/tmp beim Booten leeren", "switch", False,
-             "boot.tmp.cleanOnBoot – bei /tmp im Arbeitsspeicher nicht nötig.", None),
+    T["sec.filesystem"]: {
+        T["term.sub.allFs"]: [
+            ("smartd", T["field.smartd"], "switch", False,
+             T["term.info.smartd"], None),
+            ("tmp_use_tmpfs", T["field.tmpUseTmpfs"], "switch", False,
+             T["term.info.tmp_use_tmpfs"], None),
+            ("tmp_tmpfs_size", T["field.tmpTmpfsSize"], "text", "50%",
+             T["term.info.tmp_tmpfs_size"], None),
+            ("tmp_clean_on_boot", T["field.tmpCleanOnBoot"], "switch", False,
+             T["term.info.tmp_clean_on_boot"], None),
         ],
-        "Btrfs": [
-            ("btrfs_scrub", "Btrfs Auto-Scrub", "switch", False,
-             "Prüft die Daten regelmäßig auf Fehler (services.btrfs.autoScrub).", None),
-            ("btrfs_balance", "Btrfs Auto-Balance", "switch", False,
-             "Ordnet den belegten Platz regelmäßig neu (Timer btrfs-balance).", None),
-            ("btrfs_balance_frequency", "Häufigkeit", "select", "weekly",
-             "Wie oft Balance läuft.", "tpl:btrfs_balance_frequency"),
-            ("btrfs_balance_dusage", "Daten-Schwellwert (dusage, %)", "number", 20,
-             "Nur Blöcke, die höchstens so voll sind (0–100).", None),
-            ("btrfs_balance_musage", "Metadaten-Schwellwert (musage, %)", "number", 30,
-             "Dasselbe für Metadaten (0–100).", None),
-            ("snapper_enable", "Snapper aktivieren", "switch", False,
-             "Snapshots mit Snapper (services.snapper) – je Subvolume ein Eintrag.", None),
-            ("snapper_configs", "Subvolumes", "snapper", [],
-             "Snapper-Konfiguration je BTRFS-Subvolume: Name, Mountpoint, Zeitplan.", None),
+        T["sec.fsBtrfs"]: [
+            ("btrfs_scrub", T["field.btrfsScrub"], "switch", False,
+             T["term.info.btrfs_scrub"], None),
+            ("btrfs_balance", T["field.btrfsBalance"], "switch", False,
+             T["term.info.btrfs_balance"], None),
+            ("btrfs_balance_frequency", T["field.gcFrequency"], "select", "weekly",
+             T["term.info.btrfs_balance_frequency"], "tpl:btrfs_balance_frequency"),
+            ("btrfs_balance_dusage", T["field.btrfsBalanceDusage"], "number", 20,
+             T["term.info.btrfs_balance_dusage"], None),
+            ("btrfs_balance_musage", T["field.btrfsBalanceMusage"], "number", 30,
+             T["term.info.btrfs_balance_musage"], None),
+            ("snapper_enable", T["field.snapperEnable"], "switch", False,
+             T["term.info.snapper_enable"], None),
+            ("snapper_configs", T["term.label.snapper_configs"], "snapper", [],
+             T["term.info.snapper_configs"], None),
         ],
     },
 }
@@ -291,59 +285,59 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
 # chapter, key, label key in de.json, kind, default, info, choices, and the
 # switch that unfolds it in the web (form.js toggle…Options), or None.
 PLAIN = [
-    ("Services", "printing", "field.printing", "switch", False,
-     "Drucken über CUPS (services.printing.enable).", None, None),
-    ("Services", "avahi", "field.avahi", "switch", False,
-     "Netzwerkdienste-Erkennung, z. B. für Netzwerkdrucker (services.avahi.enable).", None, None),
-    ("Services", "bluetooth", "field.bluetooth", "switch", False,
+    (T["sec.services"], "printing", "field.printing", "switch", False,
+     T["term.info.printing"], None, None),
+    (T["sec.services"], "avahi", "field.avahi", "switch", False,
+     T["term.info.avahi"], None, None),
+    (T["sec.services"], "bluetooth", "field.bluetooth", "switch", False,
      "hardware.bluetooth.enable", None, None),
-    ("Services", "blueman", "field.blueman", "switch", False,
-     "Bluetooth-Manager, empfohlen bei Desktop (services.blueman.enable).", None, None),
-    ("Services", "libinput", "field.libinput", "switch", False,
+    (T["sec.services"], "blueman", "field.blueman", "switch", False,
+     T["term.info.blueman"], None, None),
+    (T["sec.services"], "libinput", "field.libinput", "switch", False,
      "services.libinput.enable", None, None),
-    ("Services", "fprintd", "field.fprintd", "switch", False,
+    (T["sec.services"], "fprintd", "field.fprintd", "switch", False,
      "services.fprintd.enable", None, None),
-    ("Services", "pcscd", "field.pcscd", "switch", False,
+    (T["sec.services"], "pcscd", "field.pcscd", "switch", False,
      "services.pcscd.enable", None, None),
-    ("Services", "sunshine", "field.sunshine", "switch", False,
+    (T["sec.services"], "sunshine", "field.sunshine", "switch", False,
      "services.sunshine.enable", None, None),
-    ("Audio", "pipewire", "field.pipewire", "switch", False,
+    (T["sec.audio"], "pipewire", "field.pipewire", "switch", False,
      "services.pipewire.enable", None, None),
-    ("Audio", "pipewire_32bit", "field.pipewire32bit", "switch", False,
+    (T["sec.audio"], "pipewire_32bit", "field.pipewire32bit", "switch", False,
      "services.pipewire.alsa.support32Bit", None, "pipewire"),
-    ("Hardware", "enable_all_firmware", "field.enableAllFirmware", "switch", False,
+    (T["sec.hardware"], "enable_all_firmware", "field.enableAllFirmware", "switch", False,
      "hardware.enableAllFirmware", None, None),
-    ("Hardware", "cpu_microcode", "field.cpuMicrocode", "select", "none",
+    (T["sec.hardware"], "cpu_microcode", "field.cpuMicrocode", "select", "none",
      "hardware.cpu.<intel|amd>.updateMicrocode", "tpl:cpu_microcode", None),
-    ("Hardware", "opengl", "field.opengl", "switch", False,
+    (T["sec.hardware"], "opengl", "field.opengl", "switch", False,
      "hardware.graphics.enable", None, None),
-    ("Hardware", "opengl_32bit", "field.opengl32bit", "switch", False,
+    (T["sec.hardware"], "opengl_32bit", "field.opengl32bit", "switch", False,
      "hardware.graphics.enable32Bit", None, "opengl"),
-    ("Hardware", "zram_swap", "field.zramSwap", "switch", False,
+    (T["sec.hardware"], "zram_swap", "field.zramSwap", "switch", False,
      "zramSwap.enable", None, None),
-    ("Hardware", "openrgb", "field.openrgb", "switch", False,
+    (T["sec.hardware"], "openrgb", "field.openrgb", "switch", False,
      "services.hardware.openrgb.enable", None, None),
-    ("Hardware", "ledger", "field.ledger", "switch", False,
+    (T["sec.hardware"], "ledger", "field.ledger", "switch", False,
      "hardware.ledger.enable", None, None),
-    ("Hardware", "ratbagd", "field.ratbagd", "switch", False,
-     "Maus-Konfiguration, z. B. für Piper (services.ratbagd.enable).", None, None),
-    ("Virtualisierung", "docker", "field.docker", "switch", False,
+    (T["sec.hardware"], "ratbagd", "field.ratbagd", "switch", False,
+     T["term.info.ratbagd"], None, None),
+    (T["sec.virtualization"], "docker", "field.docker", "switch", False,
      "virtualisation.docker.enable", None, None),
-    ("Virtualisierung", "docker_rootless", "field.dockerRootless", "switch", False,
+    (T["sec.virtualization"], "docker_rootless", "field.dockerRootless", "switch", False,
      "virtualisation.docker.rootless", None, "docker"),
-    ("Virtualisierung", "podman", "field.podman", "switch", False,
+    (T["sec.virtualization"], "podman", "field.podman", "switch", False,
      "virtualisation.podman.enable", None, None),
-    ("Virtualisierung", "podman_docker_compat", "field.podmanDockerCompat", "switch", False,
+    (T["sec.virtualization"], "podman_docker_compat", "field.podmanDockerCompat", "switch", False,
      "virtualisation.podman.dockerCompat", None, "podman"),
-    ("Virtualisierung", "virtualbox_host", "field.virtualboxHost", "switch", False,
+    (T["sec.virtualization"], "virtualbox_host", "field.virtualboxHost", "switch", False,
      "virtualisation.virtualbox.host.enable", None, None),
-    ("Virtualisierung", "virtualbox_guest", "field.virtualboxGuest", "switch", False,
+    (T["sec.virtualization"], "virtualbox_guest", "field.virtualboxGuest", "switch", False,
      "virtualisation.virtualbox.guest.enable", None, None),
-    ("Virtualisierung", "virtualbox_guest_drag_drop", "field.virtualboxGuestDnd", "switch", False,
+    (T["sec.virtualization"], "virtualbox_guest_drag_drop", "field.virtualboxGuestDnd", "switch", False,
      "virtualisation.virtualbox.guest.dragAndDrop", None, "virtualbox_guest"),
-    ("Virtualisierung", "libvirtd", "field.libvirtd", "switch", False,
+    (T["sec.virtualization"], "libvirtd", "field.libvirtd", "switch", False,
      "virtualisation.libvirtd.enable", None, None),
-    ("Virtualisierung", "virt_manager", "field.virtManager", "switch", False,
+    (T["sec.virtualization"], "virt_manager", "field.virtManager", "switch", False,
      "programs.virt-manager.enable", None, "libvirtd"),
 ]
 for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
@@ -354,11 +348,11 @@ for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
 FONTS = re.findall(r'class="font-check" value="([^"]+)">\s*<span>([^<]+)</span>',
                    (pathlib.Path(__file__).resolve().parents[2]
                     / "nico/templates/index.html").read_text(encoding="utf-8"))  # outside-config
-SECTIONS["Schriftarten"] = {"Schriftarten": [
+SECTIONS[T["sec.fonts"]] = {T["sec.fonts"]: [
     (f"font_{value}", label, "switch", False, f"fonts.packages: pkgs.{value}", None)
     for value, label in FONTS] + [
-    ("fonts_extra", "Weitere", "textarea", "",
-     "Ein Nix-Attr pro Zeile, z. B. cascadia-code (fonts.packages).", None)]}
+    ("fonts_extra", T["field.fontsExtra"], "textarea", "",
+     T["term.info.fonts_extra"], None)]}
 PLAIN_PARENT = {row[1]: row[7] for row in PLAIN if row[7]}
 PLAIN_PARENT.update(appimage_libs="appimage", firefox_lang_packs="firefox",
                     firefox_prefs="firefox", flatpak_remotes="flatpak_enable",
@@ -378,8 +372,8 @@ FLATHUB = {"name": "flathub", "url": "https://flathub.org/repo/flathub.flatpakre
 GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
 SECTIONS = {k: SECTIONS[k] for k in (
-    "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
-    "Benutzer", "Programme", "Schriftarten", "Nix & System", "Home Manager", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
+    T["sec.system"], T["sec.boot"], T["sec.localization"], T["sec.network"], T["sec.services"], T["sec.desktop"], T["sec.audio"],
+    T["sec.user"], T["sec.packages"], T["sec.fonts"], T["sec.nixSystem"], T["sec.homeManager"], T["sec.hardware"], T["sec.virtualization"], T["sec.filesystem"])}
 
 # The panel of a Home Manager file (sidebar.js _populateHmPanel, 2026-12-26):
 # its own chapters, read from the file by the same patterns as the web, and
@@ -388,7 +382,7 @@ def hm_sections(shell: str | None) -> dict:
     out = {
         T["hm.argsSection"]: {T["hm.argsSection"]: [
             ("hmf_args", T["hm.argsSection"], "hmargs", [],
-             "Weitere Argumente im Kopf der Datei; config, pkgs, lib, ... sind immer dabei.",
+             T["term.info.hmf_args"],
              None)]},
         T["hm.userSection"]: {T["hm.userSection"]: [
             ("hmf_username", T["hm.username"], "text", "", "home.username", None),
@@ -582,11 +576,11 @@ def panel_mode(content: str, default: str) -> str:
 
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 # The web's section codes of the chapters (index.html data-section).
-CHAPTER_CODES = {"System": "SYST", "Boot": "BOOT", "Lokalisierung": "I18N", "Netzwerk": "NETW",
-                 "Services": "SERV", "Desktop": "DESK", "Audio": "AUDI", "Benutzer": "USER",
-                 "Programme": "PROG", "Schriftarten": "FONT", "Nix & System": "NIXS",
-                 "Home Manager": "HOME", "Hardware": "HDWR", "Virtualisierung": "VIRT",
-                 "Wartung & Snapshots": "FSYS"}
+CHAPTER_CODES = {T["sec.system"]: "SYST", T["sec.boot"]: "BOOT", T["sec.localization"]: "I18N", T["sec.network"]: "NETW",
+                 T["sec.services"]: "SERV", T["sec.desktop"]: "DESK", T["sec.audio"]: "AUDI", T["sec.user"]: "USER",
+                 T["sec.packages"]: "PROG", T["sec.fonts"]: "FONT", T["sec.nixSystem"]: "NIXS",
+                 T["sec.homeManager"]: "HOME", T["sec.hardware"]: "HDWR", T["sec.virtualization"]: "VIRT",
+                 T["sec.filesystem"]: "FSYS"}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
 
@@ -604,6 +598,7 @@ class _SelectOptions(html.parser.HTMLParser):
             self.found[self._select] = []
         elif tag == "option" and self._select:
             self._value, self._text = a.get("value", ""), ""
+            self._key = a.get("data-i18n")   # applyTranslations: the text in this language
 
     def handle_data(self, data):
         if self._value is not None:
@@ -611,7 +606,8 @@ class _SelectOptions(html.parser.HTMLParser):
 
     def handle_endtag(self, tag):
         if tag == "option" and self._select and self._value is not None:
-            self.found[self._select].append((" ".join(self._text.split()), self._value))
+            label = T[self._key] if self._key else " ".join(self._text.split())
+            self.found[self._select].append((label, self._value))
             self._value = None
         elif tag == "select":
             self._select = None
@@ -631,7 +627,7 @@ def template_options(select_id: str) -> list[tuple[str, str]]:
     opts = list(_TEMPLATE_OPTIONS.get(select_id, []))
     if select_id == "extra_locale":
         # The web: a switch shows the select, off sends "" (form.js).
-        opts = [("— aus —", "")] + opts
+        opts = [(T["term.optOff"], "")] + opts
     return opts
 
 
@@ -643,7 +639,7 @@ def field_options(spec, value) -> list[tuple[str, str]]:
     else:
         opts = [(o, o) for o in spec or []]
     if value not in [v for _l, v in opts]:
-        opts = [(f"{value} (aus der Datei)", value)] + opts
+        opts = [(tf("term.fromFile", value), value)] + opts
     return opts
 
 
@@ -721,8 +717,7 @@ REAL_LABELS = {**{row[1]: row[2] for row in PLAIN},"hostname": "field.hostname",
                "firefox": "field.firefox", "firefox_lang_packs": "field.firefoxLangPacks",
                "flatpak_enable": "field.flatpak", "flatpak_remotes": "field.flatpakRemotes"}
 REAL_FILE = "configuration.nix"     # opened first
-NO_FORM = ("Diese Datei hat keine Panel-Felder – F3: configuration.nix oder "
-           "die default.nix eines Hosts wählen. Rechts steht ihr Inhalt.")
+NO_FORM = T["term.noForm"]
 
 FILES = [  # a config of realistic size, to see how the picker copes
     "configuration.nix", "flake.nix", "flake.lock",
@@ -737,14 +732,14 @@ FILES = [  # a config of realistic size, to see how the picker copes
 # header menus of the web interface (Martin 2026-12-25); F1 help and F10
 # quit as in mc and most console programs.
 KEYS = [
-    ("f1", "Hilfe", "help", "Hilfe"),
-    ("f2", "Speichern", "save", "Speich."),
-    ("f3", "Dateien", "toggle_view", "Datei"),
+    ("f1", T["header.helpDocs"], "help", T["header.helpDocs"]),
+    ("f2", T["btn.save"], "save", T["term.keySaveShort"]),
+    ("f3", T["sidebar.title"], "toggle_view", T["term.keyFilesShort"]),
     ("f4", "NixOS", "nixos", "NixOS"),
-    ("f5", "Tools", "tools", "Tools"),
-    ("f6", "Einstellungen", "settings", "Einst."),
-    ("f7", "Verwerfen", "discard", "Verw."),
-    ("f10", "Beenden", "quit_app", "Ende"),
+    ("f5", T["header.miscTitle"], "tools", T["term.keyToolsShort"]),
+    ("f6", T["admin.tab.einstellungen"], "settings", T["term.keySettingsShort"]),
+    ("f7", T["term.keyDiscard"], "discard", T["term.keyDiscardShort"]),
+    ("f10", T["quit.quit"], "quit_app", T["term.keyQuitShort"]),
 ]
 
 
@@ -793,10 +788,10 @@ FIELD_CODE = {
 
 class Dialog(ModalScreen[bool]):
     """A question with buttons. Closed only by a button or Esc (= cancel)."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
-    def __init__(self, title: str, body: str, ok: str | None = "OK",
-                 cancel: str | None = "Abbrechen") -> None:
+    def __init__(self, title: str, body: str, ok: str | None = T["dialog.ok"],
+                 cancel: str | None = T["dialog.cancel"]) -> None:
         super().__init__()
         self.t, self.body, self.ok, self.cancel_label = title, body, ok, cancel
 
@@ -829,7 +824,7 @@ def t_or(key, fallback, *args) -> str:
 
 class HostPicker(ModalScreen[str | None]):
     """rebuild.js _showHostPicker."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, hosts: list[str], title: str = "", allow_all: bool = False,
                  default: str | None = None) -> None:
@@ -878,7 +873,7 @@ class ValidationResults(ModalScreen[bool]):
     """admin.js _showValidationResults / showValidationGate: one card per
     finding ("Hinweis N von M"); as a gate red first, the notice on top and
     the force button below everything. True only for the force button."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
     ICON = {"error": ("✖", "$error"), "warning": ("⚠", "$warning"), "info": ("ⓘ", "$accent")}
 
     def __init__(self, findings: list[dict], sec_params, client, gate: bool = False,
@@ -1060,7 +1055,7 @@ class Preparing(ModalScreen[None]):
 class ForeignFiles(ModalScreen[bool]):
     """git.js showForeignFilesDialog ('pending'): per file Aufnehmen /
     Ausnehmen (preset) / Löschen; deleting asks once for all."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, files: list[str], client, mode: str = "pending") -> None:
         super().__init__()
@@ -1130,7 +1125,7 @@ class ForeignFiles(ModalScreen[bool]):
 class RebuildOptions(ModalScreen[dict | None]):
     """rebuild.js _showRebuildOptions: the same switches, the same
     remembered values, the same command line."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
     MODE_HINTS = {"switch": "rebuild.modeSwitchHint", "boot": "rebuild.modeBootHint",
                   "test": "rebuild.modeTestHint"}
 
@@ -1401,7 +1396,7 @@ class PrecheckWait(ModalScreen[None]):
 
 class HeavyPackages(ModalScreen[str | None]):
     """rebuild.js _rebuildPrecheck, the question: 'safe', 'go' or None."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, heavy: list[dict], opts: dict) -> None:
         super().__init__()
@@ -1435,7 +1430,7 @@ class HeavyPackages(ModalScreen[str | None]):
 
 class SudoPrompt(ModalScreen[str | None]):
     """sudo-overlay: the password, Enter = OK, Esc = cancel."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
@@ -1510,12 +1505,12 @@ class RebuildRunning(ModalScreen[dict]):
 
     def _draw_sep(self) -> None:
         w = max(20, self.size.width)
-        head = f" Ausgabe NixOS-Rebuild · {self.SPIN[self.frame % 4]} {fmt_elapsed(time.time() - self.start)} "
+        head = f" {T['term.rebuildLog']} · {self.SPIN[self.frame % 4]} {fmt_elapsed(time.time() - self.start)} "
         self.query_one("#rr-sep", Static).update("──" + head + "─" * max(0, w - len(head) - 2))
 
     def _draw(self) -> None:
         self._draw_sep()
-        on, off = "an", "aus"
+        on, off = T["term.on"], T["term.off"]
         keys = (f"[b]M[/b] {escape_markup(T['rebuild.optVerbose'])}: {on if self.verbose else off}"
                 f"  ·  [b]Z[/b] {escape_markup(T['rebuild.optSummary'])}: "
                 f"{on if self.summary else off}")
@@ -1585,7 +1580,7 @@ PUSH_ERR_MSGS.update({c: f"errors.{c}" for c in ("ERR_NO_GIT_REPO", "ERR_NO_REMO
 
 class TransferInfo(ModalScreen[None]):
     """ui.js _showTransferModal: what an upload or a fetch moved."""
-    BINDINGS = [Binding("escape", "close", "OK")]
+    BINDINGS = [Binding("escape", "close", T["dialog.ok"])]
 
     def __init__(self, kind: str, info: dict) -> None:
         super().__init__()
@@ -1610,7 +1605,7 @@ class TransferInfo(ModalScreen[None]):
                     yield Static(tr("git.transfer.files", len(info["files"])) + "\n"
                                  + escape_markup("\n".join(info["files"])), classes="hint")
             with Horizontal(classes="dialog-buttons"):
-                yield Button("OK", id="ok", variant="success")
+                yield Button(T["dialog.ok"], id="ok", variant="success")
 
     def on_mount(self) -> None:
         fit_scroll(self, "#tr-body")
@@ -1629,7 +1624,7 @@ class PushError(ModalScreen[str | None]):
     """ui.js _showGitPushErrorModal: the readable reason, git's output
     folded, and for a rejected upload "Zusammenführen und hochladen".
     Returns 'merged' with .info set after a successful merge-upload."""
-    BINDINGS = [Binding("escape", "close", "OK")]
+    BINDINGS = [Binding("escape", "close", T["dialog.ok"])]
 
     def __init__(self, client, msg: str, code: str | None = None) -> None:
         super().__init__()
@@ -1647,7 +1642,7 @@ class PushError(ModalScreen[str | None]):
             with Horizontal(classes="dialog-buttons"):
                 if self.code == "NOT_FAST_FORWARD":
                     yield Button(T["git.pushMergeBtn"], id="merge", variant="success")
-                yield Button("OK", id="ok", variant="error")
+                yield Button(T["dialog.ok"], id="ok", variant="error")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "merge":
@@ -1705,7 +1700,7 @@ class RebuildResult(ModalScreen[str | None]):
     """The lower part of the web monitor after 'done' (attachRebuildMonitor):
     result line, the boxes in the web's order, Log öffnen, the checkpoint
     button. Returns 'validate' or ('open', file, line) wishes via .wish."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, app_, msg: dict) -> None:
         super().__init__()
@@ -1960,7 +1955,7 @@ class DryRunWindow(ModalScreen[None]):
     and the note when the config changed meanwhile. The result is waited
     for by the app, not the window: closed early, the run goes on and its
     result stays until seen, as in the web (restoreDryRun)."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
     SPIN = ["|", "/", "-", "\\"]
 
     def __init__(self, header: str = "", started: float | None = None) -> None:
@@ -2054,7 +2049,7 @@ def log_size(n: int) -> str:
 class RebuildLogs(ModalScreen[None]):
     """rebuild.js openRebuildLogs: the kept logs as rows, each opens in the
     viewer."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, client, data: dict) -> None:
         super().__init__()
@@ -2113,7 +2108,7 @@ class RebuildLogs(ModalScreen[None]):
 
 class MarkupViewer(ModalScreen[None]):
     """openViewer with coloured content (the diff)."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, title: str, markup: str) -> None:
         super().__init__()
@@ -2146,7 +2141,7 @@ class WriteConfirm(ModalScreen[None]):
     a remote, the remote switch on and no automatic upload also
     "Sicherungspunkt anlegen & hochladen". The app runs the steps
     (_write_run); a failed dry run shows here and the window stays."""
-    BINDINGS = [Binding("escape", "close", "Abbrechen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.cancel"])]
     SPIN = ["|", "/", "-", "\\"]
 
     def __init__(self, can_push: bool) -> None:
@@ -2475,7 +2470,7 @@ class GitStartGuard(ModalScreen[str]):
 
 class BranchPicker(ModalScreen[str | None]):
     """git.js showRemoteBranchPicker."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, branches: list[str], local: str) -> None:
         super().__init__()
@@ -2509,7 +2504,7 @@ class Aborted(Screen):
             yield Static(escape_markup(T["git.aborted.info"]), id="ab-text")
             with Horizontal(classes="dialog-buttons"):
                 yield Button("F5 " + T["header.cfgMgr"], id="tools")
-                yield Button("F10 Beenden", id="quit", variant="primary")
+                yield Button(f"F10 {T['quit.quit']}", id="quit", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "quit":
@@ -2587,7 +2582,7 @@ class LargeFiles(ModalScreen[dict | None]):
     """git.js openLargeFileCleanup: per file a box (on disk / in local
     checkpoints), "auch von der Festplatte löschen", the published ones
     only listed. Returns the cleanup's answer."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, client, rep: dict) -> None:
         super().__init__()
@@ -2676,7 +2671,7 @@ class CleanupResult(ModalScreen[None]):
             yield Label(T["git.large.resultTitle"], classes="dialog-title")
             yield Static(escape_markup("\n".join(lines)), classes="dialog-body")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(T["git.large.keepBackup"] if d.get("backup_branch") else "OK", id="keep")
+                yield Button(T["git.large.keepBackup"] if d.get("backup_branch") else T["dialog.ok"], id="keep")
                 if d.get("backup_branch"):
                     yield Button(T["git.large.dropBackup"], id="drop", variant="primary")
 
@@ -2873,7 +2868,7 @@ class ConfigManager(ModalScreen[tuple | None]):
     """configs.js openConfigManager: the own config on top, set apart, the
     others below; per row Öffnen / Als eigene festlegen / Entfernen.
     Answers (action, entry), ('add', None) or None."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, configs: list) -> None:
         super().__init__()
@@ -2964,7 +2959,7 @@ def left_out_text(left: list) -> str:
 class DirBrowser(ModalScreen[str | None]):
     """setup.js openDirBrowser: the folders of a directory, .. upwards,
     Auswählen takes the one shown."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, client, start: str, new_hint: bool = False, title: str = "",
                  ok: str = "") -> None:
@@ -3053,7 +3048,7 @@ class Setup(Screen):
                 if self.add_other:
                     yield Button(T["dialog.cancel"], id="cancel")
                 else:
-                    yield Button("F10 Beenden", id="quit")
+                    yield Button(f"F10 {T['quit.quit']}", id="quit")
                 yield Button(T["setup.btn"], id="go", variant="primary")
 
     def on_mount(self) -> None:
@@ -3101,7 +3096,7 @@ class Setup(Screen):
 class ImportMode(ModalScreen[str | None]):
     """save.js askImportEditMode: three answers one below the other, text
     mode / panel optional preselected."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
@@ -3254,7 +3249,7 @@ class RepoAddress(Vertical):
 class GitImportAddress(ModalScreen[str | None]):
     """save.js gitImportFlow, step 1: the address; the app checks it and
     comes back with the error."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, url: str = "", error: str = "", failed: bool = False) -> None:
         super().__init__()
@@ -3264,8 +3259,8 @@ class GitImportAddress(ModalScreen[str | None]):
         with Vertical(classes="dialog wide"):
             yield Label(T["import.gitTitle"], classes="dialog-title")
             yield Static(escape_markup(T["import.gitHint"]) +
-                         f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: Hilfe 5.5 · "
-                         f"{escape_markup(T['info.helpLink'])} Hilfe 5.6[/]", classes="dialog-body")
+                         f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: {T['header.helpDocs']} 5.5 · "
+                         f"{escape_markup(T['info.helpLink'])} {T['header.helpDocs']} 5.6[/]", classes="dialog-body")
             yield RepoAddress(self.url, id="gi-addr")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]", id="gi-err")
@@ -3388,7 +3383,7 @@ class ViewerText(TextArea):
 class TextViewer(ModalScreen[None]):
     """openViewer: a text to read, Schließen. Ctrl+A selects all of it,
     Ctrl+C copies the selection (as a browser page allows)."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, title: str, text: str) -> None:
         super().__init__()
@@ -3413,7 +3408,7 @@ class TextViewer(ModalScreen[None]):
 
 class RebuildSummary(ModalScreen[None]):
     """rebuild.js openRebuildSummary."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, client, s: dict) -> None:
         super().__init__()
@@ -3524,7 +3519,7 @@ class RebuildSummary(ModalScreen[None]):
 class PackageSearch(ModalScreen[None]):
     """The web's package search (preview.js openPkgModal): type to search
     nixpkgs, Enter on a hit adds it; below, add an attr name directly."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, client, existing, add) -> None:
         super().__init__()
@@ -3543,7 +3538,7 @@ class PackageSearch(ModalScreen[None]):
             with Horizontal(classes="dialog-buttons"):
                 yield Input(placeholder=T["pkg.manualPlaceholder"], id="ps-manual")
                 yield Button(T["pkg.manualAdd"], id="ps-manual-add")
-                yield Button("Schließen", id="ps-close", variant="primary")
+                yield Button(T["dialog.close"], id="ps-close", variant="primary")
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id != "ps-q":
@@ -3610,7 +3605,7 @@ class PackageSearch(ModalScreen[None]):
         if attr and self.add({"attr": attr, "pname": attr, "description": ""}):
             self.existing.add(attr)
             field.value = ""
-            self.app.notify(f"Hinzugefügt: {attr}")
+            self.app.notify(tf("term.pkgAdded", attr))
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "ps-manual":
@@ -3629,7 +3624,7 @@ class PackageSearch(ModalScreen[None]):
 class FlakeCreate(ModalScreen[str | None]):
     """save.js _confirmFlakeCreate: the host name, the steps that follow
     it, Anlegen only with a valid name. Closed by a button or Esc."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
     HOST_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")      # /api/flake/create
 
     def __init__(self, start: str, hosts_dir: str) -> None:
@@ -3801,7 +3796,7 @@ class OutsideText(ModalScreen[str | None]):
 class Choice(ModalScreen[str | None]):
     """core.js openFlowDialog step: a text and several buttons; the last
     one is the primary. Buttons only (Esc = the first)."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, title: str, text: str, buttons: list[tuple[str, str]]) -> None:
         super().__init__()
@@ -3825,7 +3820,7 @@ class Choice(ModalScreen[str | None]):
 
 class PickList(ModalScreen[str | None]):
     """A list to choose from (↑/↓, Enter); Esc closes."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, title: str, rows: list[tuple[str, str]]) -> None:
         super().__init__()
@@ -3854,7 +3849,7 @@ class PickList(ModalScreen[str | None]):
 class BrickInsert(ModalScreen[str | None]):
     """brix-insert-overlay: name, section (TAIL preset), errors stay in the
     dialog."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
     NAME_RE = re.compile(r"^[\w\-]+$", re.ASCII)      # JS \w: ASCII only
 
     def __init__(self, sections: list[tuple[str, str]], submit) -> None:
@@ -3908,7 +3903,7 @@ class BrickInsert(ModalScreen[str | None]):
 class BrickName(ModalScreen[bool]):
     """Rename (brix-rename-overlay) and split (brix-split-overlay): one
     input, errors in the dialog."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, title: str, info: str, label: str, value: str, ok: str, submit,
                  check_name: bool = True) -> None:
@@ -3964,7 +3959,7 @@ class BrickName(ModalScreen[bool]):
 
 class BrickMove(ModalScreen[bool]):
     """brix-move-overlay: the brick, target section and position."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, source: str, sections, section: str, order: str, submit) -> None:
         super().__init__()
@@ -4019,7 +4014,7 @@ class BrickMove(ModalScreen[bool]):
 class BrickEdit(ModalScreen[bool]):
     """brix.js openBrixInlineEdit: the brick's inner lines; Speichern keeps
     the editor open when the server refuses."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, name: str, content: str, save) -> None:
         super().__init__()
@@ -4051,7 +4046,7 @@ class BrickEdit(ModalScreen[bool]):
 
 class SetType(ModalScreen[str | None]):
     """set-type-overlay: the six NiCo file types."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
     TYPES = ["co", "nd", "fl", "mo", "hm", "hw"]
 
     def compose(self) -> ComposeResult:
@@ -4078,7 +4073,7 @@ class SetType(ModalScreen[str | None]):
 
 class Prompt(ModalScreen[str | None]):
     """core.js nicoPrompt: a text, one input, OK and Abbrechen."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, text: str, value: str = "") -> None:
         super().__init__()
@@ -4105,7 +4100,7 @@ class Prompt(ModalScreen[str | None]):
 
 class PathChange(ModalScreen[str | None]):
     """admin.js _configPathSteps: the new path with its hint and an error."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, path: str, error: str = "") -> None:
         super().__init__()
@@ -4144,7 +4139,7 @@ DIR_FIELDS = (("hosts_dir", "admin.settings.hostsDir", "hosts"),
 class DirsChange(ModalScreen[dict | None]):
     """admin.js _dirsFlow: the three names, each with a browser that
     starts in the config directory; a choice outside it is refused."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, client, base: str, values: dict, error: str = "") -> None:
         super().__init__()
@@ -4200,7 +4195,7 @@ class DirsChange(ModalScreen[dict | None]):
 class SectionsSettings(ModalScreen[list | None]):
     """admin.js openSectionsSettings: one switch per section; answers the
     hidden ones."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
     ALL = ("BOOT", "I18N", "NETW", "SERV", "DESK", "AUDI", "USER", "PROG", "FONT",
            "NIXS", "HOME", "HDWR", "VIRT", "FSYS")
 
@@ -4241,7 +4236,7 @@ class SectionsSettings(ModalScreen[list | None]):
 class RemoteSetup(ModalScreen[str | None]):
     """admin.js _remoteFlow: the address, after a failed check also
     „Trotzdem speichern“. Answers "ok:<url>", "force:<url>", "@" or None."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, url: str, has_url: bool, error: str = "", failed: bool = False) -> None:
         super().__init__()
@@ -4252,7 +4247,7 @@ class RemoteSetup(ModalScreen[str | None]):
             yield Label(T["git.setRemoteTitle"], classes="dialog-title")
             text = "" if self.has_url else escape_markup(T["git.setRemoteHint"]) + "\n"
             text += (escape_markup(T["git.setRemoteSshFirst"]) +
-                     f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: Hilfe 5.5[/]")
+                     f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: {T['header.helpDocs']} 5.5[/]")
             yield Static(text, classes="dialog-body")
             yield RepoAddress(self.url, id="gi-addr")
             yield Static(f"[$text-muted]{escape_markup(T['git.setRemoteRestartHint'])}[/]")
@@ -4279,7 +4274,7 @@ class RemoteSetup(ModalScreen[str | None]):
 class GitignoreEdit(ModalScreen[tuple | None]):
     """git.js _gitignoreFlow: the file in a text box; answers (action,
     text) with action add or save."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, content: str, error: str = "") -> None:
         super().__init__()
@@ -4318,7 +4313,7 @@ class ValidationRules(ModalScreen[dict | None]):
     """admin.js openValidationSettings: the rules by severity, each group
     folding (closed), with a switch for the whole group and „n von m aus“;
     flake rules only for a flake config; legend below. Answers the rules."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, rules: list, enabled: dict, flake: bool) -> None:
         super().__init__()
@@ -4437,7 +4432,7 @@ class ValidationRules(ModalScreen[dict | None]):
 class ExportExtras(ModalScreen[list | None]):
     """save.js _chooseExportExtras: the files beside the config, none
     ticked, Alle / Keine."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, files: list) -> None:
         super().__init__()
@@ -4472,7 +4467,7 @@ class ExportExtras(ModalScreen[list | None]):
 
 class MoveTarget(ModalScreen[str | None]):
     """admin.js _moveConfigFlow: where the config goes."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, client, current: str, target: str, error: str = "") -> None:
         super().__init__()
@@ -4516,7 +4511,7 @@ class MoveTarget(ModalScreen[str | None]):
 
 class DirImport(ModalScreen[str | None]):
     """save.js _dirImportFlow: the directory, typed or chosen."""
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
     def __init__(self, client, path: str, error: str = "") -> None:
         super().__init__()
@@ -4582,8 +4577,8 @@ class KeyButton(Static):
 class FileLine(Static):
     """The chosen file as one line; Enter or Space opens the picker."""
     can_focus = True
-    BINDINGS = [Binding("enter", "open", "Datei wählen"),
-                Binding("space", "open", "Datei wählen", show=False)]
+    BINDINGS = [Binding("enter", "open", T["term.pickFile"]),
+                Binding("space", "open", T["term.pickFile"], show=False)]
 
     def action_open(self) -> None:
         self.app.open_picker()
@@ -4591,7 +4586,7 @@ class FileLine(Static):
 
 class FilePicker(Tree):
     """The file tree inside the file box, shown while choosing."""
-    BINDINGS = [Binding("escape", "close", "Schließen"),
+    BINDINGS = [Binding("escape", "close", T["dialog.close"]),
                 Binding("right", "expand", show=False),
                 Binding("left", "collapse", show=False)]
 
@@ -4615,8 +4610,8 @@ class FilePicker(Tree):
 
 # ── Menus behind F1, F4, F5 (as the header menus of the web interface) ───────
 MENUS = {
-    "help": [("keys", "Tastenkürzel"), ("docs", "Hilfe (Handbuch)"),
-             ("about", "Über NiCo"), ("lang", f"{_lang.FLAGS.get(LANG, '')} {LANG.upper()}  {LANG_TITLE}")],
+    "help": [("docs", T["header.helpDocs"]), ("keys", T["header.helpKeys"]),
+             ("about", T["header.helpAbout"]), ("lang", f"{_lang.FLAGS.get(LANG, '')} {LANG.upper()}  {LANG_TITLE}")],
     "nixos": [],                       # filled below, once T is read
     # The web's wrench menu (file tools) and its Tools icon (config
     # management) in one F key; which file tools show depends on the file.
@@ -4626,7 +4621,7 @@ MENUS = {
 
 class MenuScreen(ModalScreen[str | None]):
     """A small menu opened above its F key; ↑/↓, Enter, Esc."""
-    BINDINGS = [Binding("escape", "close", "Schließen")]
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, name: str, x: int, lift: int, items=None) -> None:
         super().__init__()
@@ -4809,8 +4804,8 @@ class SettingsScreen(Screen):
     rubrics), entries right. Rows of settings_spec.py are built from it;
     the others (own_row) by a _row_<key> method each, with their windows
     in _act_<key>."""
-    BINDINGS = [Binding("escape", "back", "Zurück"),
-                Binding("f6", "back", "Zurück", priority=True)]
+    BINDINGS = [Binding("escape", "back", T["import.manualBack"]),
+                Binding("f6", "back", T["import.manualBack"], priority=True)]
 
     def __init__(self, values: dict, client=None) -> None:
         super().__init__()
@@ -4823,9 +4818,9 @@ class SettingsScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['admin.tab.einstellungen'])}[/]   "
-                     "[$text-muted]Esc/F6: zurück[/]", id="title")
+                     f"[$text-muted]{T['term.escBack']}[/]", id="title")
         with Horizontal(id="body"):
-            tree: Tree[str] = Tree("Einstellungen", id="set-tree")
+            tree: Tree[str] = Tree("", id="set-tree")
             tree.show_root = False
             tree.border_title = T["admin.tab.einstellungen"]
             groups: dict[str, object] = {}
@@ -4839,9 +4834,9 @@ class SettingsScreen(Screen):
                 if not any(c.data == (group, rubric) for c in node.children):
                     node.add_leaf(rubric, data=(group, rubric))
             yield tree
-            box = FieldBox(Static("Links eine Rubrik wählen.", classes="placeholder"),
+            box = FieldBox(Static(T["term.pickRubric"], classes="placeholder"),
                            id="set-fields")
-            box.border_title = "Rubrik"
+            box.border_title = T["term.rubric"]
             yield box
         yield Static("ⓘ", id="info")
 
@@ -5729,7 +5724,7 @@ class SettingsScreen(Screen):
                 if e["key"] in stores[e["store"]]:
                     self.values[e["key"]] = stores[e["store"]][e["key"]]
         except ApiError as err:
-            self._say(f"[$error]✗ Werte nicht gelesen:[/] {t_err(err.code)}")
+            self._say(f"[$error]✗ {T['term.valuesNotRead']}[/] {t_err(err.code)}")
 
     def _say(self, text: str) -> None:
         self.query_one("#info", Static).update("ⓘ " + text)
@@ -5767,7 +5762,7 @@ class SettingsScreen(Screen):
                 ok, code = self.client.check(spec["before_on"])
                 if not ok:
                     self.app.call_from_thread(self._revert, wid, e,
-                                              f"Prüfung fehlgeschlagen: {t_err(code)}")
+                                              tf("term.checkFailed", t_err(code)))
                     return
             self.client.save_setting(e["store"], e["key"], value)
         except ApiError as err:
@@ -5781,7 +5776,7 @@ class SettingsScreen(Screen):
         old = self.values.get(e["key"])
         with w.prevent(Switch.Changed, Select.Changed, Input.Changed):
             w.value = old
-        self._say(f"[$error]✗ nicht gespeichert:[/] {why}")
+        self._say(f"[$error]✗ {T['term.notSaved']}[/] {why}")
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
         if not self._own_changed(event.switch.id or "", event.value):
@@ -5809,8 +5804,7 @@ class SettingsScreen(Screen):
         elif e:
             info.update("ⓘ")
         elif getattr(event.widget, "id", None) == "set-tree":
-            info.update("ⓘ ↑/↓ wählen · Enter: Rubrik öffnen · Tab: zu den Einträgen "
-                        "· Esc/F6: zurück")
+            info.update("ⓘ " + T["term.hintSettingsTree"])
 
     def action_back(self) -> None:
         self.app.pop_screen()
@@ -5867,8 +5861,7 @@ NARROW = 120   # below this many columns only one column is shown at a time
 # (120 since the fields column is 60 wide, 2026-12-26: the code keeps 30)
 TALL_KEYS = (110, 32)   # from this width and height: three-line F keys
 PANES = ("chapters", "fields", "right")
-FIELDS_EMPTY = ("Links einen Unterpunkt wählen und Enter drücken – "
-                "hier erscheinen dann seine Felder.")
+FIELDS_EMPTY = T["term.fieldsEmpty"]
 
 
 # ── App ──────────────────────────────────────────────────────────────────────
@@ -6025,10 +6018,10 @@ class NicoTerminal(App):
     Switch { width: 12; }
     """
     BINDINGS = [Binding(k, a, l, priority=True) for k, l, a, _s in KEYS] + [
-        Binding("escape", "back", "Zurück"),
+        Binding("escape", "back", T["import.manualBack"]),
         # Not priority: inside a text field Ctrl+←/→ keeps jumping by word.
-        Binding("ctrl+left", "pane(-1)", "Spalte links"),
-        Binding("ctrl+right", "pane(1)", "Spalte rechts"),
+        Binding("ctrl+left", "pane(-1)", T["term.paneLeft"]),
+        Binding("ctrl+right", "pane(1)", T["term.paneRight"]),
     ]
 
     def __init__(self, client=None, resume: str | None = None) -> None:
@@ -6098,15 +6091,15 @@ class NicoTerminal(App):
         with Horizontal(id="body"):
             tree: Tree[str] = Tree("Panel", id="chapters")
             tree.show_root = False
-            tree.border_title = "Kapitel"
+            tree.border_title = T["term.chapters"]
             self._fill_chapters(tree, SECTIONS)
             yield tree
             box = FieldBox(Static(FIELDS_EMPTY, classes="placeholder"), id="fields")
-            box.border_title = "Felder"
+            box.border_title = T["term.fields"]
             yield box
             with Vertical(id="right"):
                 with Vertical(id="filebox") as fb:
-                    fb.border_title = "Datei"
+                    fb.border_title = T["term.file"]
                     yield FileLine(id="file-line")
                     # sidebar.js panel toggle: panel or text for this file
                     with Horizontal(id="panel-row") as pr:
@@ -6115,12 +6108,12 @@ class NicoTerminal(App):
                         yield Static(T["panelToggle.panel"], id="panel-toggle-label")
                     yield self._build_picker()
                 with ScrollableContainer(id="codebox") as cb:
-                    cb.border_title = "Nix-Code"
+                    cb.border_title = T["term.nixCode"]
                     yield Static(id="code", expand=False)
                 # The web's text editor (sidebar.js _showRawView): the NiCo
                 # header above it, read only; below it the rest, editable.
                 with Vertical(id="rawbox") as rb:
-                    rb.border_title = "Text"
+                    rb.border_title = T["panelToggle.off"]
                     rb.display = False
                     yield Static(id="raw-header")
                     yield TextArea(id="raw-editor", show_line_numbers=True, soft_wrap=False)
@@ -6130,7 +6123,7 @@ class NicoTerminal(App):
                 yield KeyButton(action)
 
     def _build_picker(self) -> FilePicker:
-        picker = FilePicker("Config", id="file-picker")
+        picker = FilePicker(T["tm.sideConfig"], id="file-picker")
         picker.show_root = False
         folders: dict[str, object] = {"": picker.root}
         for path in FILES:
@@ -6862,7 +6855,7 @@ class NicoTerminal(App):
             self.hosts_dir = conf.get("hosts_dir") or "hosts"
             self.panel_default = conf.get("panel_default") or "p"
         except ApiError as err:
-            self._info(f"[$error]✗ Dateien nicht gelesen:[/] {t_err(err.code)}")
+            self._info(f"[$error]✗ {T['term.filesNotRead']}[/] {t_err(err.code)}")
             return
         home = str(pathlib.Path.home())
         root = res.get("root", "")
@@ -6893,7 +6886,7 @@ class NicoTerminal(App):
         for chapter, subs in self._filtered(sections).items():
             node = tree.root.add(chapter, data=None)
             for sub in subs:
-                node.add_leaf(sub, data=f"{chapter}/{sub}")
+                node.add_leaf(sub, data=(chapter, sub))
 
     # ── Section filter (preview.js updateSectionVisibility, ui.js sec-filter)
     def _sec_cfg(self) -> dict:
@@ -7420,7 +7413,7 @@ class NicoTerminal(App):
         try:
             form = self.client.parse_form(path)
         except ApiError as err:
-            self._info(f"[$error]✗ {path} nicht gelesen:[/] {t_err(err.code)}")
+            self._info(f"[$error]✗ {tf('term.fileNotRead', path)}[/] {t_err(err.code)}")
             return
         if form.get("error"):
             self._info(f"[$error]✗ {path}:[/] {form['error']}")
@@ -7696,7 +7689,7 @@ class NicoTerminal(App):
         try:
             self.code_text = self.client.preview(form, self.current_file)
         except ApiError as err:
-            self._info(f"[$error]✗ Vorschau:[/] {t_err(err.code)}")
+            self._info(f"[$error]✗ {T['term.preview']}[/] {t_err(err.code)}")
             return
         self._refresh_code()
 
@@ -7741,17 +7734,17 @@ class NicoTerminal(App):
 
     def _refresh_title(self) -> None:
         dirty = self.values != self.saved or self._raw_dirty()
-        mark = "   [b $warning]● ungespeichert[/]" if dirty else ""
+        mark = f"   [b $warning]{T['term.unsaved']}[/]" if dirty else ""
         if self._narrow():
             # Signpost: which column is shown, and that there are others.
-            names = {"chapters": "Kapitel", "fields": "Felder", "right": "Code"}
+            names = {"chapters": T["term.chapters"], "fields": T["term.fields"], "right": T["term.code"]}
             path = " · ".join(f"[b reverse $accent] {names[p]} [/]" if p == self.pane
                               else f"[$text-muted]{names[p]}[/]" for p in PANES)
             self.m("#title", Static).update(
-                f"[b {LOGO}]▌NiCo[/]   {path}   [$text-muted]Strg+←/→[/]{mark}")
+                f"[b {LOGO}]▌NiCo[/]   {path}   [$text-muted]{T['term.ctrlArrows']}[/]{mark}")
             return
         self.m("#title", Static).update(
-            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Vorschau – echt: ◆ Kapitel System, Einstellungen (F6)[/]"
+            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal[/]"
             f"   [$foreground]{self.root} · {self.current_file}[/]{self._role_badge()}{mark}")
 
     def _role_badge(self) -> str:
@@ -7783,7 +7776,7 @@ class NicoTerminal(App):
             Syntax(code, "nix", theme="ansi_dark", line_numbers=True,
                    word_wrap=False, highlight_lines=lines))
         self.m("#file-line", FileLine).update(
-            f"▸ [b]{self.current_file}[/]   [$text-muted](Enter: andere Datei)[/]")
+            f"▸ [b]{self.current_file}[/]   [$text-muted]{T['term.otherFile']}[/]")
 
     # ── File picker: the file box grows while choosing
     def open_picker(self) -> None:
@@ -7806,7 +7799,7 @@ class NicoTerminal(App):
                 parent = parent.parent
             self.call_after_refresh(picker.move_cursor, hit)
         picker.focus()
-        self._info("↑/↓ wählen · →/← Ordner auf/zu · Enter: öffnen · Esc: abbrechen")
+        self._info(T["term.hintPicker"])
 
     def close_picker(self) -> None:
         self.m("#file-picker", FilePicker).display = False
@@ -7891,14 +7884,14 @@ class NicoTerminal(App):
             return
         if event.control.id != "chapters" or not event.node.data:
             return            # a chapter: Enter only expands it
-        chapter, sub = event.node.data.split("/", 1)
+        chapter, sub = event.node.data
         box = self.m("#fields", FieldBox)
         await box.remove_children()
         if self.client is not None and self.form is None and self.hm is None and self.fl is None:
             await box.mount(Static(self._text_hint(), classes="placeholder"))
             return
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
-        if chapter == "Wartung & Snapshots" and sub == "Btrfs" and self.form is not None:
+        if chapter == T["sec.filesystem"] and sub == T["sec.fsBtrfs"] and self.form is not None:
             hint = self._fs_hint()
             if hint:
                 widgets.append(Static(hint, classes="field-hint", id="fs-nonbtrfs-hint"))
@@ -8480,12 +8473,11 @@ class NicoTerminal(App):
         if wid.startswith("f-") and wid[2:] in FIELDS:
             self.current_key = wid[2:]
             self._refresh_code()
-            self._info(FIELDS[wid[2:]][4] + "   · Enter: weiter · Esc: fertig")
+            self._info(FIELDS[wid[2:]][4] + "   · " + T["term.hintField"])
         elif wid == "chapters":
-            self._info("↑/↓ wählen · Enter/Leertaste aufklappen · Enter auf "
-                       "Unterpunkt: bearbeiten · F3: Dateien")
+            self._info(T["term.hintChapters"])
         elif wid == "file-line":
-            self._info("Enter oder Leertaste: Datei wählen · Esc: zurück zu den Kapiteln")
+            self._info(T["term.hintFileLine"])
 
     # ── Bottom bar buttons = the same actions as the F keys
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -8541,7 +8533,7 @@ class NicoTerminal(App):
             actions[choice]()
         else:
             label = next(l for items in MENUS.values() for oid, l in items if oid == choice)
-            self.notify(f"{label}: im Entwurf nicht belegt.")
+            self.notify(tf("term.notYet", label))
 
     def copy_to_clipboard(self, text: str) -> None:
         """Every copy (Ctrl+C on a selection, the copy buttons) also goes
@@ -8948,7 +8940,7 @@ class NicoTerminal(App):
             items = [("delete", T["brix.menuDelete"])]
         else:
             # Bearbeiten stands for the web's click on the brick body
-            items = [("edit", "Bearbeiten"),
+            items = [("edit", T["term.edit"]),
                      ("rename", T["brix.menuRename"]), ("move", T["brix.menuMove"]),
                      ("split", T["brix.menuSplit"])]
             if self.form is not None and not b.get("inactive"):
@@ -9121,13 +9113,8 @@ class NicoTerminal(App):
 
     def _show_keys(self) -> None:
         rows = "\n".join(f"{k.upper():>4}  {l}" for k, l, _a, _s in KEYS)
-        self.push_screen(Dialog("Tasten", rows +
-                                "\n\n Enter        aufklappen / bearbeiten / nächstes Feld"
-                                "\n Esc          zurück zu den Kapiteln"
-                                "\n Tab          nächstes Element (Shift+Tab zurück)"
-                                "\n Strg+←/→     Spalte wechseln, im schmalen Fenster"
-                                "\n              auch blättern (nicht im Textfeld)",
-                                ok="OK", cancel=None))
+        more = "\n".join(" " + line for line in T["term.keysHelp"].split("\n"))
+        self.push_screen(Dialog(T["keys.title"], rows + "\n\n" + more, ok=T["dialog.ok"], cancel=None))
 
     def action_toggle_view(self) -> None:
         if self._on_main():
@@ -9146,18 +9133,18 @@ class NicoTerminal(App):
             after = {p["attr"]: p.get("enabled", True) is not False for p in new or []}
             parts = [f"+{a}" for a in after if a not in before]
             parts += [f"−{a}" for a in before if a not in after]
-            parts += [f"{a} {'an' if on else 'aus'}" for a, on in after.items()
+            parts += [f"{a} {T['term.on'] if on else T['term.off']}" for a, on in after.items()
                       if a in before and before[a] != on]
             return ", ".join(parts)
         if key == "users":
             names = lambda us: ", ".join(u.get("username") or "?" for u in us or []) or "–"
             return (f"{names(old)} → {names(new)}" if names(old) != names(new)
-                    else f"{names(new)}: geändert")
+                    else f"{names(new)}: {T['term.changed']}")
         if key == "flatpak_remotes":
             names = lambda rs: ", ".join(r.get("name") or "?" for r in rs or []) or "–"
             return f"{names(old)} → {names(new)}"
         if "\n" in str(old) + str(new):
-            return "geändert"
+            return T["term.changed"]
         return f"{old} → {new}"
 
     def action_save(self) -> None:
@@ -9215,7 +9202,7 @@ class NicoTerminal(App):
                     self._go("chapters")
                     self.notify(T["outside.reloaded"])
                 return False
-            self.notify(f"Nicht gespeichert: {t_err(err.code)}", severity="error")
+            self.notify(tf("term.notSavedErr", t_err(err.code)), severity="error")
             return False
         self.saved = dict(self.values)
         self._load_form()      # fresh form and base: the file as written
@@ -9340,14 +9327,13 @@ class NicoTerminal(App):
                 if ok:
                     self.m("#raw-editor", TextArea).load_text(self.raw["orig"])
                     self._refresh_title()
-                    self.notify("Verworfen – gespeicherter Stand geladen.")
-            self.push_screen(Dialog("Änderungen verwerfen?",
-                                    f"Deine Änderungen am Text von {self.raw['path']}.",
-                                    ok="Verwerfen"), back)
+                    self.notify(T["term.discarded"])
+            self.push_screen(Dialog(T["term.discardTitle"], tf("term.discardText", self.raw["path"]),
+                                    ok=T["term.keyDiscard"]), back)
             return
         changes = self._changes()
         if not changes:
-            self.notify("Keine ungespeicherten Änderungen.")
+            self.notify(T["term.nothingToDiscard"])
             return
 
         async def done(ok: bool) -> None:
@@ -9357,8 +9343,8 @@ class NicoTerminal(App):
                 await self._clear_fields()
                 self._go("chapters")
                 self._refresh_title()
-                self.notify("Verworfen – gespeicherter Stand geladen.")
-        self.push_screen(Dialog("Änderungen verwerfen?", changes, ok="Verwerfen"), done)
+                self.notify(T["term.discarded"])
+        self.push_screen(Dialog(T["term.discardTitle"], changes, ok=T["term.keyDiscard"]), done)
 
     def _validate(self) -> None:
         self.run_worker(self._run_validation())
@@ -9714,14 +9700,14 @@ class NicoTerminal(App):
             return
         self._hm_flush()
         if self._raw_dirty():
-            self.push_screen(Dialog("Beenden?", f"Der Text von {self.raw['path']} ist "
-                                    "nicht gespeichert.", ok="Ohne Speichern beenden"),
+            self.push_screen(Dialog(T["term.quitTitle"], tf("term.quitRaw", self.raw["path"]),
+                                    ok=T["term.quitNoSave"]),
                              lambda ok: self.exit() if ok else None)
             return
         if self.values == self.saved:
             self.exit()
             return
-        self.push_screen(Dialog("Beenden?", "Es gibt ungespeicherte Änderungen:\n"
-                                + self._changes(), ok="Ohne Speichern beenden"),
+        self.push_screen(Dialog(T["term.quitTitle"], T["term.quitChanges"] + "\n"
+                                + self._changes(), ok=T["term.quitNoSave"]),
                          lambda ok: self.exit() if ok else None)
 

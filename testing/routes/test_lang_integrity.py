@@ -69,6 +69,18 @@ for f in sorted((ROOT / "nico" / "templates").glob("*.html")):
 unknown = sorted(f"{k} ({used[k]})" for k in used if k not in de)
 check(f"{len(used)} verwendete Schlüssel stehen in de.json", not unknown, unknown[:5])
 
+print("\n1c. Schlüssel aus NiCo Terminal gibt es in de.json")
+# The terminal reads the same files (lang.py); a missing key reads as
+# English, then as the key itself - the same trap as 1b.
+term = {}
+for f in sorted((ROOT / "nico" / "terminal").glob("*.py")):
+    for m in re.finditer(r"""\b(?:T|tf|t_or)[\[(]\s*['"]([A-Za-z0-9_.\-]+)['"]\s*[\],)]""",
+                         f.read_text(encoding="utf-8")):
+        term.setdefault(m.group(1), f.name)
+unknown = sorted(f"{k} ({term[k]})" for k in term if k not in de)
+check(f"{len(term)} Schlüssel des Terminals stehen in de.json", len(term) > 500 and not unknown,
+      unknown[:5] or len(term))
+
 print("\n2. Platzhalter gegen die Parameter im Validator")
 tree = ast.parse((ROOT / "nico" / "validator.py").read_text(encoding="utf-8"))
 sites = 0

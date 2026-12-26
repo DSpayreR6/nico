@@ -71,6 +71,47 @@ async def run():
               app.screen.query_one("#lang-en").variant == "primary")
 
 
+print("\n5. Kein fest eingetragener deutscher Text im Terminal")
+# Every text the terminal shows comes from the language files (step 6b,
+# 2026-12-26). Comments and docstrings may stay German-free English, test
+# words here are the giveaways of a German UI text.
+import ast, re  # noqa: E401,E402
+GERMAN = re.compile(r"[äöüÄÖÜß]|\b(und|oder|nicht|wählen|Datei|Dateien|zurück|Fehler|bitte|"
+                    r"läuft|gespeichert|Speichern|Beenden|Abbrechen|Schließen|Einstellungen|"
+                    r"Hilfe|Kapitel|Felder|Entwurf|Beispiel|Zeile)\b")
+# The web writes these literally too (ui.js, sidebar.js): the same text here,
+# until the web has keys for them.
+SAME_AS_WEB = {"Zeile "}
+hits = []
+for f in sorted((appmod.ROOT / "nico" / "terminal").glob("*.py")):
+    tree = ast.parse(f.read_text(encoding="utf-8"))
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module))
+            and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs \
+                and n.value not in SAME_AS_WEB and GERMAN.search(n.value):
+            hits.append(f"{f.name}:{n.lineno} {n.value[:40]!r}")
+check("keine deutschen Texte im Code", not hits, hits[:5])
+
+
+async def run_ja():
+    s = stored(SETTINGS); s["language"] = "ja"; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
+    mod = importlib.reload(appmod)
+    ja = json.loads((mod.ROOT / "nico/static/lang/ja.json").read_text(encoding="utf-8"))
+    app = mod.NicoTerminal(client, resume="configuration.nix")
+    async with app.run_test(size=(140, 40)) as p:
+        await p.pause(1.2)
+        chapters = [str(n.label) for n in app.m("#chapters").root.children]
+        check("Kapitel auf Japanisch", chapters[:2] == [ja["sec.system"], ja["sec.boot"]], chapters[:3])
+        check("Tastenleiste auf Japanisch", mod.KEYS[1][1] == ja["btn.save"], mod.KEYS[1])
+        check("Auswahlliste aus dem Web-Template übersetzt",
+              mod.template_options("boot_kernel")[0][0] == ja["field.kernelLts"],
+              mod.template_options("boot_kernel")[:1])
+    s["language"] = "de"; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
+
+
 import asyncio  # noqa: E402
 asyncio.run(run())
+asyncio.run(run_ja())
 finish()
