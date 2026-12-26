@@ -121,13 +121,29 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              'Zum Beispiel "breeze" – gilt mit Plymouth (boot.plymouth.theme).', None),
         ],
     },
+    # Real (2026-12-26): the web section DESK. "Mehrere …" shows a switch
+    # per desktop, the login screen and - GNOME and KDE together - the SSH
+    # password prompt, as the web unfolds them (form.js syncDesktopChoice).
+    # Left out for now: the GNOME tray hint, its button adds a package.
     "Desktop": {
         "Oberfläche": [
-            ("desktop", "Desktop", "select", "KDE Plasma",
-             "Die grafische Oberfläche.",
-             ["KDE Plasma", "GNOME", "Cinnamon", "XFCE", "keiner"]),
-            ("autologin", "Automatisch anmelden", "switch", False,
-             "Ohne Passwortabfrage beim Start anmelden.", None),
+            ("desktop_environment", "Desktop-Umgebung", "select", "kde",
+             "Die grafische Oberfläche; „Mehrere …“ für mehr als eine.",
+             "tpl:desktop_environment"),
+        ] + [(f"de_{d}", label, "switch", False,
+              "Bei „Mehrere …“: diese Oberfläche mit installieren.", None)
+             for d, label in (("gnome", "GNOME"), ("kde", "KDE Plasma 6"),
+                              ("xfce", "XFCE"), ("cinnamon", "Cinnamon"),
+                              ("cosmic", "COSMIC"), ("i3", "i3 (X11)"),
+                              ("sway", "Sway (Wayland)"), ("hyprland", "Hyprland (Wayland)"))] + [
+            ("display_manager", "Anmeldebildschirm", "select", "",
+             "Welcher Anmeldebildschirm startet – vorbelegt mit dem der ersten "
+             "gewählten Oberfläche, bis du selbst wählst.", "tpl:display_manager"),
+            ("ssh_askpass", "SSH-Passwortabfrage", "select", "",
+             "GNOME und KDE bringen beide eine mit; NixOS braucht genau eine "
+             "(programs.ssh.askPassword).", "tpl:ssh_askpass"),
+            ("autologin_user", "Auto-Login Benutzer", "text", "",
+             "Leer = aus (services.displayManager.autoLogin).", None),
         ],
     },
     # Real (2026-12-26): the web section NETW. The port fields show
@@ -154,12 +170,33 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "Leerzeichen-getrennt – gilt nur mit „UDP-Ports freigeben“.", None),
         ],
     },
+    # Real (2026-12-26): the web section FSYS. Old generations (nix.gc)
+    # belong to "Nix & System" in the web and come there.
     "Wartung & Snapshots": {
-        "Aufräumen": [
-            ("gc", "Alte generations löschen", "switch", True,
-             "Löscht regelmäßig alte generations (nix.gc.automatic).", None),
-            ("gc_age", "Älter als", "text", "30d",
-             "Zum Beispiel 30d für 30 Tage (nix.gc.options).", None),
+        "Alle Dateisysteme": [
+            ("smartd", "Festplatten-Überwachung", "switch", False,
+             "Prüft die Platten regelmäßig (services.smartd.enable).", None),
+            ("tmp_use_tmpfs", "/tmp im Arbeitsspeicher", "switch", False,
+             "/tmp liegt im RAM und ist nach jedem Start leer (boot.tmp.useTmpfs).", None),
+            ("tmp_tmpfs_size", "Größe", "text", "50%",
+             "Zum Beispiel 50% – große Nix-Builds brauchen Platz (boot.tmp.tmpfsSize).", None),
+            ("tmp_clean_on_boot", "/tmp beim Booten leeren", "switch", False,
+             "boot.tmp.cleanOnBoot – bei /tmp im Arbeitsspeicher nicht nötig.", None),
+        ],
+        "Btrfs": [
+            ("btrfs_scrub", "Btrfs Auto-Scrub", "switch", False,
+             "Prüft die Daten regelmäßig auf Fehler (services.btrfs.autoScrub).", None),
+            ("btrfs_balance", "Btrfs Auto-Balance", "switch", False,
+             "Ordnet den belegten Platz regelmäßig neu (Timer btrfs-balance).", None),
+            ("btrfs_balance_frequency", "Häufigkeit", "select", "weekly",
+             "Wie oft Balance läuft.", "tpl:btrfs_balance_frequency"),
+            ("btrfs_balance_dusage", "Daten-Schwellwert (dusage, %)", "number", 20,
+             "Nur Blöcke, die höchstens so voll sind (0–100).", None),
+            ("btrfs_balance_musage", "Metadaten-Schwellwert (musage, %)", "number", 30,
+             "Dasselbe für Metadaten (0–100).", None),
+            ("snapper_enable", "Snapper aktivieren", "switch", False,
+             "Snapshots mit Snapper. Die Subvolumes dazu legst du vorerst im "
+             "Web an; ohne Subvolume schreibt NiCo nichts.", None),
         ],
     },
 }
@@ -234,7 +271,19 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "boot_loader", "boot_efi_can_touch", "boot_efi_mount_point",
                "boot_config_limit_enabled", "boot_config_limit", "boot_kernel",
                "boot_kernel_manual", "boot_kernel_params", "plymouth_enabled",
-               "plymouth_theme")
+               "plymouth_theme",
+               "desktop_environment", "display_manager", "ssh_askpass", "autologin_user",
+               "smartd", "tmp_use_tmpfs", "tmp_tmpfs_size", "tmp_clean_on_boot",
+               "btrfs_scrub", "btrfs_balance", "btrfs_balance_frequency",
+               "btrfs_balance_dusage", "btrfs_balance_musage", "snapper_enable")
+# "Mehrere …": one switch per desktop, de_<name> here, the list
+# desktop_environments in the form (form.js chosenDesktops).
+DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
+REAL_FIELDS += tuple(f"de_{d}" for d in DE_KEYS)
+# form.js DE_DEFAULT_DM and DE_CONFLICTS (validator.DESKTOP_CONFLICTS).
+DE_DEFAULT_DM = {"gnome": "gdm", "kde": "sddm", "xfce": "lightdm",
+                 "cinnamon": "lightdm", "cosmic": "cosmic"}
+DE_CONFLICTS = (("gnome", "cinnamon"),)
 # The spelling check of form.js KERNEL_MANUAL_RE (brix.kernel_attr): what
 # does not match is not written - the web says so under the field.
 KERNEL_MANUAL_RE = re.compile(r"^(?:pkgs\.)?(?:\d+\.\d+|linuxPackages(?:_[A-Za-z0-9]+)+)$")
@@ -252,7 +301,17 @@ REAL_LABELS = {"hostname": "field.hostname", "nix_args": "field.nixArgs",
                "boot_efi_mount_point": "field.bootEfiMount",
                "boot_config_limit": "field.bootConfigLimit", "boot_kernel": "field.kernel",
                "boot_kernel_params": "field.kernelParams", "plymouth_enabled": "field.plymouth",
-               "plymouth_theme": "field.plymouthTheme"}
+               "plymouth_theme": "field.plymouthTheme",
+               "desktop_environment": "field.desktopEnv",
+               "display_manager": "field.displayManager", "ssh_askpass": "field.sshAskpass",
+               "autologin_user": "field.autologin", "smartd": "field.smartd",
+               "tmp_use_tmpfs": "field.tmpUseTmpfs", "tmp_tmpfs_size": "field.tmpTmpfsSize",
+               "tmp_clean_on_boot": "field.tmpCleanOnBoot", "btrfs_scrub": "field.btrfsScrub",
+               "btrfs_balance": "field.btrfsBalance",
+               "btrfs_balance_frequency": "field.btrfsBalanceFrequency",
+               "btrfs_balance_dusage": "field.btrfsBalanceDusage",
+               "btrfs_balance_musage": "field.btrfsBalanceMusage",
+               "snapper_enable": "field.snapperEnable"}
 REAL_FILE = "configuration.nix"     # opened first
 NO_FORM = ("Diese Datei hat keine Panel-Felder – F3: configuration.nix oder "
            "die default.nix eines Hosts wählen. Rechts steht ihr Inhalt.")
@@ -281,11 +340,10 @@ KEYS = [
 ]
 
 
-DESKTOPS = {"KDE Plasma": "services.desktopManager.plasma6.enable = true;",
-            "GNOME": "services.desktopManager.gnome.enable = true;",
-            "Cinnamon": "services.xserver.desktopManager.cinnamon.enable = true;",
-            "XFCE": "services.xserver.desktopManager.xfce.enable = true;",
-            "keiner": "# no desktop"}
+DESKTOPS = {"kde": "services.desktopManager.plasma6.enable = true;",
+            "gnome": "services.desktopManager.gnome.enable = true;",
+            "cinnamon": "services.xserver.desktopManager.cinnamon.enable = true;",
+            "xfce": "services.xserver.desktopManager.xfce.enable = true;"}
 # Text that marks a field's line in the code, for the highlight.
 FIELD_CODE = {
     "hostname": "networking.hostName", "timezone": "time.timeZone",
@@ -296,13 +354,18 @@ FIELD_CODE = {
     "boot_efi_can_touch": "canTouchEfiVariables", "boot_efi_mount_point": "efiSysMountPoint",
     "boot_kernel": "kernelPackages", "boot_kernel_manual": "kernelPackages",
     "boot_kernel_params": "kernelParams", "plymouth_enabled": "plymouth.enable",
-    "plymouth_theme": "plymouth.theme", "desktop": "# desktop",
-    "autologin": "autoLogin.enable", "firewall_disable": "firewall.enable",
+    "plymouth_theme": "plymouth.theme", "desktop_environment": "DESK",
+    **{f"de_{d}": "DESK" for d in DE_KEYS}, "display_manager": "displayManager",
+    "ssh_askpass": "askPassword", "autologin_user": "autoLogin",
+    "smartd": "smartd", "tmp_use_tmpfs": "useTmpfs", "tmp_tmpfs_size": "tmpfsSize",
+    "tmp_clean_on_boot": "cleanOnBoot", "btrfs_scrub": "autoScrub",
+    "btrfs_balance": "btrfs-balance", "btrfs_balance_frequency": "OnCalendar",
+    "btrfs_balance_dusage": "dusage", "btrfs_balance_musage": "musage",
+    "snapper_enable": "snapper", "firewall_disable": "firewall.enable",
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
     "networkmanager": "networkmanager.enable", "ssh": "openssh.enable",
-    "gc": "nix.gc.automatic",
-    "gc_age": "nix.gc.options", "state_version": "system.stateVersion",
+    "state_version": "system.stateVersion",
     "nix_args": "{ config",
 }
 
@@ -330,16 +393,16 @@ def nix_code(v: dict) -> str:
   {kernel}
 
   # ─── DESKTOP ────────────────────────────────────────────
-  {DESKTOPS[v['desktop']]} # desktop
-  services.displayManager.autoLogin.enable = {str(v['autologin']).lower()};
+  {DESKTOPS.get(v['desktop_environment'], "# desktop: " + v['desktop_environment'])}
+  services.displayManager.autoLogin.user = "{v['autologin_user']}";
 
   # ─── NETWORK ────────────────────────────────────────────
   networking.firewall.enable = {str(not v['firewall_disable']).lower()};
   networking.firewall.allowedTCPPorts = [ {ports} ];
 
   # ─── MAINTENANCE ────────────────────────────────────────
-  nix.gc.automatic = {str(v['gc']).lower()};
-  nix.gc.options = "--delete-older-than {v['gc_age']}";
+  services.smartd.enable = {str(v['smartd']).lower()};
+  boot.tmp.useTmpfs = {str(v['tmp_use_tmpfs']).lower()};
 
   system.stateVersion = "{v['state_version']}";
 }}
@@ -993,6 +1056,9 @@ class NicoTerminal(App):
         self.client = client      # None: samples only (tests of the layout)
         self.saved = {k: f[3] for k, f in FIELDS.items()}
         self.values = dict(self.saved)
+        # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
+        self.last_single = self.values["desktop_environment"]
+        self.dm_touched = False
         self.settings = {e["key"]: e.get("default") for _g, _r, e in SETTINGS}
         self.editing = False         # fields of a subcategory are shown
         self.pane = "chapters"       # column that has the cursor
@@ -1125,8 +1191,17 @@ class NicoTerminal(App):
             self._info(f"[$error]✗ {path}:[/] {form['error']}")
             return
         self.form = form
+        multi = form.get("desktop_environment") == "multi"
+        chosen = form.get("desktop_environments") or []
         for key in REAL_FIELDS:
-            self.saved[key] = self.values[key] = form.get(key, "")
+            if key.startswith("de_"):
+                value = multi and key[3:] in chosen
+            else:
+                value = form.get(key, "")
+            self.saved[key] = self.values[key] = value
+        # As form.js setDesktopData: a stored login screen counts as chosen.
+        self.dm_touched = multi
+        self.last_single = "none" if multi else form.get("desktop_environment", "none")
         self._preview()
         self._refresh_title()
 
@@ -1147,6 +1222,84 @@ class NicoTerminal(App):
         without = ", ".join(h["host"] for h in hosts if not h.get("value")) or "–"
         return DE["field.stateVersionPerHost"].replace("{0}", with_value).replace("{1}", without)
 
+    def _form_out(self) -> dict:
+        """The form as the web sends it (form.js getFormData): the open
+        file's form with the real fields; the desktop switches as a list."""
+        form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS
+                                if not k.startswith("de_")}}
+        if form.get("desktop_environment") == "multi":
+            form["desktop_environments"] = [d for d in DE_KEYS if self.values[f"de_{d}"]]
+        else:
+            form.update(desktop_environments=[], display_manager="", ssh_askpass="")
+        return form
+
+    def _set_value(self, key: str, value) -> None:
+        """Set a field from code: the value first, then its widget - the
+        change event that follows finds nothing new and does nothing."""
+        self.values[key] = value
+        for w in self.m("#fields").query(f"#f-{key}"):
+            w.value = value
+
+    def _side_effects(self, key: str) -> None:
+        """What the web does on a change (form.js onDesktopChange,
+        syncDesktopChoice)."""
+        v = self.values
+        if key == "desktop_environment":
+            if v[key] == "multi":
+                # "Mehrere" starts from the desktop chosen so far.
+                for d in DE_KEYS:
+                    self._set_value(f"de_{d}", d == self.last_single)
+                self._set_value("ssh_askpass", "")
+                self.dm_touched = False
+            else:
+                self.last_single = v[key]
+        if key == "display_manager":
+            self.dm_touched = True
+        if (key == "desktop_environment" or key.startswith("de_")) \
+                and v.get("desktop_environment") == "multi" \
+                and not self.dm_touched:
+            first = next((d for d in DE_KEYS if v[f"de_{d}"] and d in DE_DEFAULT_DM), None)
+            self._set_value("display_manager", DE_DEFAULT_DM[first] if first else "")
+
+    def _sync_rows(self) -> None:
+        """Rows and hints that depend on other fields, as the web shows and
+        hides them."""
+        box = self.m("#fields")
+        v = self.values
+        multi = v.get("desktop_environment") == "multi"
+        chosen = {d for d in DE_KEYS if v.get(f"de_{d}")}
+        shown = {f"de_{d}": multi for d in DE_KEYS}
+        shown.update(display_manager=multi,
+                     ssh_askpass=multi and {"gnome", "kde"} <= chosen,
+                     tmp_tmpfs_size=bool(v.get("tmp_use_tmpfs")),
+                     btrfs_balance_frequency=bool(v.get("btrfs_balance")),
+                     btrfs_balance_dusage=bool(v.get("btrfs_balance")),
+                     btrfs_balance_musage=bool(v.get("btrfs_balance")))
+        for key, show in shown.items():
+            for row in box.query(f"#row-{key}"):
+                row.display = show
+        for w in box.query("#desktop-conflict"):
+            w.display = multi and any(a in chosen and b in chosen for a, b in DE_CONFLICTS)
+        tmpfs = bool(v.get("tmp_use_tmpfs"))
+        for w in box.query("#tmp-clean-hint"):
+            w.display = tmpfs
+        for w in box.query("#f-tmp_clean_on_boot"):
+            w.disabled = tmpfs        # keeps its value, as the web greys it out
+
+    def _fs_hint(self) -> str:
+        """form.js updateFsHint: the running machine has no btrfs. Speaks
+        only for the machine NiCo runs on."""
+        try:
+            data = self.client.status()
+        except ApiError:
+            return ""
+        fstype = data.get("root_fstype") or ""
+        host = self._host_of(self.current_file)
+        if not fstype or fstype == "btrfs" or (host and data.get("running_host")
+                                                and host != data["running_host"]):
+            return ""
+        return DE["field.fsNonBtrfsHint"].replace("{0}", fstype)
+
     def _real_changes(self) -> dict:
         return {k: self.values[k] for k in REAL_FIELDS if self.values[k] != self.saved[k]}
 
@@ -1154,7 +1307,7 @@ class NicoTerminal(App):
         """Code column: the file as the form would write it (server)."""
         if self.form is None:
             return
-        form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS}}
+        form = self._form_out()
         try:
             self.code_text = self.client.preview(form, self.current_file)
         except ApiError as err:
@@ -1348,6 +1501,10 @@ class NicoTerminal(App):
             await box.mount(Static(NO_FORM, classes="placeholder"))
             return
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
+        if chapter == "Wartung & Snapshots" and sub == "Btrfs" and self.form is not None:
+            hint = self._fs_hint()
+            if hint:
+                widgets.append(Static(hint, classes="field-hint", id="fs-nonbtrfs-hint"))
         for key, label, kind, _default, _info, options in SECTIONS[chapter][sub]:
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
@@ -1364,7 +1521,13 @@ class NicoTerminal(App):
             if key in REAL_FIELDS and self.form is not None:
                 label = f"[$accent]◆[/] {DE[REAL_LABELS[key]] if key in REAL_LABELS else label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
-                                      classes="field-row"))
+                                      classes="field-row", id=f"row-{key}"))
+            if key == "de_hyprland":
+                widgets.append(Static(DE["field.desktopConflict"], classes="field-hint",
+                                      id="desktop-conflict"))
+            if key == "tmp_clean_on_boot":
+                widgets.append(Static(DE["field.tmpCleanOnBootTmpfs"], classes="field-hint",
+                                      id="tmp-clean-hint"))
             if key == "boot_kernel" and locked:
                 widgets.append(Static(DE["field.kernelInBrick"], classes="field-hint"))
             if key == "boot_kernel_manual" and self.form is not None:
@@ -1376,6 +1539,7 @@ class NicoTerminal(App):
                     widgets.append(Static(hint, classes="field-hint", id="state-version-hint"))
         await box.mount_all(widgets)
         self._sync_kernel_hint()
+        self._sync_rows()
         if self.client is None:
             self.current_file = "configuration.nix"
         self.editing = True
@@ -1385,8 +1549,9 @@ class NicoTerminal(App):
         """Enter in a text field: next field; in the last one, back."""
         if not (event.input.id or "").startswith("f-"):
             return
-        fields = list(self.screen_stack[0].query(
-            "#fields Input, #fields Select, #fields Switch"))
+        fields = [w for w in self.screen_stack[0].query(
+            "#fields Input, #fields Select, #fields Switch")
+            if w.parent.display and not w.disabled]
         i = fields.index(event.input)
         if i + 1 < len(fields):
             fields[i + 1].focus()
@@ -1414,6 +1579,8 @@ class NicoTerminal(App):
             value = int(value) if str(value).strip().lstrip("-").isdigit() else FIELDS[key][3]
         if self.values.get(key) != value:
             self.values[key] = value
+            self._side_effects(key)
+            self._sync_rows()
             self._refresh_title()
             if key in REAL_FIELDS and self.form is not None:
                 self._preview()
@@ -1555,7 +1722,7 @@ class NicoTerminal(App):
     def _write_form(self, overwrite: bool) -> None:
         """F2 with real changes: the whole form back to the server, as the
         web form saves (save.js). Changed outside meanwhile: ask."""
-        form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS}}
+        form = self._form_out()
         path = self.current_file
         try:
             self.client.save_form(form, path, host=self._host_of(path), overwrite=overwrite)
@@ -1598,7 +1765,7 @@ class NicoTerminal(App):
     def _validate(self) -> None:
         msg = "✓ 14 Regeln geprüft, keine Fehler.\n\n" \
               "Hinweis: generations älter als 90 Tage, aber kein automatisches Aufräumen."
-        if not self.values["gc"]:
+        if not self.values.get("gc", True):
             msg += "\n⚠ Aufräumen ist aus."
         self.push_screen(Dialog("Prüfen (Validator)", msg, ok="OK", cancel=None))
 

@@ -98,6 +98,10 @@ class Client:
             raise ApiError(res.get("error") or "ERR_SAVE")
         return res.get("_base") or ""
 
+    def status(self) -> dict:
+        """/api/status: among others the running machine's root file system."""
+        return self._call("GET", "/api/status")
+
     def state_version_hosts(self) -> dict:
         """Where system.stateVersion stands, per host (form.js hint)."""
         return self._call("GET", "/api/state-version/hosts")
