@@ -601,6 +601,44 @@ async def nixs():
               {k: (fresh.get(k), app.values[k]) for k in ("nix_gc_age", "nix_gc_frequency")})
 asyncio.run(nixs())
 
+print("\n6j. Panel: Schalter-Kapitel (Services, Audio, Hardware, Virtualisierung)")
+from nico.terminal.app import PLAIN, PLAIN_PARENT, SECTIONS  # noqa: E402
+
+async def plain():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 60)) as p:
+        await p.pause(0.5)
+        tree = app.query_one("#chapters")
+        check("Kapitel in der Reihenfolge des Webs", [str(n.label) for n in tree.root.children]
+              == list(SECTIONS), [str(n.label) for n in tree.root.children])
+        want = {}
+        for chapter in ("Services", "Audio", "Hardware", "Virtualisierung"):
+            await p.press("escape"); await p.pause(0.2)
+            node = next(n for n in tree.root.children if str(n.label) == chapter)
+            node.expand(); await p.pause(0.2)
+            tree.select_node(node.children[0]); await p.pause(0.4)
+            rows = [r for r in PLAIN if r[0] == chapter]
+            for _ch, key, *_rest in rows:       # before anything is changed
+                parent = PLAIN_PARENT.get(key)
+                if parent:
+                    check(f"{key}: sichtbar genau mit {parent} (wie im Web)",
+                          app.query_one(f"#row-{key}").display == bool(app.values[parent]))
+            for _ch, key, _lk, kind, *_rest in rows:
+                parent = PLAIN_PARENT.get(key)
+                value = "amd" if kind == "select" else not app.values[key]
+                if parent and not app.values[parent]:
+                    value = True       # its parent is switched on just above
+                app.query_one(f"#f-{key}").value = value; await p.pause(0.15)
+                want[key] = value
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.8)
+        fresh = client.parse_form("configuration.nix")
+        bad = {k: (fresh.get(k), w) for k, w in want.items() if fresh.get(k) != w}
+        check(f"alle {len(want)} Felder geschrieben und frisch gelesen gleich", not bad, bad)
+        check("Terminal danach ohne ungespeicherte Änderungen", not app._real_changes(),
+              app._real_changes())
+asyncio.run(plain())
+
 print("\n7. Beenden")
 server.stop()
 check("abgemeldet", instance.read() is None, instance.read())

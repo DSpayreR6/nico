@@ -224,6 +224,75 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
         ],
     },
 }
+# Web sections made of plain switches (2026-12-26): one row each here -
+# chapter, key, label key in de.json, kind, default, info, choices, and the
+# switch that unfolds it in the web (form.js toggle…Options), or None.
+PLAIN = [
+    ("Services", "printing", "field.printing", "switch", False,
+     "Drucken über CUPS (services.printing.enable).", None, None),
+    ("Services", "avahi", "field.avahi", "switch", False,
+     "Netzwerkdienste-Erkennung, z. B. für Netzwerkdrucker (services.avahi.enable).", None, None),
+    ("Services", "bluetooth", "field.bluetooth", "switch", False,
+     "hardware.bluetooth.enable", None, None),
+    ("Services", "blueman", "field.blueman", "switch", False,
+     "Bluetooth-Manager, empfohlen bei Desktop (services.blueman.enable).", None, None),
+    ("Services", "libinput", "field.libinput", "switch", False,
+     "services.libinput.enable", None, None),
+    ("Services", "fprintd", "field.fprintd", "switch", False,
+     "services.fprintd.enable", None, None),
+    ("Services", "pcscd", "field.pcscd", "switch", False,
+     "services.pcscd.enable", None, None),
+    ("Services", "sunshine", "field.sunshine", "switch", False,
+     "services.sunshine.enable", None, None),
+    ("Audio", "pipewire", "field.pipewire", "switch", False,
+     "services.pipewire.enable", None, None),
+    ("Audio", "pipewire_32bit", "field.pipewire32bit", "switch", False,
+     "services.pipewire.alsa.support32Bit", None, "pipewire"),
+    ("Hardware", "enable_all_firmware", "field.enableAllFirmware", "switch", False,
+     "hardware.enableAllFirmware", None, None),
+    ("Hardware", "cpu_microcode", "field.cpuMicrocode", "select", "none",
+     "hardware.cpu.<intel|amd>.updateMicrocode", "tpl:cpu_microcode", None),
+    ("Hardware", "opengl", "field.opengl", "switch", False,
+     "hardware.graphics.enable", None, None),
+    ("Hardware", "opengl_32bit", "field.opengl32bit", "switch", False,
+     "hardware.graphics.enable32Bit", None, "opengl"),
+    ("Hardware", "zram_swap", "field.zramSwap", "switch", False,
+     "zramSwap.enable", None, None),
+    ("Hardware", "openrgb", "field.openrgb", "switch", False,
+     "services.hardware.openrgb.enable", None, None),
+    ("Hardware", "ledger", "field.ledger", "switch", False,
+     "hardware.ledger.enable", None, None),
+    ("Hardware", "ratbagd", "field.ratbagd", "switch", False,
+     "Maus-Konfiguration, z. B. für Piper (services.ratbagd.enable).", None, None),
+    ("Virtualisierung", "docker", "field.docker", "switch", False,
+     "virtualisation.docker.enable", None, None),
+    ("Virtualisierung", "docker_rootless", "field.dockerRootless", "switch", False,
+     "virtualisation.docker.rootless", None, "docker"),
+    ("Virtualisierung", "podman", "field.podman", "switch", False,
+     "virtualisation.podman.enable", None, None),
+    ("Virtualisierung", "podman_docker_compat", "field.podmanDockerCompat", "switch", False,
+     "virtualisation.podman.dockerCompat", None, "podman"),
+    ("Virtualisierung", "virtualbox_host", "field.virtualboxHost", "switch", False,
+     "virtualisation.virtualbox.host.enable", None, None),
+    ("Virtualisierung", "virtualbox_guest", "field.virtualboxGuest", "switch", False,
+     "virtualisation.virtualbox.guest.enable", None, None),
+    ("Virtualisierung", "virtualbox_guest_drag_drop", "field.virtualboxGuestDnd", "switch", False,
+     "virtualisation.virtualbox.guest.dragAndDrop", None, "virtualbox_guest"),
+    ("Virtualisierung", "libvirtd", "field.libvirtd", "switch", False,
+     "virtualisation.libvirtd.enable", None, None),
+    ("Virtualisierung", "virt_manager", "field.virtManager", "switch", False,
+     "programs.virt-manager.enable", None, "libvirtd"),
+]
+_DE_LABELS = json.loads((pathlib.Path(__file__).resolve().parents[2]
+                         / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
+for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
+    SECTIONS.setdefault(_ch, {}).setdefault(_ch, []).append(
+        (_key, _DE_LABELS[_lk], _kind, _default, _info, _opts))
+PLAIN_PARENT = {row[1]: row[7] for row in PLAIN if row[7]}
+# Chapters in the order of the web form (index.html).
+SECTIONS = {k: SECTIONS[k] for k in (
+    "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
+    "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
@@ -306,6 +375,7 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
 REAL_FIELDS += tuple(f"de_{d}" for d in DE_KEYS)
+REAL_FIELDS += tuple(row[1] for row in PLAIN)
 # form.js DE_DEFAULT_DM and DE_CONFLICTS (validator.DESKTOP_CONFLICTS).
 DE_DEFAULT_DM = {"gnome": "gdm", "kde": "sddm", "xfce": "lightdm",
                  "cinnamon": "lightdm", "cosmic": "cosmic"}
@@ -314,7 +384,7 @@ DE_CONFLICTS = (("gnome", "cinnamon"),)
 # does not match is not written - the web says so under the field.
 KERNEL_MANUAL_RE = re.compile(r"^(?:pkgs\.)?(?:\d+\.\d+|linuxPackages(?:_[A-Za-z0-9]+)+)$")
 # Labels of the real fields as the web shows them (de.json).
-REAL_LABELS = {"hostname": "field.hostname", "nix_args": "field.nixArgs",
+REAL_LABELS = {**{row[1]: row[2] for row in PLAIN},"hostname": "field.hostname", "nix_args": "field.nixArgs",
                "timezone": "field.timezone", "locale": "field.locale",
                "keyboard_layout": "field.keyboardLayout",
                "keyboard_console": "field.keyboardConsole",
@@ -1324,6 +1394,7 @@ class NicoTerminal(App):
         loader = v.get("boot_loader", "none") != "none"   # form.js toggleBootEfiOptions
         shown.update(boot_efi_can_touch=loader, boot_efi_mount_point=loader,
                      boot_config_limit_enabled=loader)
+        shown.update({k: bool(v.get(parent)) for k, parent in PLAIN_PARENT.items()})
         for key, show in shown.items():
             for row in box.query(f"#row-{key}"):
                 row.display = show
