@@ -52,8 +52,7 @@ async def hm():
         app.query_one("#f-hm_plasma_manager").value = True
         app.query_one("#f-hm_shared_modules_extra").text = "inputs.foo.homeModules.bar"
         await p.pause(0.4)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.8)
+        await p.press("f2"); await p.pause(0.8)
         fresh = client.parse_form("configuration.nix")
         check("geschrieben und frisch gelesen",
               fresh.get("hm_use_global_pkgs") is True and fresh.get("hm_plasma_manager") is True

@@ -35,8 +35,7 @@ async def nixs():
               hint("#auto-upgrade-missing"))
         app.query_one("#f-auto_upgrade").value = False; await p.pause(0.3)
         check("Update aus: Hinweis weg", not hint("#auto-upgrade-missing"))
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         text = CO.read_text(encoding="utf-8")
         check("geschrieben: GC monthly 14d, Store optimieren",
               'dates = "monthly";' in text and "--delete-older-than 14d" in text
@@ -78,8 +77,7 @@ async def plain():
                     value = True       # its parent is switched on just above
                 app.query_one(f"#f-{key}").value = value; await p.pause(0.15)
                 want[key] = value
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.8)
+        await p.press("f2"); await p.pause(0.8)
         fresh = client.parse_form("configuration.nix")
         bad = {k: (fresh.get(k), w) for k, w in want.items() if fresh.get(k) != w}
         check(f"alle {len(want)} Felder geschrieben und frisch gelesen gleich", not bad, bad)
@@ -103,8 +101,7 @@ async def fonts():
         app.query_one("#f-font_fira-code").value = True
         app.query_one("#f-font_noto-fonts").value = True
         app.query_one("#f-fonts_extra").text = "cascadia-code"; await p.pause(0.4)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.8)
+        await p.press("f2"); await p.pause(0.8)
         text = CO.read_text(encoding="utf-8")
         check("geschrieben: Noto, Fira Code, cascadia-code",
               all(f in text for f in ("noto-fonts", "fira-code", "cascadia-code")))
@@ -116,8 +113,7 @@ async def fonts():
         check("Terminal danach ohne ungespeicherte Änderungen", not app._real_changes(),
               app._real_changes())
         app.query_one("#f-font_hack-font").value = True; await p.pause(0.4)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.8)
+        await p.press("f2"); await p.pause(0.8)
         check("zweites Speichern behält cascadia-code",
               "cascadia-code" in CO.read_text(encoding="utf-8"))
 asyncio.run(fonts())

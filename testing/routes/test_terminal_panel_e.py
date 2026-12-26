@@ -81,8 +81,7 @@ async def snapper():
               and not app.query_one("#sn-name-err-0").display and card.title == "root")
         app.query_one("#sn-mountpoint-0").value = "/"
         app.query_one("#sn-daily-0").value = "10"; await p.pause(0.3)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.8)
+        await p.press("f2"); await p.pause(0.8)
         fresh = client.parse_form("configuration.nix")
         sn = fresh.get("snapper_configs") or []
         check("geschrieben und frisch gelesen: root, /, täglich 10",

@@ -12,8 +12,7 @@ print("6q. Panel: Kapitel Benutzer echt")
 
 
 async def save(app, p):
-    await p.press("f2"); await p.pause(0.3)
-    await p.click("#ok"); await p.pause(0.8)
+    await p.press("f2"); await p.pause(0.8)
     return client.parse_form("configuration.nix")
 
 

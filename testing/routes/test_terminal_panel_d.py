@@ -83,8 +83,7 @@ async def prog():
         app.query_one("#f-firefox_prefs").text = '"intl.locale.requested" = "de-DE";'
         await p.pause(0.4)
 
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.8)
+        await p.press("f2"); await p.pause(0.8)
         fresh = client.parse_form("configuration.nix")
         pk = {q["attr"]: q.get("enabled", True) for q in fresh.get("packages") or []}
         check("geschrieben: hello aus, htop weg",

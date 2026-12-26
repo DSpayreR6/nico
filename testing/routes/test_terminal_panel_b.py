@@ -29,8 +29,7 @@ async def boot():
         lim = app.query_one("#f-boot_config_limit")
         lim.value = "7"; await p.pause(0.3)
         check("Zahl bleibt Zahl", app.values["boot_config_limit"] == 7, app.values["boot_config_limit"])
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         text = CO.read_text(encoding="utf-8")
         check("configurationLimit = 7 in der Datei", "configurationLimit = 7;" in text,
               [l for l in text.splitlines() if "configurationLimit" in l])
@@ -50,8 +49,7 @@ async def boot():
         check("unbekannte Schreibweise: Hinweis wie im Web", err.display)
         app.query_one("#f-boot_kernel_manual").value = "linuxPackages_zen"; await p.pause(0.3)
         check("bekannte Schreibweise: kein Hinweis", not err.display)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         text = CO.read_text(encoding="utf-8")
         check("Kernel von Hand in der Datei", "linuxPackages_zen" in text,
               [l for l in text.splitlines() if "kernelPackages" in l])
@@ -102,8 +100,7 @@ async def desk():
         app.query_one("#f-de_cinnamon").value = False; await p.pause(0.3)
         check("Cinnamon weg: Hinweis weg", not app.query_one("#desktop-conflict").display)
         app.query_one("#f-ssh_askpass").value = "kde"; await p.pause(0.3)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         fresh = client.parse_form("configuration.nix")
         check("geschrieben und frisch gelesen: mehrere, KDE+GNOME, GDM, KDE-Abfrage",
               fresh.get("desktop_environment") == "multi"
@@ -118,8 +115,7 @@ async def desk():
         check("selbst gewählter Anmeldebildschirm bleibt", app.values["display_manager"] == "lightdm")
         app.query_one("#f-desktop_environment").value = "xfce"; await p.pause(0.3)
         app.query_one("#f-autologin_user").value = "nico"; await p.pause(0.3)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         fresh = client.parse_form("configuration.nix")
         check("zurück auf eine: XFCE, Liste leer, Auto-Login nico",
               fresh.get("desktop_environment") == "xfce" and not fresh.get("desktop_environments")
@@ -155,8 +151,7 @@ async def fsys():
         app.query_one("#f-btrfs_balance_dusage").value = "15"; await p.pause(0.3)
         check("Balance an: Optionen da, Zahl bleibt Zahl",
               row("btrfs_balance_dusage") and app.values["btrfs_balance_dusage"] == 15)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         text = CO.read_text(encoding="utf-8")
         check("geschrieben: smartd, tmpfs 25%, Balance mit dusage=15",
               "services.smartd.enable = true;" in text and "useTmpfs = true;" in text

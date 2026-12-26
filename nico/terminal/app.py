@@ -3229,20 +3229,8 @@ class NicoTerminal(App):
     def action_save(self) -> None:
         if not self._on_main():
             return
-        if self.raw is not None and self.client is not None:
-            if self._raw_dirty():
-                self.run_worker(self._save_raw())
-            else:
-                self.notify("Nichts zu speichern.")
-            return
-        if self.hm is not None:
-            # The HM panel saves itself (sidebar.js); F2 saves it now.
-            if self.hm_timer is not None:
-                self._hm_flush()
-            elif self.hm_pending is not None:
-                self._hm_save()
-            else:
-                self.notify("Nichts zu speichern.")
+        if self.client is not None:
+            self.run_worker(self._save_active())
             return
         changes = self._changes()
         if not changes:
@@ -3260,6 +3248,28 @@ class NicoTerminal(App):
             self.notify("Gespeichert (Beispiele: nichts geschrieben).")
         self.push_screen(Dialog("Speichern?", "Diese Änderungen werden geschrieben:\n"
                                 + changes, ok="Speichern"), done)
+
+    async def _save_active(self) -> bool:
+        """sidebar.js saveActive (disk button, Ctrl+S): no question first.
+        The text as it is; the HM panel's pending save now; the form when
+        changed - a co file always, so the file on disk is the one the
+        preview shows (rescued comments, rest bricks)."""
+        if self.raw is not None:
+            return await self._save_raw()        # says itself "Datei gespeichert."
+        if self.form is None and self.hm is None:
+            return True
+        ok = True
+        if self.hm is not None:
+            if self.hm_timer is not None:
+                self._hm_flush()
+            elif self.hm_pending is not None:
+                self._hm_save()
+            ok = not self.hm_failed
+        elif self._real_changes() or self.file_type == "co":
+            ok = await self._write_form()
+        if ok:
+            self.notify(DE["toast.saved"])
+        return ok
 
     async def _ask(self, screen):
         """A dialog inside a flow: waits for its answer (in a worker)."""
@@ -3291,7 +3301,6 @@ class NicoTerminal(App):
             return False
         self.saved = dict(self.values)
         self._load_form()      # fresh form and base: the file as written
-        self.notify(f"Gespeichert: {path}")
         return True
 
     async def _save_raw(self, overwrite: bool = False, force: bool = False) -> bool:

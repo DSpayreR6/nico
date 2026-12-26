@@ -29,8 +29,7 @@ async def panel():
         check("Vorschau folgt vor dem Speichern",
               'networking.hostName = "nicotest"' in app.code_text)
         check("Datei noch unverändert", CO.read_text(encoding="utf-8") == before)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         after = CO.read_text(encoding="utf-8")
         import difflib
         diff = [l for l in difflib.unified_diff(before.splitlines(), after.splitlines(),
@@ -47,8 +46,7 @@ async def panel():
         outside = CO.read_text(encoding="utf-8")
         nargs = app.query_one("#f-nix_args")
         nargs.value = "config, pkgs, lib, inputs"; await p.pause(0.3)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         check("von außen geändert: Rückfrage des Webs", type(app.screen).__name__ == "OutsideText"
               and "geändert" in str(app.screen.query_one(".dialog-title").render()))
         await p.click("#diff"); await p.pause(0.4)
@@ -62,8 +60,7 @@ async def panel():
                               if str(n.label) == "System").children[0]); await p.pause(0.5)
         app.query_one("#f-nix_args").value = "config, pkgs, lib, inputs"; await p.pause(0.3)
         CO.write_text(CO.read_text(encoding="utf-8") + "# nochmal von außen\n", encoding="utf-8")
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         await p.click("#overwrite"); await p.pause(0.8)
         text = CO.read_text(encoding="utf-8")
         check("Überschreiben: geschrieben", "{ config, pkgs, lib, inputs, ... }" in text, text[:120])
@@ -170,8 +167,7 @@ async def i18n():
         old_tz = tz.value
         new_tz = next(v for _l, v in tz._options if v and v != old_tz)
         tz.value = new_tz; await p.pause(0.3)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         import difflib
         diff = [l for l in difflib.unified_diff(before.splitlines(),
                 CO.read_text(encoding="utf-8").splitlines(), lineterm="", n=0)
@@ -186,8 +182,7 @@ async def i18n():
         check("erweiterte Locale: aus = erster Eintrag", ex.value == "" and ex._options[0][1] == "")
         ex.value = "de_DE.UTF-8"; await p.pause(0.3)
         check("Vorschau: extraLocaleSettings erscheint", "extraLocaleSettings" in app.code_text)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         check("geschrieben: extraLocaleSettings in der Datei",
               "extraLocaleSettings" in CO.read_text(encoding="utf-8"))
 asyncio.run(i18n())
@@ -214,8 +209,7 @@ async def netw():
         check("Ports nur mit ihrem Schalter (wie im Web)",
               app.query_one("#row-firewall_tcp_ports").display
               and not app.query_one("#row-firewall_udp_ports").display)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        await p.press("f2"); await p.pause(0.6)
         text = CO.read_text(encoding="utf-8")
         check("SSH umgeschaltet in der Datei",
               ("services.openssh.enable = true" in text) != ("services.openssh.enable = true" in before),
