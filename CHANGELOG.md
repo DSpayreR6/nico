@@ -8,7 +8,7 @@
 - Fonts: a font entered under *Additional* (one without a checkbox, e.g. cascadia-code) was shown nowhere after the file was read again, and the next save dropped it from the file. It now appears under *Additional* again
 - Two machines, one remote: when another machine had uploaded in the meantime and this one had a new checkpoint too (e.g. after a rebuild), uploading was rejected, *Download (pull)* failed and the start dialog offered only to throw away one side. NiCo now combines both – the remote's checkpoints first, the local ones after them, the history stays one line – as long as no file was changed on both sides; otherwise it names the files and changes nothing. Offered as *Combine both* in the start dialog, as *Combine and upload* where an upload is rejected, and *Download (pull)* does the same. Help 5.2 describes it
 - Section filter *Used sections*: it also hid empty sections of the flake.nix panel (Outputs, Hosts), which has no filter button – so they vanished without a visible reason. The filter now applies to the configuration form only, where its button is
-- Some hints and example texts appeared in German in every language (e.g. "Line n" in the nested Nix-Bricks window, the example name of a user, "Close" on some buttons); the collapse button in the flake.nix panel lost its icon when the language was applied
+- Some hints and example texts appeared in German in every language (e.g. "Line n" in the nested Nix-Bricks window, the example name of a user, "Close" on some buttons); the collapse button in the flake.nix panel lost its icon when the language was applied; the collapse and expand buttons now look the same everywhere (icon and text)
 
 ## 0.34.0 (2026-12-26)
 

@@ -40,8 +40,8 @@
   "logs.failed": "fehlgeschlagen",
   "logs.legacy": "Log aus einer früheren NiCo-Version",
 
-  "sections.collapseAll":      "↑ Einklappen",
-  "sections.expandAll":        "↓ Aufklappen",
+  "sections.collapseAll":      "Einklappen",
+  "sections.expandAll":        "Aufklappen",
   "sections.collapseAllTitle": "Alle Sektionen einklappen",
   "sections.expandAllTitle":   "Alle Sektionen aufklappen",
 
