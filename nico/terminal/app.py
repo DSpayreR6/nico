@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import html.parser
 import pathlib
 import re
 import tomllib
@@ -70,33 +71,54 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "Die Argumente im Kopf der Datei, etwa config, pkgs, lib.", None),
         ],
     },
-    "Sprache & Tastatur": {
+    # Real (2026-12-26): the web section I18N. The choices are the web's,
+    # read from its template (template_options) - one list, not two.
+    "Lokalisierung": {
         "Sprache & Tastatur": [
             ("timezone", "Zeitzone", "select", "Europe/Berlin",
-             "Zeitzone des Systems (time.timeZone).",
-             ["Europe/Berlin", "Europe/Vienna", "Europe/Zurich", "UTC"]),
+             "Zeitzone des Systems (time.timeZone).", "tpl:timezone"),
             ("locale", "Systemsprache", "select", "de_DE.UTF-8",
              "Sprache des NixOS-Systems – nicht die Sprache von NiCo "
-             "(i18n.defaultLocale).",
-             ["de_DE.UTF-8", "en_US.UTF-8", "fr_FR.UTF-8"]),
-            ("keyboard", "Tastatur", "text", "de",
+             "(i18n.defaultLocale).", "tpl:locale"),
+            ("keyboard_layout", "Tastaturlayout (xkb)", "select", "de",
              "Tastaturbelegung der grafischen Oberfläche "
-             "(services.xserver.xkb.layout).", None),
+             "(services.xserver.xkb.layout).", "tpl:keyboard_layout"),
+            ("keyboard_console", "Konsolen-Layout", "select", "de",
+             "Tastaturbelegung der Textkonsole (console.keyMap).", "tpl:keyboard_console"),
+            ("extra_locale", "Erweiterte Locale-Einstellungen (LC_*)", "select", "",
+             "Eine Locale für alle LC_*-Felder (i18n.extraLocaleSettings) – "
+             "aus: es gilt die Systemsprache.", "tpl:extra_locale"),
         ],
     },
+    # Real (2026-12-26): the web section BOOT. Shown always: the EFI and
+    # Plymouth details and the manual kernel, which the web unfolds with
+    # their switch or choice - sent either way, counted only then.
     "Boot": {
         "Bootloader": [
             ("boot_loader", "Bootloader", "select", "systemd-boot",
-             "Programm, das beim Einschalten das System startet.",
-             ["systemd-boot", "GRUB"]),
-            ("boot_limit", "Einträge im Bootmenü", "text", "5",
-             "Wie viele generations im Bootmenü stehen.", None),
+             "Programm, das beim Einschalten das System startet.", "tpl:boot_loader"),
+            ("boot_efi_can_touch", "EFI-Variablen schreibbar", "switch", True,
+             "Der Bootloader darf die EFI-Einträge ändern "
+             "(boot.loader.efi.canTouchEfiVariables).", None),
+            ("boot_efi_mount_point", "EFI-Mountpunkt", "text", "/boot",
+             "Wo die EFI-Partition eingehängt ist (boot.loader.efi.efiSysMountPoint).", None),
+            ("boot_config_limit_enabled", "Einträge begrenzen", "switch", True,
+             "Nur so viele generations im Bootmenü (…configurationLimit).", None),
+            ("boot_config_limit", "Max. Konfigurationen", "number", 5,
+             "Zahl der Einträge im Bootmenü – gilt mit „Einträge begrenzen“.", None),
         ],
         "Kernel": [
-            ("kernel", "Kernel", "select", "Standard",
-             "Standard ist der Kernel des Channels; Neuester kann mit "
-             "NVIDIA, VirtualBox oder ZFS Probleme machen.",
-             ["Standard", "Neuester", "LTS 6.12"]),
+            ("boot_kernel", "Kernel", "select", "lts",
+             "LTS ist der Standard des Channels; Neuester kann mit NVIDIA, "
+             "VirtualBox oder ZFS Probleme machen (boot.kernelPackages).", "tpl:boot_kernel"),
+            ("boot_kernel_manual", "Kernel von Hand", "text", "",
+             "Nur bei Kernel = Manuell: 6.12, linuxPackages_6_12, linuxPackages_zen.", None),
+            ("boot_kernel_params", "Kernel-Parameter", "text", "",
+             'Zum Beispiel "quiet" "splash" (boot.kernelParams).', None),
+            ("plymouth_enabled", "Plymouth (Bootsplash)", "switch", False,
+             "Grafischer Startbildschirm (boot.plymouth.enable).", None),
+            ("plymouth_theme", "Theme", "text", "",
+             'Zum Beispiel "breeze" – gilt mit Plymouth (boot.plymouth.theme).', None),
         ],
     },
     "Desktop": {
@@ -108,14 +130,28 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
              "Ohne Passwortabfrage beim Start anmelden.", None),
         ],
     },
+    # Real (2026-12-26): the web section NETW. The port fields show
+    # always; the web hides them while their switch is off - they are sent
+    # either way and only count with the switch on.
     "Netzwerk": {
-        "Firewall": [
-            ("firewall", "Firewall an", "switch", True,
-             "Blockiert eingehende Verbindungen "
-             "(networking.firewall.enable).", None),
-            ("tcp_ports", "Offene TCP-Ports", "text", "22",
-             "Durch Leerzeichen getrennt "
+        "Netzwerk & Firewall": [
+            ("networkmanager", "NetworkManager", "switch", True,
+             "Netzwerk über NetworkManager (networking.networkmanager.enable).", None),
+            ("ssh", "SSH-Server", "switch", False,
+             "Anmelden über das Netz (services.openssh.enable).", None),
+            ("firewall_disable", "Firewall deaktivieren", "switch", False,
+             "Schaltet die Firewall ganz ab (networking.firewall.enable = false).", None),
+            ("firewall_tcp_enable", "TCP-Ports freigeben", "switch", True,
+             "Eingehende Verbindungen auf diesen TCP-Ports erlauben "
              "(networking.firewall.allowedTCPPorts).", None),
+            ("firewall_tcp_ports", "TCP-Ports", "text", "22",
+             "Leerzeichen-getrennt, z. B. 22 80 443 – gilt nur mit "
+             "„TCP-Ports freigeben“.", None),
+            ("firewall_udp_enable", "UDP-Ports freigeben", "switch", False,
+             "Eingehende Verbindungen auf diesen UDP-Ports erlauben "
+             "(networking.firewall.allowedUDPPorts).", None),
+            ("firewall_udp_ports", "UDP-Ports", "text", "",
+             "Leerzeichen-getrennt – gilt nur mit „UDP-Ports freigeben“.", None),
         ],
     },
     "Wartung & Snapshots": {
@@ -128,10 +164,95 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
     },
 }
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
+class _SelectOptions(html.parser.HTMLParser):
+    """(label, value) of every <select id=...> in the web template."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: dict[str, list[tuple[str, str]]] = {}
+        self._select: str | None = None
+        self._value: str | None = None
+        self._text = ""
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "select" and a.get("id"):
+            self._select = a["id"]
+            self.found[self._select] = []
+        elif tag == "option" and self._select:
+            self._value, self._text = a.get("value", ""), ""
+
+    def handle_data(self, data):
+        if self._value is not None:
+            self._text += data
+
+    def handle_endtag(self, tag):
+        if tag == "option" and self._select and self._value is not None:
+            self.found[self._select].append((" ".join(self._text.split()), self._value))
+            self._value = None
+        elif tag == "select":
+            self._select = None
+
+
+_TEMPLATE_OPTIONS: dict | None = None
+
+
+def template_options(select_id: str) -> list[tuple[str, str]]:
+    """The choices of a select in the web form (templates/index.html), so
+    both interfaces offer the same list."""
+    global _TEMPLATE_OPTIONS
+    if _TEMPLATE_OPTIONS is None:
+        parser = _SelectOptions()
+        parser.feed((ROOT / "nico/templates/index.html").read_text(encoding="utf-8"))  # outside-config
+        _TEMPLATE_OPTIONS = parser.found
+    opts = list(_TEMPLATE_OPTIONS.get(select_id, []))
+    if select_id == "extra_locale":
+        # The web: a switch shows the select, off sends "" (form.js).
+        opts = [("— aus —", "")] + opts
+    return opts
+
+
+def field_options(spec, value) -> list[tuple[str, str]]:
+    """Choices of a select field; a value from the file that is not among
+    them is kept and offered first, not replaced."""
+    if isinstance(spec, str) and spec.startswith("tpl:"):
+        opts = template_options(spec[4:])
+    else:
+        opts = [(o, o) for o in spec or []]
+    if value not in [v for _l, v in opts]:
+        opts = [(f"{value} (aus der Datei)", value)] + opts
+    return opts
+
+
 # Fields read and written for real (step 5): the file's form comes from the
 # server (/api/parse/co, a complete form since 2026-12-26), changes go back
 # with it as a whole (/api/config) - the web form's way, its guards included.
-REAL_FIELDS = ("hostname", "state_version", "nix_args")
+REAL_FIELDS = ("hostname", "state_version", "nix_args",
+               "timezone", "locale", "keyboard_layout", "keyboard_console", "extra_locale",
+               "networkmanager", "ssh", "firewall_disable", "firewall_tcp_enable",
+               "firewall_tcp_ports", "firewall_udp_enable", "firewall_udp_ports",
+               "boot_loader", "boot_efi_can_touch", "boot_efi_mount_point",
+               "boot_config_limit_enabled", "boot_config_limit", "boot_kernel",
+               "boot_kernel_manual", "boot_kernel_params", "plymouth_enabled",
+               "plymouth_theme")
+# The spelling check of form.js KERNEL_MANUAL_RE (brix.kernel_attr): what
+# does not match is not written - the web says so under the field.
+KERNEL_MANUAL_RE = re.compile(r"^(?:pkgs\.)?(?:\d+\.\d+|linuxPackages(?:_[A-Za-z0-9]+)+)$")
+# Labels of the real fields as the web shows them (de.json).
+REAL_LABELS = {"hostname": "field.hostname", "nix_args": "field.nixArgs",
+               "timezone": "field.timezone", "locale": "field.locale",
+               "keyboard_layout": "field.keyboardLayout",
+               "keyboard_console": "field.keyboardConsole",
+               "extra_locale": "field.extraLocale",
+               "networkmanager": "field.networkmanager", "ssh": "field.ssh",
+               "firewall_disable": "field.firewallDisable",
+               "firewall_tcp_enable": "field.firewallTcpEnable",
+               "firewall_udp_enable": "field.firewallUdpEnable",
+               "boot_loader": "field.bootLoader", "boot_efi_can_touch": "field.bootCanTouch",
+               "boot_efi_mount_point": "field.bootEfiMount",
+               "boot_config_limit": "field.bootConfigLimit", "boot_kernel": "field.kernel",
+               "boot_kernel_params": "field.kernelParams", "plymouth_enabled": "field.plymouth",
+               "plymouth_theme": "field.plymouthTheme"}
 REAL_FILE = "configuration.nix"     # opened first
 NO_FORM = ("Diese Datei hat keine Panel-Felder – F3: configuration.nix oder "
            "die default.nix eines Hosts wählen. Rechts steht ihr Inhalt.")
@@ -160,8 +281,6 @@ KEYS = [
 ]
 
 
-KERNELS = {"Standard": None, "Neuester": "pkgs.linuxPackages_latest",
-           "LTS 6.12": "pkgs.linuxPackages_6_12"}
 DESKTOPS = {"KDE Plasma": "services.desktopManager.plasma6.enable = true;",
             "GNOME": "services.desktopManager.gnome.enable = true;",
             "Cinnamon": "services.xserver.desktopManager.cinnamon.enable = true;",
@@ -170,11 +289,19 @@ DESKTOPS = {"KDE Plasma": "services.desktopManager.plasma6.enable = true;",
 # Text that marks a field's line in the code, for the highlight.
 FIELD_CODE = {
     "hostname": "networking.hostName", "timezone": "time.timeZone",
-    "locale": "i18n.defaultLocale", "keyboard": "xkb.layout",
-    "boot_loader": ".enable = true; # loader", "boot_limit": "configurationLimit",
-    "kernel": "kernelPackages", "desktop": "# desktop",
-    "autologin": "autoLogin.enable", "firewall": "firewall.enable",
-    "tcp_ports": "allowedTCPPorts", "gc": "nix.gc.automatic",
+    "locale": "i18n.defaultLocale", "keyboard_layout": "xkb.layout",
+    "keyboard_console": "console.keyMap", "extra_locale": "extraLocaleSettings",
+    "boot_loader": "boot.loader.", "boot_config_limit": "configurationLimit",
+    "boot_config_limit_enabled": "configurationLimit",
+    "boot_efi_can_touch": "canTouchEfiVariables", "boot_efi_mount_point": "efiSysMountPoint",
+    "boot_kernel": "kernelPackages", "boot_kernel_manual": "kernelPackages",
+    "boot_kernel_params": "kernelParams", "plymouth_enabled": "plymouth.enable",
+    "plymouth_theme": "plymouth.theme", "desktop": "# desktop",
+    "autologin": "autoLogin.enable", "firewall_disable": "firewall.enable",
+    "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
+    "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
+    "networkmanager": "networkmanager.enable", "ssh": "openssh.enable",
+    "gc": "nix.gc.automatic",
     "gc_age": "nix.gc.options", "state_version": "system.stateVersion",
     "nix_args": "{ config",
 }
@@ -182,13 +309,12 @@ FIELD_CODE = {
 
 def nix_code(v: dict) -> str:
     """configuration.nix from the sample values – only to show the code."""
-    ports = " ".join(p for p in str(v["tcp_ports"]).split() if p.isdigit())
+    ports = " ".join(p for p in str(v["firewall_tcp_ports"]).split() if p.isdigit())
     loader = ("boot.loader.systemd-boot.enable = true; # loader"
               if v["boot_loader"] == "systemd-boot"
               else "boot.loader.grub.enable = true; # loader")
-    kernel = KERNELS[v["kernel"]]
-    kernel = (f"boot.kernelPackages = {kernel};" if kernel
-              else "# boot.kernelPackages: channel default")
+    kernel = {"latest": "boot.kernelPackages = pkgs.linuxPackages_latest;"}.get(
+        v["boot_kernel"], "# boot.kernelPackages: channel default")
     return f"""{{ config, pkgs, lib, ... }}:
 # nico-version: co#00000000#p#f4
 {{
@@ -196,11 +322,11 @@ def nix_code(v: dict) -> str:
   networking.hostName = "{v['hostname']}";
   time.timeZone = "{v['timezone']}";
   i18n.defaultLocale = "{v['locale']}";
-  services.xserver.xkb.layout = "{v['keyboard']}";
+  services.xserver.xkb.layout = "{v['keyboard_layout']}";
 
   # ─── BOOT ───────────────────────────────────────────────
   {loader}
-  boot.loader.systemd-boot.configurationLimit = {v['boot_limit']};
+  boot.loader.systemd-boot.configurationLimit = {v['boot_config_limit']};
   {kernel}
 
   # ─── DESKTOP ────────────────────────────────────────────
@@ -208,7 +334,7 @@ def nix_code(v: dict) -> str:
   services.displayManager.autoLogin.enable = {str(v['autologin']).lower()};
 
   # ─── NETWORK ────────────────────────────────────────────
-  networking.firewall.enable = {str(v['firewall']).lower()};
+  networking.firewall.enable = {str(not v['firewall_disable']).lower()};
   networking.firewall.allowedTCPPorts = [ {ports} ];
 
   # ─── MAINTENANCE ────────────────────────────────────────
@@ -791,7 +917,8 @@ CONSOLE_CSS = """
 
 LOGO = "ansi_bright_yellow" if CONSOLE else "$accent"   # readable on console blue
 
-NARROW = 110   # below this many columns only one column is shown at a time
+NARROW = 120   # below this many columns only one column is shown at a time
+# (120 since the fields column is 60 wide, 2026-12-26: the code keeps 30)
 TALL_KEYS = (110, 32)   # from this width and height: three-line F keys
 PANES = ("chapters", "fields", "right")
 FIELDS_EMPTY = ("Links einen Unterpunkt wählen und Enter drücken – "
@@ -810,16 +937,16 @@ class NicoTerminal(App):
     #codebox:focus-within, #set-tree:focus-within, #set-fields:focus-within {
         border: round $accent; }
     #chapters, #set-tree { width: 30; }
-    #fields { width: 50; }
+    #fields { width: 60; }
     #right { width: 1fr; }
     #set-fields { width: 1fr; }
     .placeholder { color: $text-muted; }
     .field-row { height: 3; }
-    .field-label { width: 18; padding: 1 1 0 0; }
+    .field-label { width: 22; padding: 1 1 0 0; }
     .set-label { width: 52; padding: 1 1 0 0; }
     .field-row Input, .field-row Select { width: 1fr; }
     .sub-title { color: $accent; text-style: bold; padding: 0 0 1 0; }
-    .field-hint { color: $warning; padding: 0 0 1 18; }
+    .field-hint { color: $warning; padding: 0 0 1 22; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
     Switch > .switch--slider { color: $error; background: $error 15%; }
     Switch.-on > .switch--slider { color: $success; background: $success 15%; }
@@ -1057,7 +1184,7 @@ class NicoTerminal(App):
             w = self.m(f"#{name}")
             w.display = not narrow or self.pane == name
             w.styles.width = "1fr" if narrow else \
-                {"chapters": 30, "fields": 50, "right": "1fr"}[name]
+                {"chapters": 30, "fields": 60, "right": "1fr"}[name]
         for key, label, action, short in KEYS:
             btn = self.m(f"#key-{action}", KeyButton)
             text = short if narrow else label
@@ -1223,22 +1350,32 @@ class NicoTerminal(App):
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
         for key, label, kind, _default, _info, options in SECTIONS[chapter][sub]:
             val = self.values[key]
-            if kind == "text":
-                w = Input(value=str(val), id=f"f-{key}")
+            locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
+                      and self.form.get("boot_kernel_in_brick"))
+            if kind == "number":
+                w = Input(value=str(val), type="integer", id=f"f-{key}")
+            elif kind == "text":
+                w = Input(value=str(val), id=f"f-{key}", disabled=bool(locked))
             elif kind == "select":
-                w = Select([(o, o) for o in options], value=val,
-                           allow_blank=False, id=f"f-{key}")
+                w = Select(field_options(options, val), value=val,
+                           allow_blank=False, id=f"f-{key}", disabled=bool(locked))
             else:
                 w = Switch(value=bool(val), id=f"f-{key}")
             if key in REAL_FIELDS and self.form is not None:
-                label = f"[$accent]◆[/] {label}"
+                label = f"[$accent]◆[/] {DE[REAL_LABELS[key]] if key in REAL_LABELS else label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
                                       classes="field-row"))
+            if key == "boot_kernel" and locked:
+                widgets.append(Static(DE["field.kernelInBrick"], classes="field-hint"))
+            if key == "boot_kernel_manual" and self.form is not None:
+                widgets.append(Static(DE["field.kernelManualError"], classes="field-hint",
+                                      id="kernel-manual-error"))
             if key == "state_version" and self.form is not None:
                 hint = self._state_version_hint()
                 if hint:
                     widgets.append(Static(hint, classes="field-hint", id="state-version-hint"))
         await box.mount_all(widgets)
+        self._sync_kernel_hint()
         if self.client is None:
             self.current_file = "configuration.nix"
         self.editing = True
@@ -1257,10 +1394,24 @@ class NicoTerminal(App):
             self._go("chapters")
 
     # ── Field changes, code and the info line
+    def _sync_kernel_hint(self) -> None:
+        """Under the manual kernel, as form.js syncKernelChoice: a spelling
+        it does not know is said, and not written."""
+        found = list(self.m("#fields").query("#kernel-manual-error"))
+        if not found:
+            return
+        hint = found[0]
+        val = str(self.values.get("boot_kernel_manual", "")).strip()
+        hint.display = (self.values.get("boot_kernel") == "manual" and val != ""
+                        and not KERNEL_MANUAL_RE.match(val))
+
     def _changed(self, widget_id: str | None, value) -> None:
         if not widget_id or not widget_id.startswith("f-"):
             return
         key = widget_id[2:]
+        if key in FIELDS and FIELDS[key][2] == "number":
+            # As form.js: parseInt(value || '5')
+            value = int(value) if str(value).strip().lstrip("-").isdigit() else FIELDS[key][3]
         if self.values.get(key) != value:
             self.values[key] = value
             self._refresh_title()
@@ -1268,6 +1419,8 @@ class NicoTerminal(App):
                 self._preview()
             else:
                 self._refresh_code()
+            if key in ("boot_kernel", "boot_kernel_manual"):
+                self._sync_kernel_hint()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         self._changed(event.input.id, event.value)

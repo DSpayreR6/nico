@@ -311,6 +311,133 @@ async def hosts():
             client.state_version_hosts = real_svh
 asyncio.run(hosts())
 
+print("\n6d. Panel: Kapitel Lokalisierung echt")
+from nico.terminal.app import template_options  # noqa: E402
+
+async def i18n():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 40)) as p:
+        await p.pause(0.5)
+        tree = app.query_one("#chapters")
+        node = next(n for n in tree.root.children if str(n.label) == "Lokalisierung").children[0]
+        tree.select_node(node); await p.pause(0.5)
+        tz = app.query_one("#f-timezone")
+        check("Zeitzonen = Liste der Weboberfläche",
+              [v for _l, v in tz._options] == [v for _l, v in template_options("timezone")]
+              and len(tz._options) > 20, len(tz._options))
+        before = CO.read_text(encoding="utf-8")
+        old_tz = tz.value
+        new_tz = next(v for _l, v in tz._options if v and v != old_tz)
+        tz.value = new_tz; await p.pause(0.3)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        import difflib
+        diff = [l for l in difflib.unified_diff(before.splitlines(),
+                CO.read_text(encoding="utf-8").splitlines(), lineterm="", n=0)
+                if l[:1] in "+-" and not l.startswith(("+++", "---")) and "nico-version" not in l]
+        # The test config has no time zone yet: the first one brings its
+        # section header along (and a blank line around it).
+        other = [l for l in diff if "timeZone" not in l
+                 and not (l.startswith("+") and (l[1:].strip() == "" or "I18N" in l))]
+        check("F2 ändert nur die Zeitzone (samt Abschnittskopf beim ersten Wert)",
+              not other and any(f'"{new_tz}"' in l for l in diff), diff)
+        ex = app.query_one("#f-extra_locale")
+        check("erweiterte Locale: aus = erster Eintrag", ex.value == "" and ex._options[0][1] == "")
+        ex.value = "de_DE.UTF-8"; await p.pause(0.3)
+        check("Vorschau: extraLocaleSettings erscheint", "extraLocaleSettings" in app.code_text)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        check("geschrieben: extraLocaleSettings in der Datei",
+              "extraLocaleSettings" in CO.read_text(encoding="utf-8"))
+asyncio.run(i18n())
+
+print("\n6e. Panel: Kapitel Netzwerk echt")
+
+async def netw():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 40)) as p:
+        await p.pause(0.5)
+        tree = app.query_one("#chapters")
+        node = next(n for n in tree.root.children if str(n.label) == "Netzwerk").children[0]
+        tree.select_node(node); await p.pause(0.5)
+        ids = [w.id for w in app.query("#fields Switch, #fields Input")]
+        check("alle sieben Felder der Web-Sektion", ids == [
+            "f-networkmanager", "f-ssh", "f-firewall_disable", "f-firewall_tcp_enable",
+            "f-firewall_tcp_ports", "f-firewall_udp_enable", "f-firewall_udp_ports"], ids)
+        before = CO.read_text(encoding="utf-8")
+        app.query_one("#f-ssh").value = not app.values["ssh"]
+        app.query_one("#f-firewall_tcp_enable").value = True
+        app.query_one("#f-firewall_tcp_ports").value = "22 8080"
+        await p.pause(0.3)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        text = CO.read_text(encoding="utf-8")
+        check("SSH umgeschaltet in der Datei",
+              ("services.openssh.enable = true" in text) != ("services.openssh.enable = true" in before),
+              [l for l in text.splitlines() if "openssh" in l])
+        check("Ports in der Datei", "22 8080" in text or ("22" in text and "8080" in text),
+              [l for l in text.splitlines() if "TCPPorts" in l])
+        # Back: the form read fresh equals what the terminal shows
+        fresh = client.parse_form("configuration.nix")
+        check("frisch eingelesen = Werte im Terminal",
+              all(fresh[k] == app.values[k] for k in ("ssh", "firewall_tcp_enable",
+                                                      "firewall_tcp_ports")),
+              {k: (fresh[k], app.values[k]) for k in ("ssh", "firewall_tcp_ports")})
+asyncio.run(netw())
+
+print("\n6f. Panel: Kapitel Boot echt")
+
+async def boot():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 40)) as p:
+        await p.pause(0.5)
+        tree = app.query_one("#chapters")
+        boot_node = next(n for n in tree.root.children if str(n.label) == "Boot")
+        tree.select_node(boot_node.children[0]); await p.pause(0.5)
+        # The test config has no boot loader (none): a limit needs one.
+        app.query_one("#f-boot_loader").value = "systemd-boot"
+        app.query_one("#f-boot_config_limit_enabled").value = True
+        lim = app.query_one("#f-boot_config_limit")
+        lim.value = "7"; await p.pause(0.3)
+        check("Zahl bleibt Zahl", app.values["boot_config_limit"] == 7, app.values["boot_config_limit"])
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        text = CO.read_text(encoding="utf-8")
+        check("configurationLimit = 7 in der Datei", "configurationLimit = 7;" in text,
+              [l for l in text.splitlines() if "configurationLimit" in l])
+        # Back to the chapters first, as a user does (Esc): leaving the
+        # fields empties them, after which the next rubric opens.
+        await p.press("escape"); await p.pause(0.3)
+        boot_node.expand(); await p.pause(0.2)     # a hidden node cannot be selected
+        tree.select_node(boot_node.children[1]); await p.pause(0.5)
+        err = app.query_one("#kernel-manual-error")
+        check("Kernel-Fehlerhinweis anfangs verborgen", not err.display)
+        app.query_one("#f-boot_kernel").value = "manual"; await p.pause(0.2)
+        app.query_one("#f-boot_kernel_manual").value = "zen kernel"; await p.pause(0.3)
+        check("unbekannte Schreibweise: Hinweis wie im Web", err.display)
+        app.query_one("#f-boot_kernel_manual").value = "linuxPackages_zen"; await p.pause(0.3)
+        check("bekannte Schreibweise: kein Hinweis", not err.display)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        text = CO.read_text(encoding="utf-8")
+        check("Kernel von Hand in der Datei", "linuxPackages_zen" in text,
+              [l for l in text.splitlines() if "kernelPackages" in l])
+        fresh = client.parse_form("configuration.nix")
+        check("frisch eingelesen: Kernel manuell, zen",
+              fresh.get("boot_kernel") == "manual" and "zen" in fresh.get("boot_kernel_manual", ""),
+              (fresh.get("boot_kernel"), fresh.get("boot_kernel_manual")))
+        # A brick sets the kernel: the choice is locked, as in the web.
+        app.form["boot_kernel_in_brick"] = True
+        await p.press("escape"); await p.pause(0.3)
+        boot_node.expand(); await p.pause(0.2)
+        tree.select_node(boot_node.children[0]); await p.pause(0.3)
+        await p.press("escape"); await p.pause(0.3)
+        tree.select_node(boot_node.children[1]); await p.pause(0.5)
+        txt = " ".join(str(w.render()) for w in app.query("#fields .field-hint"))
+        check("Kernel im Brick: gesperrt mit Hinweis",
+              app.query_one("#f-boot_kernel").disabled and "Nix-Brick" in txt, txt[:80])
+asyncio.run(boot())
+
 print("\n7. Beenden")
 server.stop()
 check("abgemeldet", instance.read() is None, instance.read())
