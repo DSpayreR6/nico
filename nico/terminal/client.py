@@ -71,6 +71,26 @@ class Client:
         """/api/file: content, file_type, panel flags of one file."""
         return self._call("GET", f"/api/file?path={urllib.parse.quote(path)}")
 
+    def write_file(self, path: str, content: str, base, overwrite: bool = False,
+                   force: bool = False) -> dict:
+        """POST /api/file (the web's text editor): the answer as it comes,
+        refusals included - they carry file and nested."""
+        body = json.dumps({"files": [{"path": path, "content": content, "base": base}],
+                           "overwrite": overwrite, "force": force}).encode("utf-8")
+        req = urllib.request.Request(self.base + "/api/file", data=body, method="POST",
+                                     headers={"X-CSRF-Token": self.token,
+                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                return {"error": f"HTTP {e.code}"}
+        except (OSError, urllib.error.URLError):
+            return {"error": "ERR_NO_SERVER"}
+
     def hm_patch(self, body: dict) -> dict:
         """/api/hm/patch: write the fields of the HM panel into the file."""
         return self._call("POST", "/api/hm/patch", body)

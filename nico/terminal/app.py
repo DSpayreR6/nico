@@ -437,6 +437,30 @@ def hm_read(content: str) -> dict:
             "hmf_init_extra": init, "hmf_packages": "\n".join(pkgs), "_shell": shell}
 
 
+def nested_text(nested, mode: str) -> str:
+    """ui.js _showNestedBricksModal: body, one row per nesting, the fix."""
+    from rich.markup import escape
+    rows = []
+    for n in nested or []:
+        where = f"{n.get('file')}:{n.get('line')}" if n.get("file") else f"Zeile {n.get('line')}"
+        rows.append(DE["brix.nested.row"].replace("{0}", where)
+                    .replace("{1}", str(n.get("outer"))).replace("{2}", str(n.get("inner"))))
+    return escape(DE[f"brix.nested.body.{mode}"] + "\n\n" + "\n".join(rows)
+                  + "\n\n" + DE["brix.nested.fix"])
+
+
+def split_nico_header(content: str) -> tuple[str, str]:
+    """sidebar.js _splitNicoHeader: the lines up to # nico-version (within
+    the first six), and the rest without its leading empty line."""
+    lines = content.split("\n")
+    end = next((i for i in range(min(len(lines), 6))
+                if lines[i].startswith("# nico-version:")), -1)
+    if end == -1:
+        return "", content
+    body = "\n".join(lines[end + 1:])
+    return "\n".join(lines[:end + 1]), body[1:] if body.startswith("\n") else body
+
+
 def panel_mode(content: str, default: str) -> str:
     """sidebar.js _effectivePanelMode: 'r' (text) or 'p' (panel)."""
     if default == "x":
@@ -928,6 +952,43 @@ class FlakeCreate(ModalScreen[str | None]):
             self.dismiss(self.query_one("#fc-host", Input).value.strip())
         else:
             self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class OutsideText(ModalScreen[str | None]):
+    """save.js askChangedOutside with textMode: Abbrechen, Meine Fassung
+    verwerfen (asked again), Überschreiben."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, path: str) -> None:
+        super().__init__()
+        self.path = path
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["outside.title"], classes="dialog-title")
+            yield Static(self.path, classes="dialog-body")
+            yield Static(DE["outside.infoText"], classes="dialog-body")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.cancel"], id="cancel")
+                yield Button(DE["outside.discardBtn"], id="discard")
+                yield Button(DE["outside.overwriteBtn"], id="overwrite", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#cancel", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "discard":
+            def sure(ok: bool) -> None:
+                if ok:
+                    self.dismiss("discard")       # not returned: Textual would await it
+            self.app.push_screen(Dialog(DE["outside.discardBtn"], DE["outside.discardConfirm"],
+                                        ok=DE["outside.discardBtn"]), sure)
+            return
+        self.dismiss(None if bid == "cancel" else bid)
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -1509,6 +1570,10 @@ class NicoTerminal(App):
     FileLine:focus { background: $primary 40%; text-style: bold; }
     FilePicker { height: 14; display: none; background: $surface; }
     #codebox { height: 1fr; }
+    #rawbox { height: 1fr; border: round $panel-lighten-2; }
+    #rawbox:focus-within { border: round $accent; }
+    #raw-header { color: $text-muted; padding: 0 1; height: auto; }
+    #raw-editor { height: 1fr; border: none; }
     #code { padding: 0 1; width: auto; }
     #info { height: 1; background: $panel; padding: 0 1; color: $text-muted; }
     #keybar { height: auto; background: $panel; align-horizontal: center; }
@@ -1553,6 +1618,8 @@ class NicoTerminal(App):
         self.hm_failed = False
         self.panel_default = "p"
         self.text_reason = None              # why the open file shows only text
+        self.raw = None                      # text editor: {path, header, orig, base}
+        self.nested_reported: set[str] = set()
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
         self.last_single = self.values["desktop_environment"]
         self.dm_touched = False
@@ -1593,6 +1660,13 @@ class NicoTerminal(App):
                 with ScrollableContainer(id="codebox") as cb:
                     cb.border_title = "Nix-Code"
                     yield Static(id="code", expand=False)
+                # The web's text editor (sidebar.js _showRawView): the NiCo
+                # header above it, read only; below it the rest, editable.
+                with Vertical(id="rawbox") as rb:
+                    rb.border_title = "Text"
+                    rb.display = False
+                    yield Static(id="raw-header")
+                    yield TextArea(id="raw-editor", show_line_numbers=True, soft_wrap=False)
         yield Static("ⓘ", id="info")
         with Horizontal(id="keybar"):
             for key, label, action, _short in KEYS:
@@ -1688,10 +1762,17 @@ class NicoTerminal(App):
             panel_mode(data.get("content", ""), self.panel_default) == "r"
         self.text_reason = (data.get("unmappable_reason") or "unmappable") \
             if data.get("unmappable") else ("text" if text_only else None)
+        self.raw = None
         if self._has_form(path) and not text_only:
             self._load_form()
         else:
             self.code_text = data.get("content", "")
+            panel_type = data.get("file_type") in ("co", "fl", "hm")
+            if "error" not in data and data.get("content") is not None and \
+                    (text_only or not panel_type):
+                header, body = split_nico_header(self.code_text)
+                self.raw = {"path": path, "header": header, "orig": body,
+                            "base": data.get("_base")}
             if data.get("file_type") == "hm" and not text_only:
                 vals = hm_read(self.code_text)
                 self.hm = {"path": path, "shell": vals.pop("_shell")}
@@ -1703,13 +1784,28 @@ class NicoTerminal(App):
             self.m("#chapters", Tree).cursor_line = 0
         self._refresh_code()
         self._refresh_title()
+        if self.form is None and self.hm is None:
+            self.call_after_refresh(self._show_text_hint)
+
+    async def _show_text_hint(self) -> None:
+        """sidebar.js _showLeftPanel('panel-off'/'raw'): without a panel the
+        left side says why at once, not only after a chapter is chosen."""
+        if self.form is None and self.hm is None and not self.editing:
+            box = self.m("#fields", FieldBox)
+            await box.remove_children()
+            await box.mount(Static(self._text_hint(), classes="placeholder"))
 
     def _text_hint(self) -> str:
         """sidebar.js _showLeftPanel / _setUnmappableText: why only the text
         is shown, in the web's words."""
         r = self.text_reason
         if r is None:
-            return NO_FORM
+            if self.raw is None:
+                return NO_FORM
+            # sidebar.js: the hardware warning instead of the regular hint
+            if self.raw["path"].split("/")[-1] == "hardware-configuration.nix":
+                return f"[$warning]{DE['sidebar.hwWarnIcon']} {DE['sidebar.hwWarnText']}[/]"
+            return DE["sidebar.rawPanelHint"]
         if r == "text":
             return DE["sidebar.panelOffHint"]
         if isinstance(r, dict) and r.get("kind") == "parse":
@@ -2078,8 +2174,12 @@ class NicoTerminal(App):
             btn.set_class(tall, "tall")
             btn.refresh(layout=True)
 
+    def _raw_dirty(self) -> bool:
+        return self.raw is not None and self.client is not None and \
+            self.m("#raw-editor", TextArea).text != self.raw["orig"]
+
     def _refresh_title(self) -> None:
-        dirty = self.values != self.saved
+        dirty = self.values != self.saved or self._raw_dirty()
         mark = "   [b $warning]● ungespeichert[/]" if dirty else ""
         if self._narrow():
             # Signpost: which column is shown, and that there are others.
@@ -2110,6 +2210,17 @@ class NicoTerminal(App):
             mark = FIELD_CODE.get(self.current_key or "")
             lines = {n for n, line in enumerate(code.splitlines(), 1)
                      if mark and mark in line}
+        raw = self.raw if self.client is not None else None
+        self.m("#codebox").display = raw is None
+        self.m("#rawbox").display = raw is not None
+        if raw is not None:
+            ed = self.m("#raw-editor", TextArea)
+            if getattr(ed, "_nico_path", None) != raw["path"] or ed._nico_fill != raw["orig"]:
+                ed.load_text(raw["orig"])
+                ed._nico_path, ed._nico_fill = raw["path"], raw["orig"]
+            hd = self.m("#raw-header", Static)
+            hd.update(raw["header"] + "\n" + "─" * 40 if raw["header"] else "")
+            hd.display = bool(raw["header"])
         self.m("#code", Static).update(
             Syntax(code, "nix", theme="ansi_dark", line_numbers=True,
                    word_wrap=False, highlight_lines=lines))
@@ -2162,6 +2273,8 @@ class NicoTerminal(App):
                 first.focus()
             else:
                 self.set_focus(None)
+        elif self.raw is not None and self.client is not None:
+            self.m("#raw-editor", TextArea).focus()
         else:
             self.m("#file-line", FileLine).focus()
 
@@ -2713,6 +2826,9 @@ class NicoTerminal(App):
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
         tid = event.text_area.id or ""
+        if tid == "raw-editor":
+            self._refresh_title()
+            return
         if tid.startswith("us-extra_nix-"):
             self._user_field(int(tid[13:]), "extra_nix", event.text_area.text)
             return
@@ -2870,6 +2986,12 @@ class NicoTerminal(App):
     def action_save(self) -> None:
         if not self._on_main():
             return
+        if self.raw is not None and self.client is not None:
+            if self._raw_dirty():
+                self._save_raw()
+            else:
+                self.notify("Nichts zu speichern.")
+            return
         if self.hm is not None:
             # The HM panel saves itself (sidebar.js); F2 saves it now.
             if self.hm_timer is not None:
@@ -2922,15 +3044,84 @@ class NicoTerminal(App):
         self.notify(f"Gespeichert: {path}")
         return True
 
+    def _save_raw(self, overwrite: bool = False, force: bool = False,
+                  confirmed: bool = False) -> None:
+        """sidebar.js _saveRawFile: header + text back with the base it was
+        read from; hardware file, changed outside and nesting are asked."""
+        raw = self.raw
+        body = self.m("#raw-editor", TextArea).text
+        path = raw["path"]
+        if path.split("/")[-1] == "hardware-configuration.nix" and not confirmed:
+            self.push_screen(Dialog("hardware-configuration.nix", DE["sidebar.hwSaveConfirm"],
+                                    ok=DE["dialog.ok"]),
+                             lambda ok: self._save_raw(overwrite, force, True) if ok else None)
+            return
+        content = raw["header"] + "\n" + body if raw["header"] else body
+        data = self.client.write_file(path, content, raw["base"], overwrite=overwrite,
+                                      force=force)
+        err = data.get("error")
+        if err == "ERR_CHANGED_OUTSIDE":
+            self.push_screen(OutsideText(data.get("file") or path), self._outside_answer)
+            return
+        if err == "ERR_BRICK_NESTED":
+            self.push_screen(Dialog(DE["brix.nested.title.confirm"],
+                                    nested_text(data.get("nested"), "confirm"),
+                                    ok=DE["brix.nested.saveAnyway"],
+                                    cancel=DE["brix.nested.back"]),
+                             lambda ok: self._save_raw(overwrite, True, True) if ok else None)
+            return
+        if not data.get("success"):
+            self.notify(t_err(err), severity="error")
+            return
+        key = ",".join(f"{n.get('file')}|{n.get('inner')}" for n in data.get("nested") or [])
+        if key and key not in self.nested_reported:     # ui.js reportNestedBricks: once
+            self.nested_reported.add(key)
+            self.push_screen(Dialog(DE["brix.nested.title.existing"],
+                                    nested_text(data["nested"], "existing"), cancel=None))
+        raw["base"] = (data.get("bases") or {}).get(path, raw["base"])
+        raw["orig"] = body
+        self.m("#raw-editor", TextArea)._nico_fill = body
+        self.notify(DE["git.pushAutoSuccess"] if data.get("pushed") else DE["sidebar.rawSaveOk"])
+        if data.get("push_error"):
+            self.notify(t_err(data.get("push_error_code")) or str(data["push_error"]),
+                        severity="error")
+        self._refresh_title()
+        # _recheckMappable: a file that the form can hold again gets it back
+        if self.text_reason not in (None, "text"):
+            self._open_file(path)
+
+    def _outside_answer(self, choice: str | None) -> None:
+        if choice == "overwrite":
+            self._save_raw(overwrite=True, confirmed=True)
+        elif choice == "discard":
+            self.m("#raw-editor", TextArea)._nico_path = None
+            self._open_file(self.raw["path"])
+            self.notify(DE["outside.discarded"])
+
     def _save_before_switch(self) -> bool:
         """sidebar.js selectFile: a changed form is saved before another file
         opens (_autoSave); if that fails, the switch does not happen."""
         if self.form is not None and self._real_changes():
             return self._write_form(overwrite=False)
+        if self._raw_dirty():
+            # sidebar.js selectFile: unsaved text is saved first; a question
+            # (hardware file, changed outside, nesting) keeps the file open.
+            self._save_raw()
+            return False
         return True
 
     def action_discard(self) -> None:
         if not self._on_main():
+            return
+        if self._raw_dirty():
+            def back(ok: bool) -> None:
+                if ok:
+                    self.m("#raw-editor", TextArea).load_text(self.raw["orig"])
+                    self._refresh_title()
+                    self.notify("Verworfen – gespeicherter Stand geladen.")
+            self.push_screen(Dialog("Änderungen verwerfen?",
+                                    f"Deine Änderungen am Text von {self.raw['path']}.",
+                                    ok="Verwerfen"), back)
             return
         changes = self._changes()
         if not changes:
@@ -2966,6 +3157,11 @@ class NicoTerminal(App):
         if not self._on_main():
             return
         self._hm_flush()
+        if self._raw_dirty():
+            self.push_screen(Dialog("Beenden?", f"Der Text von {self.raw['path']} ist "
+                                    "nicht gespeichert.", ok="Ohne Speichern beenden"),
+                             lambda ok: self.exit() if ok else None)
+            return
         if self.values == self.saved:
             self.exit()
             return

@@ -115,7 +115,7 @@ async def hosts():
         check("andere Datei: Inhalt in der Code-Spalte", "# nur ein Modul" in app.code_text)
         tree.select_node(node); await p.pause(0.4)
         txt = " ".join(str(w.render()) for w in app.query("#fields Static"))
-        check("andere Datei: keine Felder, Hinweis", "keine Panel-Felder" in txt
+        check("andere Datei: keine Felder, Hinweis des Webs", "rechts direkt bearbeiten" in txt
               and not list(app.query("#fields Input")), txt[:80])
 
         # stateVersion hint as in the web (form.js): a flake with two hosts
