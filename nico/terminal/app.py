@@ -4188,6 +4188,337 @@ class Prompt(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class PathChange(ModalScreen[str | None]):
+    """admin.js _configPathSteps: the new path with its hint and an error."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, path: str, error: str = "") -> None:
+        super().__init__()
+        self.path, self.error = path, error
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.settingsChangeTitle"], classes="dialog-title")
+            yield Input(self.path, placeholder=DE["admin.settingsNewPathPlaceholder"], id="pc-path")
+            yield Static(f"[$text-muted]{escape_markup(DE['admin.settingsPathHint'])}[/]")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["admin.settingsCancelBtn"], id="cancel")
+                yield Button(DE["admin.settingsApplyBtn"], id="ok", variant="error")
+
+    def on_mount(self) -> None:
+        self.query_one("#pc-path", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value.strip())
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(self.query_one("#pc-path", Input).value.strip()
+                     if event.button.id == "ok" else None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+DIR_FIELDS = (("hosts_dir", "admin.settings.hostsDir", "hosts"),
+              ("modules_dir", "admin.settings.modulesDir", "modules"),
+              ("hm_dir", "admin.settings.hmDir", "home"))
+
+
+class DirsChange(ModalScreen[dict | None]):
+    """admin.js _dirsFlow: the three names, each with a browser that
+    starts in the config directory; a choice outside it is refused."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, client, base: str, values: dict, error: str = "") -> None:
+        super().__init__()
+        self.client, self.base, self.values, self.error = client, base.rstrip("/"), values, error
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.settings.dirsTitle"], classes="dialog-title")
+            for key, label, default in DIR_FIELDS:
+                yield Static(escape_markup(DE[label]))
+                with Horizontal(classes="dc-row"):
+                    yield Input(self.values.get(key) or default, placeholder=default, id=f"dc-{key}")
+                    yield Button("…", id=f"dcb-{key}", classes="small")
+            yield Static("", id="dc-msg")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["admin.settingsCancelBtn"], id="cancel")
+                yield Button(DE["admin.settings.save"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#dc-msg").display = False
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid.startswith("dcb-"):
+            key = bid[4:]
+            inp = self.query_one(f"#dc-{key}", Input)
+            default = dict((k, d) for k, _l, d in DIR_FIELDS)[key]
+
+            def took(picked):
+                if not picked:
+                    return
+                p = str(picked).rstrip("/")
+                msg = self.query_one("#dc-msg", Static)
+                if self.base and p.startswith(self.base + "/"):
+                    inp.value = p[len(self.base) + 1:]
+                    msg.display = False
+                else:
+                    msg.update(f"[$error]{escape_markup(DE['admin.settings.dirOutside'])}[/]")
+                    msg.display = True
+            self.app.push_screen(DirBrowser(self.client, f"{self.base}/{inp.value.strip() or default}"), took)
+        elif bid == "ok":
+            self.dismiss({k: self.query_one(f"#dc-{k}", Input).value.strip() or d
+                          for k, _l, d in DIR_FIELDS})
+        else:
+            self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class SectionsSettings(ModalScreen[list | None]):
+    """admin.js openSectionsSettings: one switch per section; answers the
+    hidden ones."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    ALL = ("BOOT", "I18N", "NETW", "SERV", "DESK", "AUDI", "USER", "PROG", "FONT",
+           "NIXS", "HOME", "HDWR", "VIRT", "FSYS")
+
+    def __init__(self, hidden: list, label) -> None:
+        super().__init__()
+        self.hidden, self.label = hidden, label
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.sections.settingsTitle"], classes="dialog-title")
+            yield Static(escape_markup(DE["admin.sections.settingsHint"]))
+            with VerticalScroll(id="ss-list"):
+                for code in self.ALL:
+                    yield Horizontal(Label(f"{code} – {escape_markup(self.label(code))}", classes="set-label"),
+                                     Switch(value=code not in self.hidden, id=f"ss-{code}"),
+                                     classes="field-row")
+            yield Static(f"[$text-muted]{escape_markup(DE['admin.sections.alwaysShown'])}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.cancel"], id="cancel")
+                yield Button(DE["admin.sections.save"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#ss-list")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#ss-list")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok":
+            self.dismiss([c for c in self.ALL if not self.query_one(f"#ss-{c}", Switch).value])
+        else:
+            self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class RemoteSetup(ModalScreen[str | None]):
+    """admin.js _remoteFlow: the address, after a failed check also
+    „Trotzdem speichern“. Answers "ok:<url>", "force:<url>", "@" or None."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, url: str, has_url: bool, error: str = "", failed: bool = False) -> None:
+        super().__init__()
+        self.url, self.has_url, self.error, self.failed = url, has_url, error, failed
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.setRemoteTitle"], classes="dialog-title")
+            text = "" if self.has_url else escape_markup(DE["git.setRemoteHint"]) + "\n"
+            text += (escape_markup(DE["git.setRemoteSshFirst"]) +
+                     f"\n[$text-muted]{escape_markup(DE['git.sshHelpLink'])}: Hilfe 5.5[/]")
+            yield Static(text, classes="dialog-body")
+            yield RepoAddress(self.url, id="gi-addr")
+            yield Static(f"[$text-muted]{escape_markup(DE['git.setRemoteRestartHint'])}[/]")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["admin.settingsCancelBtn"], id="cancel")
+                if self.failed:
+                    yield Button(DE["git.setRemoteSaveAnyway"], id="force")
+                yield Button(DE["git.setRemoteRetry" if self.failed else "git.setRemoteSave"],
+                             id="ok", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id not in ("ok", "force"):
+            self.dismiss(None)
+            return
+        a = self.query_one(RepoAddress)
+        self.dismiss("@" if a.user_has_at() else f"{event.button.id}:{a.build()}")
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class GitignoreEdit(ModalScreen[tuple | None]):
+    """git.js _gitignoreFlow: the file in a text box; answers (action,
+    text) with action add or save."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, content: str, error: str = "") -> None:
+        super().__init__()
+        self.content, self.error = content, error
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.gitignore.title"], classes="dialog-title")
+            yield TextArea(self.content, id="gx-text")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.cancel"], id="cancel")
+                yield Button(DE["admin.gitignore.addBtn"], id="add")
+                yield Button(DE["admin.gitignore.saveBtn"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#gx-text").focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.dismiss(None)
+        else:
+            self.dismiss(("add" if event.button.id == "add" else "save",
+                          self.query_one("#gx-text", TextArea).text))
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+VRULE_SEVERITIES = ("error", "warning", "info")
+VRULE_DOT = {"error": "$error", "warning": "$warning", "info": "$primary"}
+
+
+class ValidationRules(ModalScreen[dict | None]):
+    """admin.js openValidationSettings: the rules by severity, each group
+    folding (closed), with a switch for the whole group and „n von m aus“;
+    flake rules only for a flake config; legend below. Answers the rules."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, rules: list, enabled: dict, flake: bool) -> None:
+        super().__init__()
+        self.rules = [r for r in rules if not (r.get("flake_only") and not flake)]
+        self.all_rules, self.enabled, self.flake = rules, enabled, flake
+
+    def _label(self, r: dict) -> str:
+        return t_or(f"validator.rule.{r['id']}.label", r.get("label") or r["id"])
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["admin.validation.settingsTitle"], classes="dialog-title")
+            yield Static(escape_markup(DE["admin.validation.settingsHint"]))
+            with VerticalScroll(id="vr-list"):
+                for sev in VRULE_SEVERITIES:
+                    rows = [r for r in self.rules if (r.get("severity") if r.get("severity") in
+                                                      VRULE_SEVERITIES else "info") == sev]
+                    if not rows:
+                        continue
+                    with Collapsible(title=DE[f"admin.validation.group.{sev}"], collapsed=True,
+                                     id=f"vr-g-{sev}"):
+                        yield Horizontal(Label(f"[i]{escape_markup(DE['admin.validation.groupSwitch'])}[/i]",
+                                               classes="set-label"),
+                                         Switch(id=f"vrg-{sev}"), classes="field-row")
+                        for r in rows:
+                            badge = "  [reverse] Flake [/reverse]" if r.get("flake_only") else ""
+                            yield Horizontal(Label(f"[{VRULE_DOT[sev]}]●[/] {escape_markup(self._label(r))}{badge}",
+                                                   classes="set-label"),
+                                             Switch(value=self.enabled.get(r["id"]) is not False,
+                                                    id=f"vr-{r['id']}", classes=f"vr-{sev}"),
+                                             classes="field-row")
+            yield Static("", id="vr-desc")
+            legend = [f"[$error]●[/] {escape_markup(DE['admin.validation.legendError'])}",
+                      f"[$warning]●[/] {escape_markup(DE['admin.validation.legendWarning'])}",
+                      f"[$primary]●[/] {escape_markup(DE['admin.validation.legendInfo'])}"]
+            if any(r.get("flake_only") for r in self.rules):
+                legend.append(f"[reverse] Flake [/reverse] {escape_markup(DE['admin.validation.legendFlake'])}")
+            legend.append(escape_markup(DE["admin.validation.legendOff"]))
+            yield Static("[$text-muted]" + "\n".join(legend) + "[/]", id="vr-legend")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.cancel"], id="cancel")
+                yield Button(DE["admin.validation.save"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        for sev in VRULE_SEVERITIES:
+            self._refresh(sev)
+        fit_scroll(self, "#vr-list")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#vr-list")
+
+    def _rule_switches(self, sev: str) -> list:
+        return list(self.query(f"Switch.vr-{sev}"))
+
+    def _refresh(self, sev: str) -> None:
+        """admin.js _vruleGroupRefresh."""
+        sws = self._rule_switches(sev)
+        if not sws:
+            return
+        off = sum(1 for w in sws if not w.value)
+        g = self.query_one(f"#vr-g-{sev}", Collapsible)
+        g.title = DE[f"admin.validation.group.{sev}"] + (
+            " " + tr("admin.validation.groupOffCount", off, len(sws)) if off else "")
+        gs = self.query_one(f"#vrg-{sev}", Switch)
+        with gs.prevent(Switch.Changed):
+            gs.value = off == 0
+
+    def on_switch_changed(self, event: Switch.Changed) -> None:
+        wid = event.switch.id or ""
+        if wid.startswith("vrg-"):
+            sev = wid[4:]
+            if not event.value and sev == "error":
+                self.run_worker(self._errors_off(event.switch))
+                return
+            self._set_group(sev, event.value)
+        else:
+            for sev in VRULE_SEVERITIES:
+                if event.switch.has_class(f"vr-{sev}"):
+                    self._refresh(sev)
+
+    def _set_group(self, sev: str, on: bool) -> None:
+        for w in self._rule_switches(sev):
+            with w.prevent(Switch.Changed):
+                w.value = on
+        self._refresh(sev)
+
+    async def _errors_off(self, sw) -> None:
+        """Switching all errors off asks first (admin.js _vruleGroupSwitched)."""
+        ok = await self.app.push_screen_wait(Dialog(
+            DE["admin.validation.errorsOffTitle"], escape_markup(DE["admin.validation.errorsOffConfirm"]),
+            ok=DE["admin.validation.errorsOffOk"]))
+        if ok:
+            self._set_group("error", False)
+        else:
+            self._refresh("error")
+
+    def on_descendant_focus(self, event) -> None:
+        wid = getattr(event.widget, "id", "") or ""
+        desc = DE.get(f"validator.rule.{wid[3:]}.desc", "") if wid.startswith("vr-") else ""
+        self.query_one("#vr-desc", Static).update(f"ⓘ {escape_markup(desc)}" if desc else "")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "ok":
+            self.dismiss(None)
+            return
+        out = {}
+        for r in self.all_rules:
+            w = self.query(f"#vr-{r['id']}").first(None)
+            out[r["id"]] = w.value if w is not None else self.enabled.get(r["id"]) is not False
+        self.dismiss(out)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class FieldBox(VerticalScroll):
     """Fields column: Tab goes straight to the first field, not to the box."""
     can_focus = False
@@ -4339,7 +4670,9 @@ def t_err(code) -> str:
     for i, value in enumerate(params):
         text = text.replace("{%d}" % i, value)
     return escape(text)
-GROUPS = {"nico": "NiCo (dieser Rechner)", "config": "Config (wandert mit)"}
+GROUPS = {"nico": DE["admin.settings.subtabNico"], "config": DE["admin.settings.subtabConfig"]}
+GROUP_HINT = {GROUPS["nico"]: DE["admin.settings.nicoHint"],
+              GROUPS["config"]: DE["admin.settings.configHint"]}
 
 
 def spec_options(options) -> list[tuple[str, str]]:
@@ -4365,27 +4698,27 @@ def from_spec(key: str) -> tuple:
     return (GROUPS[e["group"]], DE[e["rubric"]], entry)
 
 
+def own_row(key: str, group: str, rubric: str, label: str, info: str | None) -> tuple:
+    """A row the settings screen builds itself (_row_<key>): more than one
+    stored value, or a window behind it (step 4b)."""
+    return (GROUPS[group], DE[rubric], dict(key=key, kind="own", label=DE[label],
+                                            info=DE[info] if info else ""))
+
+
+_R = "admin.settings."
 SETTINGS = [
-    # group, rubric, entry. from_spec: real (◆), described in
-    # nico/settings_spec.py; the others are still samples (step 4b).
-    ("NiCo (dieser Rechner)", "Allgemein", dict(
-        key="config_path", kind="action", label="Config-Pfad",
-        button="Ändern …", value="~/.nixos-config",
-        info="Verzeichnis der Config, mit der NiCo arbeitet.")),
-    ("NiCo (dieser Rechner)", "Allgemein", dict(
-        key="symlink", kind="action", label="Symlink /etc/nixos",
-        button="Anlegen …", value="fehlt",
-        info="/etc/nixos zeigt auf die Config, damit nixos-rebuild sie findet.")),
+    # group, rubric, entry - in the order of the web's settings tab.
+    # from_spec: described in nico/settings_spec.py; own_row: built here.
+    own_row("config_path", "nico", _R + "rubrikGeneral", "admin.settingsPathLabel", None),
+    own_row("symlink", "nico", _R + "rubrikGeneral", "admin.adm.symlinkLabel", "admin.adm.symlinkInfo"),
+    own_row("default_host", "nico", _R + "rubrikGeneral", _R + "defaultHost", _R + "defaultHostInfo"),
     from_spec("git_sync"),
     from_spec("git_status_only"),
-    ("NiCo (dieser Rechner)", "Allgemein", dict(
-        key="language", kind="select", default="de", store="machine",
-        options=[("Deutsch", "de"), ("English", "en"), ("Español", "es"),
-                 ("Français", "fr"), ("日本語", "ja"), ("Русский", "ru"), ("中文", "zh")],
-        label="Sprache", info="Sprache von NiCo – nicht die des NixOS-Systems.")),
+    own_row("tray", "nico", _R + "rubrikGeneral", _R + "tray", _R + "trayInfo"),
     from_spec("theme"),
     from_spec("code_view_plain"),
     from_spec("show_flake_lock"),
+    own_row("sections", "nico", _R + "rubrikAppearance", "admin.sections.rowLabel", "admin.sections.rowInfo"),
     from_spec("rebuild_terminal"),
     from_spec("prefetch_dry_run"),
     from_spec("rebuild_summary"),
@@ -4395,27 +4728,26 @@ SETTINGS = [
     from_spec("read_host_generations"),
     from_spec("read_host_profile"),
     from_spec("read_host_options"),
-    ("Config (wandert mit)", "Verzeichnisse", dict(
-        key="hosts_dir", kind="text", default="hosts", store="config",
-        label="Hosts", info="Verzeichnis der Hosts in der Config.")),
-    ("Config (wandert mit)", "Verzeichnisse", dict(
-        key="modules_dir", kind="text", default="modules", store="config",
-        label="Module", info="Verzeichnis der Module.")),
-    ("Config (wandert mit)", "Verzeichnisse", dict(
-        key="hm_dir", kind="text", default="home", store="config",
-        label="Home Manager", info="Verzeichnis der Home-Manager-Dateien.")),
+    own_row("dirs", "config", _R + "rubrikDirs", _R + "rubrikDirs", None),
     from_spec("flake_update_on_rebuild"),
+    own_row("auto_update", "config", _R + "rubrikRebuild", _R + "autoUpdateMode", _R + "autoUpdateModeInfo"),
+    own_row("remote", "config", _R + "rubrikGit", "git.remoteLabel", "git.remoteInfo"),
     from_spec("push_after_save"),
     from_spec("push_after_rebuild"),
     from_spec("git_foreign_guard"),
+    own_row("gitignore", "config", _R + "rubrikGit", "admin.gitignore.title", "admin.gitignore.hint"),
+    own_row("foreign_cleanup", "config", _R + "rubrikGit", "git.foreign.cleanupLabel", "git.foreign.cleanupInfo"),
+    own_row("large_cleanup", "config", _R + "rubrikGit", "git.large.label", "git.large.info"),
     from_spec("panel_default"),
+    own_row("vrules", "config", _R + "rubrikEditor", "admin.validation.rowLabel", "admin.validation.hint"),
+    # Still samples: Administration and time machine (steps 4b-2, 4b-3).
+    ("Zeitmaschine", None, dict(key="timemachine", kind="view")),
     ("Administration", "Übertragen", dict(
         key="zip_export", kind="action", label="Als ZIP sichern", button="Exportieren …",
         info="Die ganze Config samt Sicherungspunkten als ZIP.")),
     ("Administration", "Übertragen", dict(
         key="config_move", kind="action", label="Config verschieben",
         button="Verschieben …", info="Das Config-Verzeichnis an einen anderen Ort.")),
-    ("Zeitmaschine", None, dict(key="timemachine", kind="view")),
 ]
 # Named behaviour of settings_spec.py here: before_on "check_write" and
 # show_if are kept; before "save_open" and after "reload_tree" /
@@ -4431,7 +4763,10 @@ def shown_here(entry: dict) -> bool:
 
 
 class SettingsScreen(Screen):
-    """F6: the whole screen for the settings - tree left, entries right."""
+    """F6: the web's settings area as a whole screen - tree left (tabs and
+    rubrics), entries right. Rows of settings_spec.py are built from it;
+    the others (own_row) by a _row_<key> method each, with their windows
+    in _act_<key>."""
     BINDINGS = [Binding("escape", "back", "Zurück"),
                 Binding("f6", "back", "Zurück", priority=True)]
 
@@ -4440,16 +4775,17 @@ class SettingsScreen(Screen):
         self.values = values          # shared with the app: one stored value
         self.client = client          # None: sample values only (tests, demo)
         self.rubric: tuple | None = None   # (group, rubric) shown right now
-        self.remote: bool | None = None    # show_if "has_remote", asked once
+        self.remote: bool | None = None    # show_if "has_remote", per rubric
+        self.git: dict | None = None       # /api/git/remote-status, per rubric
+        self.cache: dict = {}              # answers a row needs again on change
 
     def compose(self) -> ComposeResult:
-        yield Static(f"[b {LOGO}]▌NiCo[/] [b]Einstellungen[/]   "
-                     "[$text-muted]Werte werden sofort gespeichert · Esc/F6: zurück[/]",
-                     id="title")
+        yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(DE['admin.tab.einstellungen'])}[/]   "
+                     "[$text-muted]Esc/F6: zurück[/]", id="title")
         with Horizontal(id="body"):
             tree: Tree[str] = Tree("Einstellungen", id="set-tree")
             tree.show_root = False
-            tree.border_title = "Einstellungen"
+            tree.border_title = DE["admin.tab.einstellungen"]
             groups: dict[str, object] = {}
             for group, rubric, entry in SETTINGS:
                 if rubric is None:
@@ -4480,6 +4816,14 @@ class SettingsScreen(Screen):
         self._load_real(group, rubric)
         await self._show_rubric(group, rubric)
 
+    def _get(self, path: str) -> dict:
+        return self.client.request("GET", path) if self.client is not None else {}
+
+    def _git_state(self) -> dict:
+        if self.git is None:
+            self.git = self._get("/api/git/remote-status")
+        return self.git
+
     def _visible(self, e: dict) -> bool:
         """show_if of settings_spec.py, named once here."""
         cond = e.get("show_if")
@@ -4489,22 +4833,28 @@ class SettingsScreen(Screen):
             if self.client is None:
                 return True
             if self.remote is None:
-                try:
-                    self.remote = self.client.has_remote()
-                except ApiError:
-                    self.remote = False
+                g = self._git_state()
+                self.remote = bool(g.get("has_git") and g.get("has_remote"))
             return self.remote
         return True
+
+    def _own(self) -> bool:
+        return getattr(self.app, "status", {}).get("own_config") is not False
 
     async def _show_rubric(self, group: str, rubric: str | None, focus: str | None = None) -> None:
         box = self.query_one("#set-fields", FieldBox)
         await box.remove_children()
         box.border_title = rubric or group
+        box.border_subtitle = GROUP_HINT.get(group, "")
+        self.remote = self.git = None
         entries = [e for g, r, e in SETTINGS if g == group and r == rubric]
         widgets: list = []
-        hidden = [e["label"] for e in entries if not shown_here(e)]
         for e in entries:
             if not shown_here(e) or not self._visible(e):
+                continue
+            if e["kind"] == "own":
+                if self.client is not None:
+                    widgets.extend(getattr(self, f"_row_{e['key']}")(e))
                 continue
             if e["kind"] == "view":
                 widgets.append(Static("Sicherungspunkte – Enter: Stand ansehen "
@@ -4532,22 +4882,367 @@ class SettingsScreen(Screen):
             else:
                 w = Input(value=str(self.values[e["key"]]), id=f"s-{e['key']}")
                 label = e["label"]
-            if e.get("shared"):
-                label = f"[$accent]◆[/] {label}"
             widgets.append(Horizontal(Label(label, classes="set-label"), w,
                                       classes="field-row"))
-        if hidden:
-            widgets.append(Static(f"Nur in der Weboberfläche: {', '.join(hidden)}",
-                                  classes="placeholder"))
         await box.mount_all(widgets)
         target = box.query(f"#{focus}").first(None) if focus else None
         first = target or box.query("Input, Select, Switch, Button, OptionList").first(None)
         if first is not None:
             first.focus()
 
+    async def _again(self, focus: str | None = None) -> None:
+        if self.rubric:
+            await self._show_rubric(*self.rubric, focus=focus)
+
+    # ── Rows built here (admin.js _loadAdminSettings and friends)
+    @staticmethod
+    def _line(label: str, value: str = "", *buttons, wid: str | None = None):
+        """A row: label and value, or label and buttons with the value on
+        a line of its own below (a path does not fit beside two buttons)."""
+        if not buttons:
+            return Horizontal(Label(label, classes="set-label"), Static(value, classes="set-value"),
+                              classes="field-row", id=wid)
+        row = Horizontal(Label(label, classes="set-label-flex"), *buttons, classes="field-row", id=wid)
+        if not value:
+            return row
+        return Vertical(row, Static(value, classes="set-note"), classes="set-block")
+
+    def _row_config_path(self, e: dict) -> list:
+        d = self._get("/api/settings/dir").get("dir") or ""
+        self.cache["dir"] = d
+        return [self._line(escape_markup(e["label"]), escape_markup(d),
+                           Button(DE["admin.settingsChangeBtn"], id="a-config_path"))]
+
+    def _row_symlink(self, e: dict) -> list:
+        if not self._own():
+            return [self._line(escape_markup(e["label"]),
+                               f"[$text-muted]{t_err('ERR_NOT_OWN_CONFIG')}[/]")]
+        d = self._get("/api/symlink/status")
+        self.cache["symlink"] = d
+        st, btns = d.get("status"), []
+        if st == "symlink" and d.get("points_to_nico"):
+            text = f"[$success]✓[/] {escape_markup(tr('admin.symlinkActive', d.get('target') or ''))}"
+        elif st == "symlink":
+            text = f"[$warning]⚠[/] {escape_markup(tr('admin.symlinkOther', d.get('target') or ''))}"
+            btns.append(Button(DE["admin.symlinkRetarget"], id="a-symlink-retarget"))
+        elif st == "dir":
+            text = escape_markup(DE["admin.symlinkIsDir"])
+            btns.append(Button(DE["admin.symlinkCreate"], id="a-symlink-create"))
+        elif st == "missing":
+            text = escape_markup(DE["admin.symlinkMissing"])
+        else:
+            text = ""
+        if st == "symlink" and d.get("has_backup"):
+            btns.append(Button(DE["admin.adm.symlinkRemoveBtn"], id="a-symlink-remove", variant="error"))
+        return [self._line(escape_markup(e["label"]), text, *btns) if btns else
+                self._line(escape_markup(e["label"]), text)]
+
+    def _row_default_host(self, e: dict) -> list:
+        hi = self._get("/api/flake/hosts")
+        hosts = [h["name"] if isinstance(h, dict) else h for h in hi.get("hosts") or []]
+        if not hi.get("flake_mode") or not hosts:
+            return []
+        saved = self._get("/api/rebuild/default-host").get("default_host") or ""
+        opts = [(DE["admin.settings.defaultHostNone"], "")] + [(h, h) for h in hosts]
+        self.cache["default_host"] = saved
+        return [Horizontal(Label(escape_markup(e["label"]), classes="set-label"),
+                           Select(opts, value=saved if saved in hosts else "", allow_blank=False,
+                                  id="a-default_host"), classes="field-row")]
+
+    def _row_tray(self, e: dict) -> list:
+        d = self._get("/api/tray")
+        on = bool(d.get("autostart") if d.get("can_autostart") else d.get("running"))
+        self.cache["tray"] = on
+        out = [Horizontal(Label(escape_markup(e["label"]), classes="set-label"),
+                          Switch(value=on, id="a-tray"), classes="field-row")]
+        if not d.get("can_autostart"):
+            out.append(Static(f"[$text-muted]{escape_markup(DE['admin.settings.trayNoAutostart'])}[/]",
+                              classes="set-note"))
+        return out
+
+    def _row_sections(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.sections.settingsBtn"], id="a-sections"))]
+
+    def _row_dirs(self, e: dict) -> list:
+        conf = self._get("/api/config/settings")
+        self.cache["dirs"] = {k: conf.get(k) or d for k, _l, d in DIR_FIELDS}
+        rows = [self._line(escape_markup(DE[label]), escape_markup(self.cache["dirs"][k]),
+                           wid=f"row-dir-{k}")
+                for k, label, _d in DIR_FIELDS]
+        rows.append(self._line("", "", Button(DE["admin.settingsChangeBtn"], id="a-dirs")))
+        return rows
+
+    def _row_auto_update(self, e: dict) -> list:
+        d = self._get("/api/autoupgrade/mode")
+        mode = d.get("mode") or "click"
+        self.cache["auto_update"] = mode
+        sel = Select([(DE["admin.settings.autoUpdateClick"], "click"),
+                      (DE["admin.settings.autoUpdateAsk"], "ask"),
+                      (DE["admin.settings.autoUpdateAuto"], "auto")],
+                     value=mode, allow_blank=False, id="a-auto_update", disabled=not self._own())
+        if not self._own():
+            sel.tooltip = t_err("ERR_NOT_OWN_CONFIG")
+        return [Horizontal(Label(escape_markup(tr("admin.settings.autoUpdateMode", d.get("host") or "?")),
+                                 classes="set-label"), sel, classes="field-row")]
+
+    def _row_remote(self, e: dict) -> list:
+        g = self._git_state()
+        if not g.get("has_git"):
+            return [self._line(escape_markup(DE["git.settingsNoGit"]), "",
+                               Button(DE["git.remoteSetupBtn"], id="a-remote-init"))]
+        return [self._line(escape_markup(e["label"]),
+                           escape_markup(g.get("remote_url") or DE["git.remoteNone"]),
+                           Button(DE["git.remoteSetupBtn"], id="a-remote"))]
+
+    def _row_gitignore(self, e: dict) -> list:
+        d = self._get("/api/git/gitignore")
+        self.cache["gitignore"] = bool(d.get("exists"))
+        return [self._line(escape_markup(e["label"]), "", Button(
+            DE["admin.gitignore.editBtn" if d.get("exists") else "admin.gitignore.createShortBtn"],
+            id="a-gitignore"))]
+
+    def _row_foreign_cleanup(self, e: dict) -> list:
+        if not self._git_state().get("has_git"):
+            return []
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["git.upkeep.check"], id="a-foreign_cleanup"))]
+
+    def _row_large_cleanup(self, e: dict) -> list:
+        if not self._git_state().get("has_git"):
+            return []
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["git.upkeep.check"], id="a-large_cleanup"))]
+
+    def _row_vrules(self, e: dict) -> list:
+        return [self._line(escape_markup(e["label"]), "",
+                           Button(DE["admin.sections.settingsBtn"], id="a-vrules"))]
+
+    # ── What the buttons of those rows do
+    async def _act_config_path(self, sub: str) -> None:
+        """admin.js _changeConfigPathFlow / _configPathSteps."""
+        app, c = self.app, self.client
+        current = self.cache.get("dir") or ""
+        path, error = current, ""
+        norm = lambda p: str(p or "").strip().rstrip("/")   # noqa: E731
+        while True:
+            path = await app._ask(PathChange(path, error))
+            if path is None:
+                return
+            if not path:
+                path, error = current, DE["setup.errNoDir"]
+                continue
+            if norm(path) == norm(current):
+                return
+            if not await app._may_leave():
+                return
+            d = c.request("POST", "/api/setup", {"nixos_config_dir": path})
+            if d.get("needs_confirmation"):
+                if not await app._ask(Dialog(DE["admin.settingsChangeTitle"],
+                                             escape_markup(f"{DE['setup.confirmPrefix']} {d.get('path')} "
+                                                           f"{DE['setup.confirmSuffix']}"),
+                                             ok=DE["dialog.ok"], cancel=DE["admin.settingsCancelBtn"])):
+                    error = ""
+                    continue
+                d = c.request("POST", "/api/setup", {"nixos_config_dir": path, "create_if_missing": True})
+            if d.get("error"):
+                error = t_err(d["error"])
+                continue
+            app.notify(DE["toast.saved"])
+            await app._reload_session()
+            return
+
+    async def _act_symlink(self, sub: str) -> None:
+        """admin.js doAdminSymlink / retargetSymlink / doAdminSymlinkRemove."""
+        app, c, d = self.app, self.client, self.cache.get("symlink") or {}
+        title = DE["admin.adm.symlinkLabel"]
+        if sub == "retarget":
+            if not await app._ask(Dialog(title, escape_markup(tr("symlink.retargetConfirm", d.get("target") or "",
+                                                                 d.get("nico_dir") or "")),
+                                         ok=DE["admin.symlinkRetarget"])):
+                return
+            nonce = await app._sudo_nonce()
+            if nonce is None:
+                return
+            r = c.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
+            ok = tr("symlink.retargeted", r.get("target") or d.get("nico_dir") or "")
+        elif sub == "create":
+            nonce = await app._sudo_nonce()
+            if nonce is None:
+                return
+            r = c.request("POST", "/api/symlink/create", {"copy_files": False, "sudo_nonce": nonce})
+            ok = tr("admin.symlinkCreated", "/etc/nixos.bak")
+        else:
+            if not await app._ask(Dialog(title, escape_markup(DE["admin.adm.symlinkRemoveConfirm"]),
+                                         ok=DE["admin.adm.symlinkRemoveBtn"])):
+                return
+            nonce = await app._sudo_nonce()
+            if nonce is None:
+                return
+            r = c.request("POST", "/api/symlink/remove", {"sudo_nonce": nonce})
+            ok = DE["admin.symlinkRemoved"]
+        if r.get("error"):
+            self._say(f"[$error]✗[/] {t_err(r['error'])}")
+        else:
+            app.notify(ok)
+        await self._again()
+
+    async def _act_sections(self, sub: str) -> None:
+        app = self.app
+        hidden = self._get("/api/app/settings").get("hidden_sections") or []
+        new = await app._ask(SectionsSettings(hidden, app._sec_label))
+        if new is None:
+            return
+        r = self.client.request("PATCH", "/api/app/settings", {"hidden_sections": new})
+        if r.get("error"):
+            app.notify(t_err(r["error"]), severity="error")
+        else:
+            app.notify(DE["admin.sections.saved"])
+
+    async def _act_dirs(self, sub: str) -> None:
+        app, values, error = self.app, dict(self.cache.get("dirs") or {}), ""
+        base = self._get("/api/settings/dir").get("dir") or ""
+        while True:
+            patch = await app._ask(DirsChange(self.client, base, values, error))
+            if patch is None:
+                return
+            values = patch
+            r = self.client.request("PATCH", "/api/config/settings", patch)
+            if r.get("error"):
+                error = t_err(r["error"])
+                continue
+            app.hosts_dir = patch["hosts_dir"]
+            app.notify(DE["admin.settings.saved"])
+            await self._again("a-dirs")
+            return
+
+    async def _act_remote(self, sub: str) -> None:
+        """admin.js _remoteFlow; "init": git.js _doGitInit."""
+        app, c = self.app, self.client
+        if sub == "init":
+            d = c.request("POST", "/api/git/init")
+            if d.get("success"):
+                app.notify(DE["git.initSuccess"])
+            else:
+                app.notify(t_err(d.get("message")) if d.get("message") else DE["git.initError"],
+                           severity="error")
+            await self._again()
+            return
+        rs = self._git_state()
+        url, error, failed = rs.get("remote_url") or "", "", False
+        while True:
+            v = await app._ask(RemoteSetup(url, bool(rs.get("remote_url")), error, failed))
+            if v is None:
+                return
+            if v == "@":
+                error, failed = DE["git.setRemoteUserAt"], False
+                continue
+            how, url = v.split(":", 1)
+            if not url:
+                error = DE["git.remoteMissing"]
+                continue
+            d = await app._busy(DE["git.setRemoteTitle"],
+                                DE["git.setRemoteSaving" if how == "force" else "git.setRemoteChecking"],
+                                c.request, "POST", "/api/git/set-remote",
+                                {"url": url, "force": how == "force"}, timeout=120)
+            if d.get("check_failed"):
+                why = DE[PUSH_ERR_MSGS.get(d.get("error_code"), "git.pushErr.UNKNOWN")]
+                error, failed = tr("git.setRemoteCheckFailed", why), True
+                continue
+            if not d.get("success"):
+                error = DE["git.setRemoteError"]
+                continue
+            app.notify(DE["git.setRemoteSavedRestart"])
+            await self._again("a-remote")
+            return
+
+    async def _act_gitignore(self, sub: str) -> None:
+        """git.js _gitignoreFlow."""
+        app, c = self.app, self.client
+        post = lambda body=None: c.request("POST", "/api/git/create-gitignore", body)  # noqa: E731
+        if not self.cache.get("gitignore"):
+            d = post()
+            if d.get("success"):
+                app.notify(DE["admin.gitignore.created"])
+            else:
+                app.notify(t_err(d.get("message")) if d.get("message") else DE["toast.error"],
+                           severity="error")
+            await self._again("a-gitignore")
+            return
+        text, error = self._get("/api/git/gitignore").get("content") or "", ""
+        while True:
+            v = await app._ask(GitignoreEdit(text, error))
+            if v is None:
+                return
+            how, text = v
+            error = ""
+            d = post({"content": text})
+            if how == "add" and d.get("success"):
+                d = post()
+            if not d.get("success"):
+                error = t_err(d.get("message")) if d.get("message") else DE["toast.error"]
+                continue
+            if how == "add":
+                text = self._get("/api/git/gitignore").get("content") or text
+                app.notify(DE["admin.gitignore.added"])
+                continue
+            app.notify(DE["admin.gitignore.saved"])
+            return
+
+    async def _act_foreign_cleanup(self, sub: str) -> None:
+        await self.app._foreign_cleanup()
+
+    async def _act_large_cleanup(self, sub: str) -> None:
+        await self.app._large_files()
+
+    async def _act_vrules(self, sub: str) -> None:
+        app = self.app
+        rules = self._get("/api/validate/rules")
+        rules = rules if isinstance(rules, list) else []
+        flake = bool(self._get("/api/flake/hosts").get("flake_mode"))
+        enabled = self._get("/api/config/settings").get("validation_rules") or {}
+        out = await app._ask(ValidationRules(rules, enabled, flake))
+        if out is None:
+            return
+        r = self.client.request("PATCH", "/api/config/settings", {"validation_rules": out})
+        if r.get("error"):
+            app.notify(t_err(r["error"]), severity="error")
+        else:
+            app.notify(DE["admin.validation.saved"])
+
+    def _own_changed(self, wid: str, value) -> bool:
+        """Switch/select of a row built here: saved through its route."""
+        c = self.client
+        if wid == "a-tray":
+            if value == self.cache.get("tray"):
+                return True
+            r = c.request("POST", "/api/tray", {"on": value})
+            key, path = "tray", None
+        elif wid == "a-default_host":
+            if value == self.cache.get("default_host"):
+                return True
+            r = c.request("PATCH", "/api/app/settings", {"default_host": value})
+            key = "default_host"
+        elif wid == "a-auto_update":
+            if value == self.cache.get("auto_update"):
+                return True
+            r = c.request("POST", "/api/autoupgrade/mode", {"mode": value})
+            key = "auto_update"
+        else:
+            return False
+        if r.get("error"):
+            w = self.query_one(f"#{wid}")
+            with w.prevent(Switch.Changed, Select.Changed):
+                w.value = self.cache.get(key)
+            self._say(f"[$error]✗ {escape_markup(DE['toast.error'])}[/]")
+        else:
+            self.cache[key] = value
+            self._say(f"[$success]✓ {escape_markup(DE['admin.settings.saved'])}[/]")
+        return True
+
     def _load_real(self, group: str, rubric: str | None) -> None:
-        """Fresh values of the real (◆) entries of a rubric from the server -
-        the browser may have changed them meanwhile only if it ran before."""
+        """Fresh values of the rubric's settings_spec entries from the
+        server - the browser may have changed them meanwhile."""
         if self.client is None:
             return
         shared = [e for g, r, e in SETTINGS if g == group and r == rubric and e.get("shared")]
@@ -4565,7 +5260,12 @@ class SettingsScreen(Screen):
         self.query_one("#info", Static).update("ⓘ " + text)
 
     def _entry(self, wid: str | None) -> dict | None:
-        if not wid or not wid.startswith("s-"):
+        if not wid:
+            return None
+        if wid.startswith("a-"):
+            key = wid[2:].split("-", 1)[0]
+            return next((e for _g, _r, e in SETTINGS if e["key"] == key), None)
+        if not wid.startswith("s-"):
             return None
         return next((e for _g, _r, e in SETTINGS if e["key"] == wid[2:]), None)
 
@@ -4584,11 +5284,8 @@ class SettingsScreen(Screen):
     def _saved(self, e: dict, value, sample: bool = False) -> None:
         if e["key"] in SHOW_IF_KEYS and self.rubric:
             self.run_worker(self._show_rubric(*self.rubric, focus=f"s-{e['key']}"))
-        where = "auf diesem Rechner" if e.get("store") == "machine" else "in der Config"
-        shown = ({True: "an", False: "aus"}.get(value, value) if isinstance(value, bool)
-                 else str(value))
         tail = "   [$text-muted](Beispiel, nicht gespeichert)[/]" if sample else ""
-        self._say(f"[$success]✓ gespeichert[/] {where}: {e['label']} = {shown}{tail}")
+        self._say(f"[$success]✓ {escape_markup(DE['admin.settings.saved'])}[/]{tail}")
 
     def _save_real(self, e: dict, wid: str, value) -> None:
         """Worker thread: the named check first (before_on), then the save -
@@ -4617,16 +5314,23 @@ class SettingsScreen(Screen):
         self._say(f"[$error]✗ nicht gespeichert:[/] {why}")
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
-        self._store(event.switch.id, event.value)
+        if not self._own_changed(event.switch.id or "", event.value):
+            self._store(event.switch.id, event.value)
 
     def on_select_changed(self, event: Select.Changed) -> None:
-        self._store(event.select.id, event.value)
+        if not self._own_changed(event.select.id or "", event.value):
+            self._store(event.select.id, event.value)
 
     def on_input_changed(self, event: Input.Changed) -> None:
         self._store(event.input.id, event.value)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        e = self._entry(event.button.id)
+        bid = event.button.id or ""
+        if bid.startswith("a-"):
+            key, _, sub = bid[2:].partition("-")
+            self.run_worker(getattr(self, f"_act_{key}")(sub))
+            return
+        e = self._entry(bid)
         if e:
             self.app.push_screen(Dialog(e["label"], e["info"] +
                                         "\n\n(im Entwurf ohne Wirkung)", ok="OK", cancel=None))
@@ -4634,13 +5338,11 @@ class SettingsScreen(Screen):
     def on_descendant_focus(self, event) -> None:
         e = self._entry(getattr(event.widget, "id", None))
         info = self.query_one("#info", Static)
-        if e and "info" in e:
-            where = {"machine": "bleibt auf diesem Rechner",
-                     "config": "wandert mit der Config"}.get(e.get("store", ""), "")
-            shared = ("   [$accent]◆ echt, gemeinsame Beschreibung[/]" if e.get("shared")
-                      else "   [$text-muted](Beispiel)[/]")
-            info.update(f"ⓘ {e['info']}" + (f"   [$text-muted]({where})[/]" if where else "")
-                        + shared)
+        if e and e.get("info"):
+            sample = "" if e.get("shared") or e["kind"] == "own" else "   [$text-muted](Beispiel)[/]"
+            info.update(f"ⓘ {escape_markup(e['info'])}{sample}")
+        elif e:
+            info.update("ⓘ")
         elif getattr(event.widget, "id", None) == "set-tree":
             info.update("ⓘ ↑/↓ wählen · Enter: Rubrik öffnen · Tab: zu den Einträgen "
                         "· Esc/F6: zurück")
@@ -4723,6 +5425,15 @@ class NicoTerminal(App):
     .field-row { height: 3; }
     .field-label { width: 22; padding: 1 1 0 0; }
     .set-label { width: 52; padding: 1 1 0 0; }
+    .set-value { width: 1fr; padding: 1 1 0 0; }
+    .set-label-flex { width: 1fr; padding: 1 1 0 0; }
+    .set-block { height: auto; }
+    .set-note { padding: 0 0 1 0; }
+    .field-row Button { margin: 0 0 0 1; }
+    .dc-row { height: 3; }
+    .dc-row Input { width: 1fr; }
+    #ss-list, #vr-list { height: auto; }
+    #gx-text { height: 16; }
     .field-row Input, .field-row Select { width: 1fr; }
     .sub-title { color: $accent; text-style: bold; padding: 0 0 1 0; }
     .field-hint { color: $warning; padding: 0 0 1 22; }
@@ -7789,7 +8500,12 @@ class NicoTerminal(App):
 
     def action_settings(self) -> None:
         if self._on_main():
-            self.push_screen(SettingsScreen(self.settings, self.client))
+            self.run_worker(self._open_settings())
+
+    async def _open_settings(self) -> None:
+        """admin.js openAdmin: what is open is saved first."""
+        await self._save_all_open()
+        self.push_screen(SettingsScreen(self.settings, self.client))
 
     def _show_keys(self) -> None:
         rows = "\n".join(f"{k.upper():>4}  {l}" for k, l, _a, _s in KEYS)

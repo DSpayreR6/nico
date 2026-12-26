@@ -88,7 +88,8 @@ async def ui():
         while str(tree.cursor_node.label) != "Versionierung":
             await p.press("down"); await p.pause(0.05)
         await p.press("enter"); await p.pause(0.6)
-        await p.press("tab"); await p.pause(0.3)
+        check("Versionierung beginnt mit dem Remote", app.focused.id == "a-remote", app.focused.id)
+        await p.press("tab", "tab"); await p.pause(0.3)
         check("Fokus auf ◆ Nach dem Rebuild hochladen", app.focused.id == "s-push_after_rebuild",
               app.focused.id)
         await p.press("space")
@@ -102,7 +103,7 @@ async def ui():
               stored(CONFIG).get("push_after_rebuild"))
         check("ⓘ-Zeile nennt es", "nicht gespeichert" in str(app.screen.query_one("#info").render()))
 
-        async def rubric(name, group="NiCo (dieser Rechner)"):
+        async def rubric(name, group="NiCo-Einstellungen"):
             def walk(n):
                 yield n
                 for c in n.children:
@@ -122,7 +123,7 @@ async def ui():
         check("Abgleich an: in settings.json", stored(SETTINGS).get("git_sync") is True)
         check("Abgleich an: „trotzdem prüfen“ verschwindet", "s-git_status_only" not in fields(), fields())
 
-        await rubric("Editor", "Config (wandert mit)")
+        await rubric("Editor", "Config-Einstellungen")
         sel = app.screen.query_one("#s-panel_default")
         check("Bearbeitungsmodus: feste Auswahl mit Text aus der Sprachdatei",
               [v for _l, v in sel._options] == ["p", "r", "x"], sel._options)
