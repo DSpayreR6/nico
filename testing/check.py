@@ -12,7 +12,16 @@ new test runs from the moment it exists.
 
 Each route test gets an empty XDG_CONFIG_HOME/XDG_CACHE_HOME of its own: it
 must neither read nor write the user's settings, and one test's leftovers
-must not decide another's result. The browser tests (testing/ui/) are not
+must not decide another's result.
+
+Since 2026-12-26 the route tests run side by side, by default as many as
+the machine has cores (-j to change it; Martin: 218 s one after another
+were too long). Each one now also gets its own XDG_RUNTIME_DIR - six tests
+register a NiCo instance there and would see each other's - and its own
+TMPDIR. The roundtrip runs alongside. A test that fails runs once more
+alone: passing then is reported, it points to tests getting in each
+other's way rather than to a fault in NiCo, and counts as passed - the same
+rule as testing/ui/run_all.py. The browser tests (testing/ui/) are not
 part of this: they need Chromium and a throwaway config per test, see
 testing/ui/README.md.
 
@@ -22,6 +31,7 @@ the failed ones are listed at the end, with the tail of their output.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import os
 import subprocess
 import sys
@@ -47,41 +57,75 @@ def run(cmd: list[str], env: dict) -> tuple[int, str, float]:
     return code, out, time.monotonic() - start
 
 
+def isolated_env(tmp: str) -> dict:
+    """The environment of one test: settings, cache, runtime and temp
+    folders of its own."""
+    env = dict(os.environ)
+    for var, sub in (("XDG_CONFIG_HOME", "xdg"), ("XDG_CACHE_HOME", "cache"),
+                     ("XDG_RUNTIME_DIR", "run"), ("TMPDIR", "tmp")):
+        path = Path(tmp) / sub
+        path.mkdir(mode=0o700)
+        env[var] = str(path)
+    return env
+
+
+def run_test(test: Path) -> tuple[int, str, float]:
+    with tempfile.TemporaryDirectory(prefix="nico-check-") as tmp:
+        return run([sys.executable, "-B", "-u", str(test)], isolated_env(tmp))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Roundtrip plus all route tests.")
     parser.add_argument("--no-roundtrip", action="store_true", help="Route tests only.")
     parser.add_argument("-k", dest="pattern", default="",
                         help="Only route tests whose file name contains this text.")
+    parser.add_argument("-j", dest="jobs", type=int, default=os.cpu_count() or 4,
+                        help="Tests at once (default: number of cores; 1 = one after another).")
     args = parser.parse_args()
 
     failed: list[tuple[str, str]] = []
     passed = 0
-
-    if not args.no_roundtrip:
-        print("roundtrip  testing/run.py ...", flush=True)
-        code, out, secs = run([sys.executable, "-B", "testing/run.py"], dict(os.environ))
-        if code == 0:
-            passed += 1
-            print(f"  ok      roundtrip ({secs:.0f}s)", flush=True)
-        else:
-            failed.append(("roundtrip", out))
-            print(f"  FAILED  roundtrip (exit {code})", flush=True)
-
+    start = time.monotonic()
     tests = sorted(p for p in ROUTES.glob("test_*.py") if args.pattern in p.name)
-    print(f"route tests  {len(tests)} in testing/routes/", flush=True)
-    for test in tests:
-        with tempfile.TemporaryDirectory(prefix="nico-check-") as tmp:
-            env = dict(os.environ)
-            env["XDG_CONFIG_HOME"] = str(Path(tmp) / "xdg")
-            env["XDG_CACHE_HOME"] = str(Path(tmp) / "cache")
-            code, out, secs = run([sys.executable, "-B", "-u", str(test)], env)
+    print(f"route tests  {len(tests)} in testing/routes/, {args.jobs} at once"
+          + ("" if args.no_roundtrip else ", roundtrip alongside"), flush=True)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        jobs = {}
+        if not args.no_roundtrip:
+            jobs[pool.submit(run, [sys.executable, "-B", "testing/run.py"],
+                             dict(os.environ))] = "roundtrip"
+        for test in tests:
+            jobs[pool.submit(run_test, test)] = test
+        for job in concurrent.futures.as_completed(jobs):
+            what = jobs[job]
+            name = what if isinstance(what, str) else what.stem
+            code, out, secs = job.result()
+            if code != 0 and not isinstance(what, str):
+                # Once more alone, after the others are done (below).
+                failed.append((name, out))
+                print(f"  red     {name} (exit {code}) - runs again alone", flush=True)
+                continue
+            if code == 0:
+                passed += 1
+                print(f"  ok      {name} ({secs:.0f}s)", flush=True)
+            else:
+                failed.append((name, out))
+                print(f"  FAILED  {name} (exit {code})", flush=True)
+
+    again = [(n, o) for n, o in failed if n != "roundtrip"]
+    failed = [(n, o) for n, o in failed if n == "roundtrip"]
+    for name, _out in again:
+        code, out, secs = run_test(ROUTES / f"{name}.py")
         if code == 0:
             passed += 1
-            print(f"  ok      {test.stem} ({secs:.0f}s)", flush=True)
+            print(f"  ok      {name} ({secs:.0f}s) - red side by side, green alone: "
+                  "tests getting in each other's way?", flush=True)
         else:
-            failed.append((test.stem, out))
-            print(f"  FAILED  {test.stem} (exit {code})", flush=True)
+            failed.append((name, out))
+            print(f"  FAILED  {name} (exit {code}, also alone)", flush=True)
 
+    print(f"\n{time.monotonic() - start:.0f}s")
     total = passed + len(failed)
     print()
     if failed:
