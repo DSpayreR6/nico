@@ -400,6 +400,46 @@ def hm_sections(shell: str | None) -> dict:
     return out
 
 
+# The flake.nix panel (sidebar.js _populateFlakeFormFromFile, flake-form in
+# index.html): values from /api/parse/flake, saved on F2 or a file switch by
+# /api/config/flake - as the web does (no autosave here).
+FL_DEFAULTS = {"flf_description": "", "flf_arch": "x86_64-linux",
+               "flf_channel": "nixos-unstable", "flf_hm_input": False,
+               "flf_hm_follows": True, "flf_hm_module": True,
+               "flf_nixos_hardware": False, "flf_plasma_manager": False}
+FL_KEYS = {"flf_description": "flake_description", "flf_arch": "flake_arch",
+           "flf_channel": "flake_nixpkgs_channel", "flf_hm_input": "flake_hm_input",
+           "flf_hm_follows": "flake_hm_follows", "flf_hm_module": "flake_hm_module",
+           "flf_nixos_hardware": "flake_nixos_hardware",
+           "flf_plasma_manager": "flake_plasma_manager"}
+FL_ARCHS = ["x86_64-linux", "aarch64-linux"]
+
+
+def fl_sections() -> dict:
+    hint = lambda k: f" [$text-muted]{DE[k]}[/]"
+    return {
+        DE["fl.sec.general"]: {DE["fl.sec.general"]: [
+            ("flf_description", DE["fl.field.description"], "text", "", "description", None),
+            ("flf_arch", DE["fl.field.arch"], "select", "x86_64-linux",
+             DE["fl.hint.arch"], "dyn:arch")]},
+        DE["fl.sec.inputs"]: {DE["fl.sec.inputs"]: [
+            ("flf_channel", DE["fl.field.channel"], "select", "nixos-unstable",
+             DE["fl.hint.channel"], "dyn:channel"),
+            ("flf_hm_input", DE["fl.field.hmInput"], "switch", False, DE["fl.hint.hmInput"], None),
+            ("flf_hm_follows", DE["fl.field.hmFollows"], "switch", True,
+             "inputs.nixpkgs.follows", None),
+            ("flf_nixos_hardware", DE["fl.field.nixosHardware"], "switch", False,
+             DE["fl.hint.nixosHardware"], None),
+            ("flf_plasma_manager", DE["fl.field.plasmaManager"], "switch", False,
+             DE["fl.hint.plasmaManager"], None)]},
+        DE["fl.sec.outputs"]: {DE["fl.sec.outputs"]: [
+            ("flf_hm_module", DE["fl.field.hmModule"], "switch", True,
+             "nixosModules.home-manager", None)]},
+        DE["fl.sec.hosts"]: {DE["fl.sec.hosts"]: [
+            ("flf_hosts", DE["fl.sec.hosts"], "flhosts", [], "nixosConfigurations", None)]},
+    }
+
+
 def _nix_get_str(content: str, key: str):
     m = re.search(re.escape(key) + r'\s*=\s*"([^"]*)"', content, re.M)
     return m.group(1) if m else None
@@ -1084,6 +1124,31 @@ class OutsideText(ModalScreen[str | None]):
         self.dismiss(bid)
 
 
+class Choice(ModalScreen[str | None]):
+    """core.js openFlowDialog step: a text and several buttons; the last
+    one is the primary. Buttons only (Esc = the first)."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, title: str, text: str, buttons: list[tuple[str, str]]) -> None:
+        super().__init__()
+        self.t, self.text, self.buttons = title, text, buttons
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(self.t, classes="dialog-title")
+            yield Static(self.text, classes="dialog-body")
+            with Horizontal(classes="dialog-buttons"):
+                for i, (value, label) in enumerate(self.buttons):
+                    yield Button(label, id=f"ch-{value}",
+                                 variant="primary" if i == len(self.buttons) - 1 else "default")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id[3:])
+
+    def action_cancel(self) -> None:
+        self.dismiss(self.buttons[0][0])
+
+
 class Prompt(ModalScreen[str | None]):
     """core.js nicoPrompt: a text, one input, OK and Abbrechen."""
     BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
@@ -1233,6 +1298,8 @@ from .client import ApiError  # noqa: E402
 
 DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
+               for fields in sub.values() for f in fields})
+FIELDS.update({f[0]: f for sub in fl_sections().values()
                for fields in sub.values() for f in fields})
 
 
@@ -1708,6 +1775,9 @@ class NicoTerminal(App):
         self.values = dict(self.saved)
         self.sections = SECTIONS
         self.hm = None                       # the open HM file: {path, shell}
+        self.fl = None                       # the open flake.nix: {path, base}
+        self.fl_channels: list[str] = []
+        self.fl_channel_source = ""
         self.hm_timer = self.hm_pending = None
         self.hm_failed = False
         self.panel_default = "p"
@@ -1853,6 +1923,7 @@ class NicoTerminal(App):
         self.current_file = path
         self.form = None
         self.hm = None
+        self.fl = None
         sections = SECTIONS
         try:
             data = self.client.file(path)
@@ -1892,7 +1963,9 @@ class NicoTerminal(App):
                 header, body = split_nico_header(self.code_text)
                 self.raw = {"path": path, "header": header, "orig": body,
                             "base": data.get("_base")}
-            if data.get("file_type") == "hm" and not text_only:
+            if data.get("file_type") == "fl" and not text_only and self._fl_load(path, data):
+                sections = fl_sections()
+            elif data.get("file_type") == "hm" and not text_only:
                 vals = hm_read(self.code_text)
                 self.hm = {"path": path, "shell": vals.pop("_shell")}
                 self.values.update(vals)
@@ -1904,7 +1977,7 @@ class NicoTerminal(App):
         self._refresh_code()
         self._refresh_title()
         self._sync_panel_toggle()
-        if self.form is None and self.hm is None:
+        if self.form is None and self.hm is None and self.fl is None:
             self.call_after_refresh(self._show_text_hint)
 
     def _sync_panel_toggle(self) -> None:
@@ -1934,6 +2007,8 @@ class NicoTerminal(App):
             if not to_panel:
                 self._hm_flush()
                 ok = not self.hm_failed
+                if ok and self._fl_dirty():
+                    ok = await self._fl_save()
                 if ok and self.form is not None and (self._real_changes()
                                                      or self.file_type == "co"):
                     ok = await self._write_form()
@@ -2007,7 +2082,7 @@ class NicoTerminal(App):
     async def _show_text_hint(self) -> None:
         """sidebar.js _showLeftPanel('panel-off'/'raw'): without a panel the
         left side says why at once, not only after a chapter is chosen."""
-        if self.form is None and self.hm is None and not self.editing:
+        if self.form is None and self.hm is None and self.fl is None and not self.editing:
             box = self.m("#fields", FieldBox)
             await box.remove_children()
             await box.mount(Static(self._text_hint(), classes="placeholder"))
@@ -2061,6 +2136,182 @@ class NicoTerminal(App):
         if isinstance(r, dict) and r.get("kind") == "bricks":
             return DE["sidebar.unmappableBricks"].replace("{0}", ", ".join(r.get("names") or []))
         return DE["sidebar.unmappableHint"]
+
+    # ── flake.nix panel (sidebar.js _populateFlakeFormFromFile, _flakeSave)
+    def _fl_load(self, path: str, data: dict) -> bool:
+        try:
+            parsed = self.client.post("/api/parse/flake", {"content": data.get("content", "")})
+        except ApiError:
+            return False
+        if parsed.get("error"):
+            return False
+        vals = dict(FL_DEFAULTS)
+        for k, fk in FL_KEYS.items():
+            if fk in parsed and parsed[fk] is not None:
+                vals[k] = parsed[fk]
+        vals["flf_hosts"] = self._fl_hosts()
+        self._fl_channels_load()
+        self.fl = {"path": path, "base": data.get("_base")}
+        self.values.update(vals)
+        self.saved.update(copy.deepcopy(vals))
+        return True
+
+    def _fl_hosts(self) -> list[str]:
+        try:
+            d = self.client.flake_hosts()
+        except ApiError:
+            return []
+        if not d.get("flake_mode"):
+            return []
+        return [h if isinstance(h, str) else h.get("name", "") for h in d.get("hosts") or []
+                if (h if isinstance(h, str) else h.get("name"))]
+
+    def _fl_channels_load(self) -> None:
+        """sidebar.js _loadNixpkgsChannelOptions: the network list only with
+        the user's release; otherwise the built-in one and the button."""
+        try:
+            d = self.client.get("/api/nixos/channels")
+        except ApiError:
+            d = {}
+        self.fl_channels = list(d.get("channels") or [])
+        self.fl_channel_source = d.get("source", "")
+
+    def _fl_options(self, key: str) -> list[tuple[str, str]]:
+        cur = str(self.values.get(key) or "")
+        opts = list(FL_ARCHS if key == "flf_arch" else self.fl_channels)
+        if cur and cur not in opts:
+            opts.insert(0 if key == "flf_channel" else len(opts), cur)
+        return [(o, o) for o in opts]
+
+    def _fl_form(self) -> dict:
+        """sidebar.js _getFlakeFormData."""
+        out = {fk: self.values[k] for k, fk in FL_KEYS.items()}
+        out["flake_hosts"] = [{"name": n} for n in self.values.get("flf_hosts") or []]
+        return out
+
+    def _fl_preview(self) -> None:
+        try:
+            d = self.client.post("/api/preview/flake", self._fl_form())
+        except ApiError:
+            return
+        if d.get("flake_nix"):
+            self.code_text = d["flake_nix"]
+            self._refresh_code()
+
+    def _fl_dirty(self) -> bool:
+        return self.fl is not None and any(self.values[k] != self.saved[k]
+                                           for k in list(FL_KEYS) + ["flf_hosts"])
+
+    async def _fl_save(self, overwrite: bool = False) -> bool:
+        """sidebar.js _flakeSave: only when changed; changed outside asks."""
+        if not self._fl_dirty():
+            return True
+        body = {**self._fl_form(), "_base": self.fl["base"]}
+        if overwrite:
+            body["_overwrite"] = True
+        try:
+            d = self.client.post("/api/config/flake", body)
+        except ApiError as err:
+            d = {"error": err.code}
+        if d.get("error") == "ERR_CHANGED_OUTSIDE" and not overwrite:
+            choice = await self._ask(OutsideText(self.fl["path"], self.client,
+                                                 self.fl["base"], False))
+            if choice == "overwrite":
+                return await self._fl_save(overwrite=True)
+            for k in list(FL_KEYS) + ["flf_hosts"]:
+                self.values[k] = copy.deepcopy(self.saved[k])
+            self._open_file(self.fl["path"])
+            await self._clear_fields()
+            self.notify(DE["outside.reloaded"])
+            return False
+        if not d.get("success"):
+            self.notify(t_err(d.get("error")), severity="error")
+            return False
+        if d.get("_base"):
+            self.fl["base"] = d["_base"]
+        for k in list(FL_KEYS) + ["flf_hosts"]:
+            self.saved[k] = copy.deepcopy(self.values[k])
+        self._refresh_title()
+        return True
+
+    async def _fl_host_add(self, name: str) -> None:
+        """sidebar.js _bindAddHost doAdd: written at once by the route."""
+        name = name.strip()
+        if not name:
+            return
+        if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", name):
+            self.notify(DE["fl.hosts.errInvalidName"], severity="error")
+            return
+        try:
+            j = self.client.post("/api/flake/host/add", {"name": name})
+        except ApiError as err:
+            j = {"error": err.code}
+        if j.get("error") == "ERR_HOST_EXISTS":
+            self.notify(DE["fl.hosts.errExists"], severity="error")
+            return
+        if j.get("error"):
+            self.notify(t_err(j["error"]), severity="error")
+            return
+        await self._fl_hosts_refresh()
+
+    async def _fl_host_delete(self, name: str) -> None:
+        ok = await self._ask(Dialog(DE["fl.hosts.deleteTitle"],
+                                    DE["fl.hosts.deleteConfirm"].replace("{name}", name),
+                                    ok=DE["dialog.ok"]))
+        if not ok:
+            return
+        try:
+            j = self.client.post("/api/flake/host/delete", {"name": name})
+        except ApiError as err:
+            j = {"error": err.code}
+        if j.get("error"):
+            self.notify(t_err(j["error"]), severity="error")
+            return
+        await self._fl_hosts_refresh()
+
+    async def _fl_hosts_refresh(self) -> None:
+        hosts = self._fl_hosts()
+        self.values["flf_hosts"] = hosts
+        self.saved["flf_hosts"] = list(hosts)     # the route wrote them already
+        try:
+            self.fl["base"] = self.client.file(self.fl["path"]).get("_base") or self.fl["base"]
+        except ApiError:
+            pass
+        for box in self.m("#fields").query("#list-flf_hosts"):
+            await box.remove_children()
+            await box.mount_all(self._list_rows("flf_hosts"))
+        # The web renders the list anew: the add line closed and empty
+        for w in self.m("#fields").query("#fh-add-input"):
+            w.value = ""
+        for w in self.m("#fields").query("#fh-add-inline"):
+            w.display = False
+        for w in self.m("#fields").query("#fh-add-btn"):
+            w.parent.display = True
+        self._fl_preview()
+
+    async def _fl_release_channels(self) -> None:
+        """core.js askHostRead('read_net_channels'): once or always."""
+        v = await self._ask(Choice(DE["hostRead.askTitle"], DE["hostRead.askChannels"],
+                                   [("cancel", DE["dialog.cancel"]),
+                                    ("once", DE["hostRead.once"]),
+                                    ("always", DE["hostRead.release"])]))
+        if v == "once":
+            self.client.read_once.add("read_net_channels")
+        elif v == "always":
+            try:
+                self.client.save_setting("machine", "read_net_channels", True)
+            except ApiError:
+                self.notify(DE["toast.error"], severity="error")
+                return
+        else:
+            return
+        self._fl_channels_load()
+        for w in self.m("#fields").query("#f-flf_channel"):
+            w.set_options(self._fl_options("flf_channel"))
+            with w.prevent(Select.Changed):
+                w.value = self.values["flf_channel"]
+        for w in self.m("#fields").query("#fl-channel-net"):
+            w.display = self.fl_channel_source == "off"
 
     # ── Home Manager file panel: autosave as sidebar.js (_doHmSave)
     def _hm_payload(self) -> dict:
@@ -2280,6 +2531,9 @@ class NicoTerminal(App):
         shown.update(boot_efi_can_touch=loader, boot_efi_mount_point=loader,
                      boot_config_limit_enabled=loader)
         shown.update({k: bool(v.get(parent)) for k, parent in PLAIN_PARENT.items()})
+        # sidebar.js _updateFlakeHmVisibility
+        shown.update(flf_hm_follows=bool(v.get("flf_hm_input")),
+                     flf_hm_module=bool(v.get("flf_hm_input")))
         for key, show in shown.items():
             for row in box.query(f"#row-{key}"):
                 row.display = show
@@ -2582,7 +2836,7 @@ class NicoTerminal(App):
         chapter, sub = event.node.data.split("/", 1)
         box = self.m("#fields", FieldBox)
         await box.remove_children()
-        if self.client is not None and self.form is None and self.hm is None:
+        if self.client is not None and self.form is None and self.hm is None and self.fl is None:
             await box.mount(Static(self._text_hint(), classes="placeholder"))
             return
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
@@ -2594,7 +2848,8 @@ class NicoTerminal(App):
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
                       and self.form.get("boot_kernel_in_brick"))
-            if kind in ("packages", "remotes", "snapper", "users", "hmfiles", "hmargs"):
+            if kind in ("packages", "remotes", "snapper", "users", "hmfiles", "hmargs",
+                        "flhosts"):
                 lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
                 box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
                                        classes="list-title"),
@@ -2611,14 +2866,22 @@ class NicoTerminal(App):
             elif kind == "text":
                 w = Input(value=str(val), id=f"f-{key}", disabled=bool(locked))
             elif kind == "select":
-                w = Select(field_options(options, val), value=val,
-                           allow_blank=False, id=f"f-{key}", disabled=bool(locked))
+                opts = self._fl_options(key) if str(options).startswith("dyn:") \
+                    else field_options(options, val)
+                w = Select(opts, value=val, allow_blank=False, id=f"f-{key}",
+                           disabled=bool(locked))
             else:
                 w = Switch(value=bool(val), id=f"f-{key}")
             if key in REAL_FIELDS and self.form is not None:
                 label = f"[$accent]◆[/] {DE[REAL_LABELS[key]] if key in REAL_LABELS else label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
                                       classes="field-row", id=f"row-{key}"))
+            if key == "flf_channel":
+                note = Horizontal(Static(DE["fl.channelNetOff"], classes="field-hint"),
+                                  Button(DE["fl.channelNetBtn"], id="fl-channel-net-btn"),
+                                  id="fl-channel-net", classes="list-buttons")
+                note.display = self.fl_channel_source == "off"
+                widgets.append(note)
             if key == "ssh_askpass":
                 widgets.append(Horizontal(Static("", id="gnome-ind-text", classes="field-hint"),
                                           Button(DE["field.gnomeIndicatorBtn"], id="gnome-ind-btn"),
@@ -2658,6 +2921,9 @@ class NicoTerminal(App):
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         """Enter in a text field: next field; in the last one, back."""
+        if event.input.id == "fh-add-input":           # sidebar.js: Enter adds
+            self.run_worker(self._fl_host_add(event.value))
+            return
         if not (event.input.id or "").startswith("f-"):
             return
         fields = [w for w in self.screen_stack[0].query(
@@ -2683,6 +2949,14 @@ class NicoTerminal(App):
                         "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
                     Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
                     classes="list-row" + ("" if on else " off")))
+        elif key == "flf_hosts":
+            hosts = self.values.get("flf_hosts") or []
+            if not hosts:
+                rows.append(Static(DE["fl.hosts.none"], classes="field-hint"))
+            for i, h in enumerate(hosts):
+                rows.append(Horizontal(Static(h, classes="list-line"),
+                                       Button("✕", id=f"fh-del-{i}", classes="list-del"),
+                                       classes="list-row"))
         elif key == "hmf_args":
             for i, a in enumerate(self.values.get("hmf_args") or []):
                 rows.append(Horizontal(
@@ -2810,6 +3084,14 @@ class NicoTerminal(App):
             self._sync_users()
 
     def _list_buttons(self, key: str):
+        if key == "flf_hosts":
+            inline = Horizontal(Input(placeholder=DE["fl.hosts.addPlaceholder"], max_length=40,
+                                      id="fh-add-input"),
+                                Button("✓", id="fh-add-confirm"), Button("✕", id="fh-add-cancel"),
+                                id="fh-add-inline", classes="list-row")
+            inline.display = False
+            return Vertical(Horizontal(Button(DE["fl.hosts.addTitle"], id="fh-add-btn"),
+                                       classes="list-buttons"), inline)
         if key == "hmf_args":
             return Horizontal(Button("+ " + DE["hm.addArg"], id="ha-add"), classes="list-buttons")
         if key == "hm_files":
@@ -2944,6 +3226,23 @@ class NicoTerminal(App):
             cur = list(self.values.get("flatpak_remotes") or [])
             del cur[int(bid[7:])]
             await self._set_list("flatpak_remotes", cur)
+        elif bid == "fh-add-btn":
+            self.m("#fh-add-btn").parent.display = False
+            self.m("#fh-add-inline").display = True
+            self.m("#fh-add-input", Input).focus()
+        elif bid in ("fh-add-confirm", "fh-add-cancel"):
+            name = self.m("#fh-add-input", Input).value
+            if bid == "fh-add-confirm":
+                self.run_worker(self._fl_host_add(name))
+            else:
+                self.m("#fh-add-input", Input).value = ""
+                self.m("#fh-add-inline").display = False
+                self.m("#fh-add-btn").parent.display = True
+        elif bid.startswith("fh-del-"):
+            hosts = self.values.get("flf_hosts") or []
+            self.run_worker(self._fl_host_delete(hosts[int(bid[7:])]))
+        elif bid == "fl-channel-net-btn":
+            self.run_worker(self._fl_release_channels())
         elif bid == "ha-add":
             n = len(self.values.get("hmf_args") or [])
             await self._set_list("hmf_args", list(self.values.get("hmf_args") or []) + [""])
@@ -3011,6 +3310,12 @@ class NicoTerminal(App):
             if key.startswith("hmf_"):
                 if self.hm is not None:
                     self._hm_changed()
+                return
+            if key.startswith("flf_"):
+                if self.fl is not None:
+                    self._sync_rows()
+                    self._refresh_title()
+                    self._fl_preview()
                 return
             self._side_effects(key)
             self._sync_rows()
@@ -3256,10 +3561,12 @@ class NicoTerminal(App):
         preview shows (rescued comments, rest bricks)."""
         if self.raw is not None:
             return await self._save_raw()        # says itself "Datei gespeichert."
-        if self.form is None and self.hm is None:
+        if self.form is None and self.hm is None and self.fl is None:
             return True
         ok = True
-        if self.hm is not None:
+        if self.fl is not None:
+            ok = await self._fl_save()
+        elif self.hm is not None:
             if self.hm_timer is not None:
                 self._hm_flush()
             elif self.hm_pending is not None:
@@ -3399,6 +3706,8 @@ class NicoTerminal(App):
             return False
         if self.form is not None and self._real_changes():
             return await self._write_form()
+        if self._fl_dirty():
+            return await self._fl_save()
         if self._raw_dirty():
             return await self._save_raw()
         return True

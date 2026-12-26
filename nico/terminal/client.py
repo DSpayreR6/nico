@@ -25,15 +25,18 @@ class ApiError(Exception):
 
 class Client:
     def __init__(self, port: int, token: str) -> None:
+        self.read_once: set[str] = set()
         self.base = f"http://{HOST}:{port}"
         self.token = token
 
     def _call(self, method: str, path: str, body: dict | None = None,
               timeout: float = 30) -> dict:
         data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"X-CSRF-Token": self.token, "Content-Type": "application/json"}
+        if self.read_once:          # core.js: reading released once (hostread)
+            headers["X-NiCo-Read-Once"] = ",".join(sorted(self.read_once))
         req = urllib.request.Request(self.base + path, data=data, method=method,
-                                     headers={"X-CSRF-Token": self.token,
-                                              "Content-Type": "application/json"})
+                                     headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 raw = r.read().decode("utf-8")
