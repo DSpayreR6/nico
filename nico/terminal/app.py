@@ -173,6 +173,16 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
     # Real (2026-12-26): the web section NIXS. Left out for now: the
     # button "flake.nix anlegen" (its hint shows), it asks a host name and
     # turns the config into a flake.
+    # Real (2026-12-26): the web section USER - one card per user (users.js),
+    # the first one is the form's primary user, the others extra_users.
+    "Benutzer": {
+        "Benutzer": [
+            ("users", "Benutzer", "users", [],
+             "Benutzerkonten (users.users): je Karte ein Benutzer.", None),
+            ("guest_user", "Gastzugang aktivieren", "switch", False,
+             "Legt Benutzer 'gast' ohne Passwort an, kein sudo.", None),
+        ],
+    },
     # Real (2026-12-26): the web section PROG - switches, AppImage and
     # Firefox details, Flatpak remotes and the package list with search.
     "Programme": {
@@ -333,12 +343,18 @@ SN_DEFAULTS = {"name": "", "mountpoint": "", "hourly": 5, "daily": 7, "weekly": 
                "monthly": 1, "yearly": 0}
 SN_TIMELINE = ("hourly", "daily", "weekly", "monthly", "yearly")
 SN_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+# users.js: wheel is never preset; shells of the select
+DEFAULT_USER_GROUPS = ["networkmanager"]
+USER_SHELLS = ("bash", "zsh", "fish", "nushell")
+NEW_USER = {"username": "", "description": "", "initial_password": "", "uid": "",
+            "groups": list(DEFAULT_USER_GROUPS), "shell": "bash", "extra_nix": "",
+            "_has_pw": False}
 FLATHUB = {"name": "flathub", "url": "https://flathub.org/repo/flathub.flatpakrepo"}
 GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
 SECTIONS = {k: SECTIONS[k] for k in (
     "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
-    "Programme", "Schriftarten", "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
+    "Benutzer", "Programme", "Schriftarten", "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
@@ -419,7 +435,7 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass",
                "allowUnfree", "steam", "appimage", "appimage_libs", "firefox",
                "firefox_lang_packs", "firefox_prefs", "flatpak_enable", "flatpak_remotes",
-               "packages", "snapper_configs", "fonts_extra")
+               "packages", "snapper_configs", "fonts_extra", "users", "guest_user")
 # "Mehrere …": one switch per desktop, de_<name> here, the list
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
@@ -458,7 +474,7 @@ REAL_LABELS = {**{row[1]: row[2] for row in PLAIN},"hostname": "field.hostname",
                "btrfs_balance_dusage": "field.btrfsBalanceDusage",
                "btrfs_balance_musage": "field.btrfsBalanceMusage",
                "snapper_enable": "field.snapperEnable", "flakes": "field.flakes",
-               "fonts_extra": "field.fontsExtra",
+               "fonts_extra": "field.fontsExtra", "guest_user": "field.guestUser",
                "nix_optimize_store": "field.optimizeStore", "nix_gc": "field.gc",
                "nix_gc_frequency": "field.gcFrequency", "nix_gc_age": "field.gcAge",
                "auto_upgrade": "field.autoUpgrade",
@@ -527,6 +543,7 @@ FIELD_CODE = {
     "firefox_prefs": "preferences", "flatpak_enable": "flatpak",
     "flatpak_remotes": "flatpak", "packages": "systemPackages",
     "snapper_configs": "snapper.configs", "fonts_extra": "fonts.packages",
+    "users": "users.users", "guest_user": "gast",
     **{f"font_{value}": value for value, _label in FONTS},
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
@@ -1553,6 +1570,23 @@ class NicoTerminal(App):
                 if isinstance(value, (list, dict)):
                     value = copy.deepcopy(value)
             self.saved[key] = self.values[key] = value
+        # As form.js populateFormFromData: the primary user from the flat
+        # fields, then extra_users - one card each.
+        groups = form.get("user_groups")
+        primary = {"username": form.get("username") or "",
+                   "description": form.get("user_description") or "",
+                   "initial_password": form.get("user_initial_password") or "",
+                   "uid": str(form.get("user_uid") or ""),
+                   "groups": list(DEFAULT_USER_GROUPS if groups is None else groups),
+                   "shell": form.get("user_shell") or "bash",
+                   "extra_nix": form.get("user_extra_nix") or ""}
+        users = [primary] + copy.deepcopy(form.get("extra_users") or [])
+        for u in users:
+            u["uid"] = str(u.get("uid") or "")
+            u["groups"] = list(DEFAULT_USER_GROUPS if u.get("groups") is None else u["groups"])
+            u["_has_pw"] = bool(u.get("initial_password"))     # users.js hasPw
+        self.saved["users"] = self.values["users"] = users
+        self.user_open = {0}            # the first card starts open
         # As form.js populateFormFromData: a font without a switch goes to
         # "Weitere" (otherwise the next save drops it, fixed 2026-12-26).
         known = {value for value, _label in FONTS}
@@ -1589,7 +1623,23 @@ class NicoTerminal(App):
         """The form as the web sends it (form.js getFormData): the open
         file's form with the real fields; the desktop switches as a list."""
         form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS
-                                if not k.startswith(("de_", "font_"))}}
+                                if not k.startswith(("de_", "font_")) and k != "users"}}
+        users = [{"username": u.get("username", "").strip(),
+                  "description": u.get("description", "").strip(),
+                  "initial_password": u.get("initial_password", "") if u.get("_has_pw") else "",
+                  "uid": str(u.get("uid", "")).strip(),
+                  "groups": list(u.get("groups") or []),
+                  "shell": u.get("shell") or "bash",
+                  "extra_nix": u.get("extra_nix", "").strip()}
+                 for u in self.values.get("users") or []]
+        primary = users[0] if users else {}
+        form.update(username=primary.get("username", ""),
+                    user_description=primary.get("description", ""),
+                    user_initial_password=primary.get("initial_password", ""),
+                    user_uid=primary.get("uid", ""),
+                    user_groups=primary.get("groups", list(DEFAULT_USER_GROUPS)),
+                    user_groups_extra="", user_shell=primary.get("shell", "bash"),
+                    user_extra_nix=primary.get("extra_nix", ""), extra_users=users[1:])
         # form.js: the ticked checkboxes, in their order on the page
         form["fonts"] = [value for value, _label in FONTS if self.values[f"font_{value}"]]
         # form.js getFormData sends these only with their switch on
@@ -1961,7 +2011,7 @@ class NicoTerminal(App):
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
                       and self.form.get("boot_kernel_in_brick"))
-            if kind in ("packages", "remotes", "snapper"):
+            if kind in ("packages", "remotes", "snapper", "users"):
                 lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
                 box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
                                        classes="list-title"),
@@ -2017,6 +2067,7 @@ class NicoTerminal(App):
         self._sync_kernel_hint()
         self._sync_rows()
         self._sync_snapper_errors()
+        self._sync_users()
         if self.client is None:
             self.current_file = "configuration.nix"
         self.editing = True
@@ -2049,6 +2100,11 @@ class NicoTerminal(App):
                         "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
                     Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
                     classes="list-row" + ("" if on else " off")))
+        elif key == "users":
+            users = self.values.get("users") or []
+            for i, u in enumerate(users):
+                rows.append(self._user_card(i, u, only=len(users) <= 1,
+                                            open_=i in getattr(self, "user_open", {0})))
         elif key == "snapper_configs":
             for i, c in enumerate(self.values.get("snapper_configs") or []):
                 rows.append(self._snapper_card(i, c, open_=i in getattr(self, "sn_open", ())))
@@ -2105,7 +2161,61 @@ class NicoTerminal(App):
             for w in box.query(f"#sn-card-{i}"):
                 w.title = self._snapper_title(c)
 
+    def _user_card(self, i: int, u: dict, only: bool, open_: bool):
+        """users.js _userCard: one user; ✕ is locked on the last one."""
+        hint = lambda k: Static(DE[k], classes="sn-hint")
+        shell = u.get("shell") or "bash"
+        body = [
+            Label(DE["field.username"]),
+            Input(u.get("username", ""), placeholder="benutzer", id=f"us-username-{i}"),
+            Label(DE["field.userDesc"]), hint("field.userDescHint"),
+            Input(u.get("description", ""), placeholder="Max Mustermann", id=f"us-description-{i}"),
+            Horizontal(Label(DE["field.userPass"], classes="field-label"),
+                       Switch(value=bool(u.get("_has_pw")), id=f"us-haspw-{i}"), classes="field-row"),
+            hint("field.userPassHint"),
+            Input(u.get("initial_password", ""), password=True,
+                  placeholder=DE["field.userPassPlaceholder"], id=f"us-initial_password-{i}"),
+            Label(DE["field.uid"]), hint("field.uidHint"),
+            Input(str(u.get("uid", "")), placeholder="1000", id=f"us-uid-{i}"),
+            Label(DE["field.groups"]), hint("field.groupsExtraHint"),
+            Input(" ".join(u.get("groups") or []), placeholder="wheel networkmanager",
+                  id=f"us-groups-{i}"),
+            Label(DE["field.shell"]),
+            Select([(x, x) for x in USER_SHELLS], value=shell if shell in USER_SHELLS else "bash",
+                   allow_blank=False, id=f"us-shell-{i}"),
+            Label(DE["field.userExtraNix"]),
+            TextArea(u.get("extra_nix", ""), id=f"us-extra_nix-{i}"),
+            Horizontal(Button("✕ " + DE["field.lastUser" if only else "field.removeUser"],
+                              id=f"us-del-{i}", disabled=only), classes="list-buttons"),
+        ]
+        return Collapsible(*body, title=u.get("username") or DE["field.newUser"],
+                           collapsed=not open_, id=f"us-card-{i}")
+
+    def _sync_users(self) -> None:
+        """users.js: the card title follows the name, the password field
+        shows with its switch."""
+        box = self.m("#fields")
+        for i, u in enumerate(self.values.get("users") or []):
+            for w in box.query(f"#us-card-{i}"):
+                w.title = u.get("username") or DE["field.newUser"]
+            for w in box.query(f"#us-initial_password-{i}"):
+                w.display = bool(u.get("_has_pw"))
+
+    def _user_field(self, i: int, field: str, value) -> None:
+        cur = [dict(u) for u in self.values.get("users") or []]
+        if i >= len(cur):
+            return
+        if field == "groups":
+            # users.js: an emptied field means no groups, not the preset
+            value = value.split() if value.strip() else []
+        if cur[i].get(field) != value:
+            cur[i][field] = value
+            self._apply_list("users", cur)
+            self._sync_users()
+
     def _list_buttons(self, key: str):
+        if key == "users":
+            return Horizontal(Button(DE["field.addUser"], id="us-add"), classes="list-buttons")
         if key == "snapper_configs":
             return Horizontal(Button(DE["field.snapperAddConfig"], id="sn-add"),
                               classes="list-buttons")
@@ -2133,9 +2243,18 @@ class NicoTerminal(App):
         """_apply_list, then the rows are drawn again."""
         self._apply_list(key, value)
         for box in self.m("#fields").query(f"#list-{key}"):
+            # The focused widget may be one of the rows (✕ of a card): gone,
+            # Textual would hand the focus to the chapters - and leaving the
+            # fields empties them. The list's own button keeps it here.
+            if self.focused is not None and box in self.focused.ancestors:
+                keep = [b for b in box.parent.query(".list-buttons Button")
+                        if box not in b.ancestors]      # not a card's own ✕
+                if keep:
+                    self.set_focus(keep[0], scroll_visible=False)
             await box.remove_children()
             await box.mount_all(self._list_rows(key))
         self._sync_snapper_errors()
+        self._sync_users()
 
     async def _create_flake(self, host: str) -> None:
         """save.js createFlake: the name goes into the hostname field, the
@@ -2205,6 +2324,18 @@ class NicoTerminal(App):
             cur = list(self.values.get("flatpak_remotes") or [])
             del cur[int(bid[7:])]
             await self._set_list("flatpak_remotes", cur)
+        elif bid == "us-add":
+            cur = self.values.get("users") or []
+            self.user_open = {len(cur)}        # the new card opens, as in the web
+            await self._set_list("users", cur + [copy.deepcopy(NEW_USER)])
+            for w in self.m("#fields").query(f"#us-username-{len(cur)}"):
+                w.focus()
+        elif bid.startswith("us-del-"):
+            cur = list(self.values.get("users") or [])
+            if len(cur) > 1:
+                del cur[int(bid[7:])]
+                self.user_open = {0}
+                await self._set_list("users", cur)
         elif bid == "sn-add":
             cur = self.values.get("snapper_configs") or []
             self.sn_open = {len(cur)}          # the new card opens, as in the web
@@ -2256,6 +2387,10 @@ class NicoTerminal(App):
 
     def on_input_changed(self, event: Input.Changed) -> None:
         iid = event.input.id or ""
+        if iid.startswith("us-"):
+            field, i = iid[3:].rsplit("-", 1)
+            self._user_field(int(i), field, event.value)
+            return
         if iid.startswith("sn-"):
             # form.js getAllSnapperConfigs: text trimmed, numbers as
             # parseInt(value || default)
@@ -2285,13 +2420,23 @@ class NicoTerminal(App):
         self._changed(event.input.id, event.value)
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
+        tid = event.text_area.id or ""
+        if tid.startswith("us-extra_nix-"):
+            self._user_field(int(tid[13:]), "extra_nix", event.text_area.text)
+            return
         self._changed(event.text_area.id, event.text_area.text)
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if (event.select.id or "").startswith("us-shell-"):
+            self._user_field(int(event.select.id[9:]), "shell", event.value)
+            return
         self._changed(event.select.id, event.value)
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
         sid = event.switch.id or ""
+        if sid.startswith("us-haspw-"):
+            self._user_field(int(sid[9:]), "_has_pw", event.value)
+            return
         if sid.startswith("pkg-on-"):
             # preview.js togglePackage: off stays in the list, greyed
             attr = self._sorted_packages()[int(sid[7:])]["attr"]
@@ -2419,6 +2564,10 @@ class NicoTerminal(App):
             parts += [f"{a} {'an' if on else 'aus'}" for a, on in after.items()
                       if a in before and before[a] != on]
             return ", ".join(parts)
+        if key == "users":
+            names = lambda us: ", ".join(u.get("username") or "?" for u in us or []) or "–"
+            return (f"{names(old)} → {names(new)}" if names(old) != names(new)
+                    else f"{names(new)}: geändert")
         if key == "flatpak_remotes":
             names = lambda rs: ", ".join(r.get("name") or "?" for r in rs or []) or "–"
             return f"{names(old)} → {names(new)}"
