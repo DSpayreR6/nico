@@ -1,7 +1,8 @@
 """Test: NiCo Terminal, Sprache (lang.py, core.js startLang / chooseLang).
 
-  1. Wahl wie im Web: settings.json, sonst Systemsprache, sonst Englisch;
-     fehlender Schlüssel → Englisch, dann der Schlüssel
+  1. Eine bewusst gewählte Sprache (settings.json) gilt, sonst Englisch –
+     auch bei deutscher Systemsprache (Martin 2026-12-26: Erststart, neues
+     Image); fehlender Schlüssel → Englisch, dann der Schlüssel
   2. F1 → Sprache: neue Sprache gespeichert, die App baut sich neu auf
      (Ergebnis "relang" mit der offenen Datei)
   3. Neu eingelesen in der neuen Sprache, dieselbe Datei offen, ohne die
@@ -18,21 +19,22 @@ import nico.terminal.app as appmod  # noqa: E402
 print("7k. Sprache")
 langs = lang.available()
 check("sieben Sprachen, Englisch vorn", langs[0] == "en" and len(langs) == 7, langs)
-env = {k: os.environ.pop(k, None) for k in ("LC_ALL", "LC_MESSAGES", "LANG")}
-os.environ["LANG"] = "fr_FR.UTF-8"
-check("Systemsprache fr", lang.system_lang(langs) == "fr")
-os.environ["LANG"] = "nl_NL.UTF-8"
-check("unbekannte Systemsprache → en", lang.system_lang(langs) == "en")
-os.environ["LC_ALL"] = "C"; os.environ["LANG"] = "ja_JP.UTF-8"
-check("LC_ALL=C zählt nicht", lang.system_lang(langs) == "ja")
+check("settings.json entscheidet", lang.choose() == "de")
+env = {k: os.environ.get(k) for k in ("LC_ALL", "LANG")}
+os.environ["LC_ALL"] = os.environ["LANG"] = "de_DE.UTF-8"
+s = stored(SETTINGS); s["language"] = ""; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
+check("nichts gewählt, System deutsch → Englisch", lang.choose() == "en")
+s.pop("language"); SETTINGS.write_text(json.dumps(s), encoding="utf-8")
+check("Schlüssel fehlt ganz → Englisch", lang.choose() == "en")
+s["language"] = "xx"; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
+check("unbekannte Sprache → Englisch", lang.choose() == "en")
+SETTINGS.unlink()
+check("noch keine settings.json (Erststart) → Englisch", lang.choose() == "en")
+s["language"] = "de"; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
 for k, v in env.items():
     os.environ.pop(k, None)
     if v is not None:
         os.environ[k] = v
-check("settings.json entscheidet", lang.choose() == "de")
-s = stored(SETTINGS); s["language"] = ""; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
-check("leer → Systemsprache", lang.choose() == lang.system_lang(langs))
-s["language"] = "de"; SETTINGS.write_text(json.dumps(s), encoding="utf-8")
 L = lang.Lang({"a": "A"}, {"a": "x", "b": "B"})
 check("Rückfall Englisch, dann Schlüssel", (L["a"], L["b"], L["c"], L.get("b"), L.get("c", 1))
       == ("A", "B", "c", "B", 1))

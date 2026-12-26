@@ -1,15 +1,16 @@
 """The language of NiCo Terminal - the web's language files, the web's choice.
 
-core.js startLang: the app settings decide (settings.json "language");
-empty there means nothing was chosen, then the browser language applies -
-here the system language ($LC_ALL, $LC_MESSAGES, $LANG) - and English
-otherwise. A key missing in a file falls back to English, then to the key
-itself, as core.js t() shows the key.
+A language chosen on purpose decides - settings.json "language", written
+only by a choice (the web's flags and list, F1 here, the flags of the setup
+assistant). Without one it is English, whatever the system language: a
+first start, a fresh install or an image moved to another machine always
+comes up in English (Martin 2026-12-26). The web's start differs here: it
+takes the browser language (core.js startLang). A key missing in a file
+falls back to English, then to the key itself, as core.js t() shows the key.
 """
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 
 LANG_DIR = pathlib.Path(__file__).resolve().parents[1] / "static" / "lang"
@@ -24,21 +25,10 @@ def available() -> list[str]:
     return (["en"] if "en" in codes else []) + [c for c in codes if c != "en"]
 
 
-def system_lang(langs: list[str]) -> str:
-    for var in ("LC_ALL", "LC_MESSAGES", "LANG"):
-        code = (os.environ.get(var) or "").split("_")[0].split(".")[0].lower()
-        if code in langs:
-            return code
-        if code and code not in ("c", "posix"):
-            break                      # set, but not one of ours
-    return "en"
-
-
 def choose() -> str:
     from .. import config_manager
-    langs = available()
     saved = config_manager.get_app_settings().get("language") or ""
-    return saved if saved in langs else system_lang(langs)
+    return saved if saved in available() else "en"
 
 
 class Lang(dict):
