@@ -104,6 +104,12 @@
           type = "app";
           program = "${self.packages.${system}.default}/bin/nico";
         };
+        # nix run …#nico-terminal: NiCo Terminal straight away, also where a
+        # browser would open (the console variant, 2026-12-25).
+        nico-terminal = {
+          type = "app";
+          program = "${self.packages.${system}.default}/bin/nico-terminal";
+        };
       });
 
       devShells = forAllSystems (system:
