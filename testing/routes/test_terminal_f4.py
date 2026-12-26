@@ -9,7 +9,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import subprocess, time  # noqa: F401
 from terminal_env import CO, check, client, finish, cfg as CFG, tmp  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Input, Switch  # noqa: E402
 
 print("7c. F4: Sicherungspunkt, Dry-Run, Logs, Hochladen, Holen, Diff")
@@ -87,7 +87,7 @@ async def run():
         check("mit Remote: Hochladen und Holen, Diff ab zwei Sicherungspunkten",
               ids(app._nixos_items()) == ["save", "validate", "dryrun", "rebuild", "logs",
                                           "push", "pull", "diff"], ids(app._nixos_items()))
-        check("Texte aus der Sprachdatei", dict(app._nixos_items())["save"] == DE["header.nixosSave"])
+        check("Texte aus der Sprachdatei", dict(app._nixos_items())["save"] == T["header.nixosSave"])
 
         print("Sicherungspunkt")
         start_msg = git("log", "-1", "--format=%s")
@@ -115,7 +115,7 @@ async def run():
         app._menu_choice("diff"); await p.pause(0.8)
         scr = app.screen
         check("Diff-Fenster", type(scr).__name__ == "MarkupViewer"
-              and DE["diff.lastCommitTitle"] in texts(scr, "Label"), type(scr).__name__)
+              and T["diff.lastCommitTitle"] in texts(scr, "Label"), type(scr).__name__)
         check("… mit der Änderung", "neu1" in texts(scr))
         await p.click("#close"); await p.pause(0.3)
 
@@ -123,7 +123,7 @@ async def run():
         app._menu_choice("push"); await p.pause(1.5)
         scr = app.screen
         check("Hochgeladen-Fenster", type(scr).__name__ == "TransferInfo"
-              and DE["git.transfer.pushTitle"] in texts(scr, "Label"), type(scr).__name__)
+              and T["git.transfer.pushTitle"] in texts(scr, "Label"), type(scr).__name__)
         check("im Remote", git("rev-parse", "HEAD") == git("rev-parse", "main", cwd=bare))
         await p.click("#ok"); await p.pause(0.3)
 
@@ -165,7 +165,7 @@ async def run():
         check("Dry-Run-Fenster, läuft", type(scr).__name__ == "DryRunWindow"
               and ":" in str(scr.query_one("#dr-output").render()), type(scr).__name__)
         await p.pause(2.0)
-        check("Fehler gefunden", DE["dryrun.failed"] in str(scr.query_one("#dr-status").render()))
+        check("Fehler gefunden", T["dryrun.failed"] in str(scr.query_one("#dr-status").render()))
         check("Klartext + Datei-Knopf", bool(scr.query("#open-0")))
         check("Hinweis geändert während", scr.query_one("#dr-note").display)
         check("Validator-Knopf", scr.query_one("#validate").display)
@@ -173,7 +173,7 @@ async def run():
         DRY.clear(); DRY.update({"ok": True, "output": ""})
         app._menu_choice("dryrun"); await p.pause(2.5)
         scr = app.screen
-        check("Erfolgreich", DE["dryrun.success"] in str(scr.query_one("#dr-status").render()))
+        check("Erfolgreich", T["dryrun.success"] in str(scr.query_one("#dr-status").render()))
         check("… kein Validator-Knopf", not scr.query_one("#validate").display)
         await p.click("#close"); await p.pause(0.3)
 
@@ -185,7 +185,7 @@ async def run():
         app._menu_choice("logs"); await p.pause(0.6)
         scr = app.screen
         check("Logs-Liste", type(scr).__name__ == "RebuildLogs"
-              and DE["logs.ok"] in texts(scr) and DE["logs.failed"] in texts(scr), type(scr).__name__)
+              and T["logs.ok"] in texts(scr) and T["logs.failed"] in texts(scr), type(scr).__name__)
         check("… Größe", "2 KB" in texts(scr))
         await p.click("#log-0"); await p.pause(0.5)
         check("Log im Betrachter", type(app.screen).__name__ == "TextViewer"
@@ -218,7 +218,7 @@ async def run():
         check("laufender Dry-Run: Fenster wieder da, mit Zeit", type(scr).__name__ == "DryRunWindow"
               and "0:3" in str(scr.query_one("#dr-output").render()), type(scr).__name__)
         await p.pause(1.5)
-        check("… dann sein Ergebnis", DE["dryrun.success"] in str(scr.query_one("#dr-status").render())
+        check("… dann sein Ergebnis", T["dryrun.success"] in str(scr.query_one("#dr-status").render())
               and sent.get("events-job") == "d9")
 
 

@@ -30,7 +30,7 @@ src.mkdir(parents=True)
 
 from nico.terminal import runtime  # noqa: E402
 from nico.terminal.client import Client  # noqa: E402
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Input, OptionList  # noqa: E402
 
 fails = []
@@ -77,13 +77,13 @@ async def run():
         await p.pause(1.0)
         scr = app.screen
         check("ohne Config: Assistent", name(app) == "Setup", name(app))
-        check("Begrüßung aus der Sprachdatei", DE["setup.title"] in texts(scr, "Label"))
+        check("Begrüßung aus der Sprachdatei", T["setup.title"] in texts(scr, "Label"))
         scr.query_one("#su-dir", Input).value = ""
         await p.click("#go"); await p.pause(0.4)
-        check("leer: Fehler", DE["setup.errNoDir"] in str(scr.query_one("#su-err").render()))
+        check("leer: Fehler", T["setup.errNoDir"] in str(scr.query_one("#su-err").render()))
         scr.query_one("#su-dir", Input).value = str(target)
         await p.click("#go"); await p.pause(0.5)
-        check("fehlt: anlegen?", name(app) == "Dialog" and DE["setup.confirmSuffix"] in texts(app.screen))
+        check("fehlt: anlegen?", name(app) == "Dialog" and T["setup.confirmSuffix"] in texts(app.screen))
         await p.click("#ok"); await p.pause(0.8)
         check("angelegt", target.is_dir())
         check("Import-Fenster mit /etc/nixos-Zeile", name(app) == "ImportSources"
@@ -98,7 +98,7 @@ async def run():
         await p.click("#ok"); await p.pause(0.4)
         check("Bearbeitungsart", name(app) == "ImportMode", name(app))
         await p.click("#m-p"); await p.pause(1.5)
-        if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+        if name(app) == "Dialog" and T["import.backupYes"] in texts(app.screen, "Button"):
             await p.click("#ok"); await p.pause(1.5)
         check("importiert", "vomstick" in (target / "configuration.nix").read_text(), name(app))
         check("Symlink-Frage", name(app) == "Choice" and "/etc/nixos" in texts(app.screen), name(app))
@@ -111,11 +111,11 @@ async def run():
         print("\nNeue Config für einen anderen Rechner")
         app._menu_choice("configs"); await p.pause(0.6)
         await p.click("#add"); await p.pause(0.4)
-        check("wofür?", name(app) == "Choice" and DE["cfgmgr.addAsk"] in texts(app.screen))
+        check("wofür?", name(app) == "Choice" and T["cfgmgr.addAsk"] in texts(app.screen))
         await p.click("#ch-other"); await p.pause(0.5)
         scr = app.screen
         check("Assistent mit Hinweis und Abbrechen", name(app) == "Setup"
-              and DE["cfgmgr.addHint"] in texts(scr) and bool(scr.query("#cancel")), name(app))
+              and T["cfgmgr.addHint"] in texts(scr) and bool(scr.query("#cancel")), name(app))
         await p.click("#cancel"); await p.pause(1.0)
         check("Abbrechen: zurück, nichts geändert", app.screen is app.screen_stack[0]
               and config_manager.get_nixos_config_dir() == str(target))
@@ -130,7 +130,7 @@ async def run():
               and not app.screen.query("#src-etc"), name(app))
         await p.click("#skip"); await p.pause(1.2)
         check("übersprungen: Hauptfenster, fremde Config", app.screen is app.screen_stack[0]
-              and DE["cfgmgr.otherBadge"] in str(app.m("#title").render())
+              and T["cfgmgr.otherBadge"] in str(app.m("#title").render())
               and config_manager.get_nixos_config_dir() == str(two), name(app))
         check("eigene bleibt", config_manager.own_config_dir() == str(target))
 
@@ -164,7 +164,7 @@ async def run():
                   name(app))
             await p.click("#ok"); await p.pause(0.4)
             await p.click("#m-r"); await p.pause(2.0)
-            if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+            if name(app) == "Dialog" and T["import.backupYes"] in texts(app.screen, "Button"):
                 await p.click("#ok"); await p.pause(2.0)
             check("aus der ZIP importiert", "auszip" in (tmp / "zipcfg" / "configuration.nix").read_text()
                   and app.screen is app.screen_stack[0], name(app))
@@ -191,7 +191,7 @@ async def run():
         await p.pause(0.2)
         await p.click("#ok"); await p.pause(0.6)
         check("@ im Benutzer: Hinweis", name(app) == "GitImportAddress"
-              and DE["git.setRemoteUserAt"] in texts(app.screen), name(app))
+              and T["git.setRemoteUserAt"] in texts(app.screen), name(app))
         scr = app.screen
         scr.query_one("#ra-platform").value = "custom"
         await p.pause(0.2)
@@ -199,7 +199,7 @@ async def run():
         await p.pause(0.2)
         check("Vorschau zeigt die Adresse", str(bare) in str(scr.query_one("#ra-preview").render()))
         await p.click("#ok"); await p.pause(4.0)
-        if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+        if name(app) == "Dialog" and T["import.backupYes"] in texts(app.screen, "Button"):
             await p.click("#ok"); await p.pause(4.0)
         for _ in range(4):
             if name(app) == "Choice":

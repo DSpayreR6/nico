@@ -8,7 +8,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import asyncio, json, sys  # noqa: F401
 from terminal_env import CO, check, client, finish, cfg as CFG  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 
 print("7a. Validator")
 
@@ -27,7 +27,7 @@ async def run():
         n = len(server)
         cards = [str(c.query_one("Static").render()) for c in scr.query(".vr-card")]
         check("je Befund eine Karte", len(cards) == n, (len(cards), n))
-        check("Zähler wie im Web", cards and DE["admin.validation.findingCounter"]
+        check("Zähler wie im Web", cards and T["admin.validation.findingCounter"]
               .replace("{0}", "1").replace("{1}", str(n)) in cards[0])
         users = [c for c in cards if "martin" in c and "Config-Datei" in c]
         check("Text aus der Sprachdatei", bool(users), cards[:2])
@@ -39,7 +39,7 @@ async def run():
             await p.pause(0.2)
             await p.click(f"#{once[0].id}"); await p.pause(0.4)
             check("einmal erlaubt (Kopfzeile)", "read_host_validator" in client.read_once)
-            check("Hinweis statt Knöpfe", DE["hostRead.releasedOnce"] in
+            check("Hinweis statt Knöpfe", T["hostRead.releasedOnce"] in
                   " ".join(str(s.render()) for s in scr.query(".hint")))
         check("Schließen sichtbar", await p.click("#cancel")); await p.pause(0.3)
         check("geschlossen", type(app.screen).__name__ != "ValidationResults")

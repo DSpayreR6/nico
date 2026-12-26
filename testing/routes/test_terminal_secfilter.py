@@ -6,7 +6,7 @@ Laut Einstellungen; die Kapitelliste folgt, gespeichert in settings.json;
 Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 from terminal_env import SETTINGS, check, client, finish, stored  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE, SECTIONS  # noqa: E402
+from nico.terminal.app import NicoTerminal, T, SECTIONS  # noqa: E402
 
 print("7j. Sektionsfilter")
 real = client.request
@@ -43,7 +43,7 @@ async def run():
         check("Laut Einstellungen, nichts ausgeblendet: alle", chapters() == list(SECTIONS), chapters())
         await p.press("f6"); await p.pause(0.6)
         scr = app.screen
-        await scr._open_rubric(DE["admin.settings.subtabNico"], DE["admin.settings.rubrikAppearance"])
+        await scr._open_rubric(T["admin.settings.subtabNico"], T["admin.settings.rubrikAppearance"])
         await p.pause(0.5)
         await p.click("#a-sections"); await p.pause(0.5)
         app.screen.query_one(f"#ss-{CHAPTER_CODES[empty]}").value = False

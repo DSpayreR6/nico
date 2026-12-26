@@ -7,7 +7,7 @@ wirkt (sudo, Tray, Remote-Prüfung), wird nachgestellt.
 Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 from terminal_env import CONFIG, SETTINGS, check, client, finish, stored, cfg as CFG  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Input, Select, Switch, TextArea  # noqa: E402
 
 print("7g. Einstellungen (F6)")
@@ -53,8 +53,8 @@ async def run():
         scr = app.screen
         tree = scr.query_one("#set-tree")
         groups = [str(n.label) for n in tree.root.children]
-        check("Reiter wie im Web", groups[:3] == [DE["admin.settings.subtabNico"],
-                                                  DE["admin.settings.subtabConfig"], "Zeitmaschine"], groups)
+        check("Reiter wie im Web", groups[:3] == [T["admin.settings.subtabNico"],
+                                                  T["admin.settings.subtabConfig"], "Zeitmaschine"], groups)
 
         async def rubric(name_, group):
             def walk(n):
@@ -63,8 +63,8 @@ async def run():
                     yield from walk(c)
             node = next(n for n in walk(tree.root) if n.data and n.data == (group, name_))
             tree.select_node(node); await p.pause(0.7)
-        NICO, CONF = DE["admin.settings.subtabNico"], DE["admin.settings.subtabConfig"]
-        await rubric(DE["admin.settings.rubrikGeneral"], NICO)
+        NICO, CONF = T["admin.settings.subtabNico"], T["admin.settings.subtabConfig"]
+        await rubric(T["admin.settings.rubrikGeneral"], NICO)
         box = texts(scr, "#set-fields Static")
         check("Config-Pfad steht da", str(CFG) in box, box[:200])
         check("Symlink zeigt woandershin: Umstellen + Entfernen",
@@ -75,7 +75,7 @@ async def run():
         sel.value = "nix-b"; await p.pause(0.5)
         check("Standard-Host gespeichert", stored(SETTINGS).get("default_host") == "nix-b",
               stored(SETTINGS).get("default_host"))
-        check("Tray: Hinweis ohne feste Installation", DE["admin.settings.trayNoAutostart"] in box)
+        check("Tray: Hinweis ohne feste Installation", T["admin.settings.trayNoAutostart"] in box)
         scr.query_one("#a-tray", Switch).value = True; await p.pause(0.5)
         check("Tray: an geschickt", sent.get("/api/tray", [None])[-1] == {"on": True}, sent.get("/api/tray"))
 
@@ -90,11 +90,11 @@ async def run():
 
         await p.click("#a-config_path"); await p.pause(0.4)
         check("Config-Pfad: Fenster mit Hinweis", name(app) == "PathChange"
-              and DE["admin.settingsPathHint"] in texts(app.screen))
+              and T["admin.settingsPathHint"] in texts(app.screen))
         await p.click("#ok"); await p.pause(0.4)
         check("unverändert: schließt nur", app.screen is scr, name(app))
 
-        await rubric(DE["admin.settings.rubrikAppearance"], NICO)
+        await rubric(T["admin.settings.rubrikAppearance"], NICO)
         await p.click("#a-sections"); await p.pause(0.5)
         check("Sektionen: ein Schalter je Sektion", name(app) == "SectionsSettings"
               and len(app.screen.query("Switch")) == 14)
@@ -103,7 +103,7 @@ async def run():
         check("ausgeblendete Sektion gespeichert", stored(SETTINGS).get("hidden_sections") == ["FONT"],
               stored(SETTINGS).get("hidden_sections"))
 
-        await rubric(DE["admin.settings.rubrikDirs"], CONF)
+        await rubric(T["admin.settings.rubrikDirs"], CONF)
         check("drei Verzeichnisse", "hosts" in texts(scr, "#set-fields Static")
               and "modules" in texts(scr, "#set-fields Static"))
         await p.click("#a-dirs"); await p.pause(0.5)
@@ -114,12 +114,12 @@ async def run():
               and app.hosts_dir == "rechner", stored(CONFIG).get("hosts_dir"))
         check("Zeile zeigt den neuen Namen", "rechner" in texts(scr, "#set-fields Static"))
 
-        await rubric(DE["admin.settings.rubrikRebuild"], CONF)
+        await rubric(T["admin.settings.rubrikRebuild"], CONF)
         check("Update-Modus mit Hostname", tr_upd() in texts(scr, "#set-fields Label"))
         scr.query_one("#a-auto_update", Select).value = "ask"; await p.pause(0.5)
         check("Update-Modus geschickt", sent.get("/api/autoupgrade/mode", [None])[-1] == {"mode": "ask"})
 
-        await rubric(DE["admin.settings.rubrikGit"], CONF)
+        await rubric(T["admin.settings.rubrikGit"], CONF)
         check("Remote-Zeile, Pflege-Zeilen", all(scr.query(f"#a-{k}") for k in
                                                  ("remote", "gitignore", "foreign_cleanup", "large_cleanup")))
         await p.click("#a-remote"); await p.pause(0.5)
@@ -131,7 +131,7 @@ async def run():
         await p.pause(0.2)
         await p.click("#ok"); await p.pause(0.8)
         check("Prüfung fehlgeschlagen: Grund + „Trotzdem speichern“", name(app) == "RemoteSetup"
-              and DE["git.pushErr.NO_KEY"][:20] in texts(app.screen) and bool(app.screen.query("#force")),
+              and T["git.pushErr.NO_KEY"][:20] in texts(app.screen) and bool(app.screen.query("#force")),
               name(app))
         await p.click("#force"); await p.pause(0.8)
         check("gespeichert mit force", sent["/api/git/set-remote"][-1] ==
@@ -147,10 +147,10 @@ async def run():
 
         await p.click("#a-foreign_cleanup"); await p.pause(0.6)
         check("Fremddateien prüfen: nichts gefunden", name(app) == "Dialog"
-              and DE["git.foreign.cleanupNone"] in texts(app.screen), name(app))
+              and T["git.foreign.cleanupNone"] in texts(app.screen), name(app))
         await p.press("escape"); await p.pause(0.3)
 
-        await rubric(DE["admin.settings.rubrikEditor"], CONF)
+        await rubric(T["admin.settings.rubrikEditor"], CONF)
         await p.click("#a-vrules"); await p.pause(0.6)
         vr = app.screen
         check("Validator-Regeln nach Schwere", name(app) == "ValidationRules"
@@ -162,7 +162,7 @@ async def run():
         check("Überschrift zählt", "aus" in str(vr.query_one("#vr-g-warning").title))
         vr.query_one("#vrg-error", Switch).value = False; await p.pause(0.5)
         check("alle Fehler aus: fragt erst", name(app) == "Dialog"
-              and DE["admin.validation.errorsOffOk"] in texts(app.screen, "Button"))
+              and T["admin.validation.errorsOffOk"] in texts(app.screen, "Button"))
         await p.click("#cancel"); await p.pause(0.4)
         check("abgelehnt: Fehler bleiben an", all(w.value for w in vr.query("Switch.vr-error")))
         await p.click("#ok"); await p.pause(0.6)
@@ -172,7 +172,7 @@ async def run():
 
 
 def tr_upd():
-    return DE["admin.settings.autoUpdateMode"].replace("{0}", "nix-a")
+    return T["admin.settings.autoUpdateMode"].replace("{0}", "nix-a")
 
 
 import asyncio  # noqa: E402

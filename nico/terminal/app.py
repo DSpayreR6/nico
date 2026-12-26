@@ -41,6 +41,14 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+from . import lang as _lang
+
+# The interface language (lang.py: settings.json, the system language,
+# English), read once at import - a new choice builds the app anew (__main__).
+LANG = _lang.choose()
+T = _lang.load(LANG)
+LANG_TITLE = "Sprache / Language"     # index.html lang-current-btn, in two languages there too
+
 # ── Colours: read from NiCo's own theme file, as the web interface does ─────
 THEME_FILE = (pathlib.Path(__file__).resolve().parents[2]
               / "nico/static/themes/adwaita-dark/theme.toml")
@@ -338,11 +346,9 @@ PLAIN = [
     ("Virtualisierung", "virt_manager", "field.virtManager", "switch", False,
      "programs.virt-manager.enable", None, "libvirtd"),
 ]
-_DE_LABELS = json.loads((pathlib.Path(__file__).resolve().parents[2]
-                         / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
 for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
     SECTIONS.setdefault(_ch, {}).setdefault(_ch, []).append(
-        (_key, _DE_LABELS[_lk], _kind, _default, _info, _opts))
+        (_key, T[_lk], _kind, _default, _info, _opts))
 # Real (2026-12-26): the web section FONT - its checkboxes, read from the
 # template (value and label), one switch each; the list "fonts" in the form.
 FONTS = re.findall(r'class="font-check" value="([^"]+)">\s*<span>([^<]+)</span>',
@@ -380,25 +386,25 @@ SECTIONS = {k: SECTIONS[k] for k in (
 # saved by /api/hm/patch 0.8 s after the last change - as the web does.
 def hm_sections(shell: str | None) -> dict:
     out = {
-        DE["hm.argsSection"]: {DE["hm.argsSection"]: [
-            ("hmf_args", DE["hm.argsSection"], "hmargs", [],
+        T["hm.argsSection"]: {T["hm.argsSection"]: [
+            ("hmf_args", T["hm.argsSection"], "hmargs", [],
              "Weitere Argumente im Kopf der Datei; config, pkgs, lib, ... sind immer dabei.",
              None)]},
-        DE["hm.userSection"]: {DE["hm.userSection"]: [
-            ("hmf_username", DE["hm.username"], "text", "", "home.username", None),
-            ("hmf_home_dir", DE["hm.homeDir"], "text", "", "home.homeDirectory", None),
-            ("hmf_state_version", DE["hm.stateVersion"], "text", "", "home.stateVersion", None),
-            ("hmf_enable", DE["hm.hmEnable"], "switch", False,
+        T["hm.userSection"]: {T["hm.userSection"]: [
+            ("hmf_username", T["hm.username"], "text", "", "home.username", None),
+            ("hmf_home_dir", T["hm.homeDir"], "text", "", "home.homeDirectory", None),
+            ("hmf_state_version", T["hm.stateVersion"], "text", "", "home.stateVersion", None),
+            ("hmf_enable", T["hm.hmEnable"], "switch", False,
              "programs.home-manager.enable", None)]},
     }
     if shell:
-        title = f"{DE['hm.shell']} ({shell})"
+        title = f"{T['hm.shell']} ({shell})"
         out[title] = {title: [
-            ("hmf_init_extra", DE["hm.shellInitExtra"], "textarea", "",
-             DE["hm.shellInitExtraHint"], None)]}
-    out[DE["hm.packages"]] = {DE["hm.packages"]: [
-        ("hmf_packages", DE["hm.packages"], "textarea", "",
-         "home.packages " + DE["hm.packagesHint"], None)]}
+            ("hmf_init_extra", T["hm.shellInitExtra"], "textarea", "",
+             T["hm.shellInitExtraHint"], None)]}
+    out[T["hm.packages"]] = {T["hm.packages"]: [
+        ("hmf_packages", T["hm.packages"], "textarea", "",
+         "home.packages " + T["hm.packagesHint"], None)]}
     return out
 
 
@@ -418,27 +424,27 @@ FL_ARCHS = ["x86_64-linux", "aarch64-linux"]
 
 
 def fl_sections() -> dict:
-    hint = lambda k: f" [$text-muted]{DE[k]}[/]"
+    hint = lambda k: f" [$text-muted]{T[k]}[/]"
     return {
-        DE["fl.sec.general"]: {DE["fl.sec.general"]: [
-            ("flf_description", DE["fl.field.description"], "text", "", "description", None),
-            ("flf_arch", DE["fl.field.arch"], "select", "x86_64-linux",
-             DE["fl.hint.arch"], "dyn:arch")]},
-        DE["fl.sec.inputs"]: {DE["fl.sec.inputs"]: [
-            ("flf_channel", DE["fl.field.channel"], "select", "nixos-unstable",
-             DE["fl.hint.channel"], "dyn:channel"),
-            ("flf_hm_input", DE["fl.field.hmInput"], "switch", False, DE["fl.hint.hmInput"], None),
-            ("flf_hm_follows", DE["fl.field.hmFollows"], "switch", True,
+        T["fl.sec.general"]: {T["fl.sec.general"]: [
+            ("flf_description", T["fl.field.description"], "text", "", "description", None),
+            ("flf_arch", T["fl.field.arch"], "select", "x86_64-linux",
+             T["fl.hint.arch"], "dyn:arch")]},
+        T["fl.sec.inputs"]: {T["fl.sec.inputs"]: [
+            ("flf_channel", T["fl.field.channel"], "select", "nixos-unstable",
+             T["fl.hint.channel"], "dyn:channel"),
+            ("flf_hm_input", T["fl.field.hmInput"], "switch", False, T["fl.hint.hmInput"], None),
+            ("flf_hm_follows", T["fl.field.hmFollows"], "switch", True,
              "inputs.nixpkgs.follows", None),
-            ("flf_nixos_hardware", DE["fl.field.nixosHardware"], "switch", False,
-             DE["fl.hint.nixosHardware"], None),
-            ("flf_plasma_manager", DE["fl.field.plasmaManager"], "switch", False,
-             DE["fl.hint.plasmaManager"], None)]},
-        DE["fl.sec.outputs"]: {DE["fl.sec.outputs"]: [
-            ("flf_hm_module", DE["fl.field.hmModule"], "switch", True,
+            ("flf_nixos_hardware", T["fl.field.nixosHardware"], "switch", False,
+             T["fl.hint.nixosHardware"], None),
+            ("flf_plasma_manager", T["fl.field.plasmaManager"], "switch", False,
+             T["fl.hint.plasmaManager"], None)]},
+        T["fl.sec.outputs"]: {T["fl.sec.outputs"]: [
+            ("flf_hm_module", T["fl.field.hmModule"], "switch", True,
              "nixosModules.home-manager", None)]},
-        DE["fl.sec.hosts"]: {DE["fl.sec.hosts"]: [
-            ("flf_hosts", DE["fl.sec.hosts"], "flhosts", [], "nixosConfigurations", None)]},
+        T["fl.sec.hosts"]: {T["fl.sec.hosts"]: [
+            ("flf_hosts", T["fl.sec.hosts"], "flhosts", [], "nixosConfigurations", None)]},
     }
 
 
@@ -486,10 +492,10 @@ def nested_text(nested, mode: str) -> str:
     rows = []
     for n in nested or []:
         where = f"{n.get('file')}:{n.get('line')}" if n.get("file") else f"Zeile {n.get('line')}"
-        rows.append(DE["brix.nested.row"].replace("{0}", where)
+        rows.append(T["brix.nested.row"].replace("{0}", where)
                     .replace("{1}", str(n.get("outer"))).replace("{2}", str(n.get("inner"))))
-    return escape(DE[f"brix.nested.body.{mode}"] + "\n\n" + "\n".join(rows)
-                  + "\n\n" + DE["brix.nested.fix"])
+    return escape(T[f"brix.nested.body.{mode}"] + "\n\n" + "\n".join(rows)
+                  + "\n\n" + T["brix.nested.fix"])
 
 
 def system_clipboard(text: str) -> bool:
@@ -538,7 +544,7 @@ def bracket_details(details) -> str:
             out.append(d)
             continue
         key = "brix.bracketExtra" if d.get("kind") == "extra" else "brix.bracketUnclosed"
-        out.append(DE[key].replace("{0}", str(d.get("n"))).replace("{1}", str(d.get("char"))))
+        out.append(T[key].replace("{0}", str(d.get("n"))).replace("{1}", str(d.get("char"))))
     return ", ".join(out)
 
 
@@ -785,46 +791,6 @@ FIELD_CODE = {
 }
 
 
-def nix_code(v: dict) -> str:
-    """configuration.nix from the sample values – only to show the code."""
-    ports = " ".join(p for p in str(v["firewall_tcp_ports"]).split() if p.isdigit())
-    loader = ("boot.loader.systemd-boot.enable = true; # loader"
-              if v["boot_loader"] == "systemd-boot"
-              else "boot.loader.grub.enable = true; # loader")
-    kernel = {"latest": "boot.kernelPackages = pkgs.linuxPackages_latest;"}.get(
-        v["boot_kernel"], "# boot.kernelPackages: channel default")
-    return f"""{{ config, pkgs, lib, ... }}:
-# nico-version: co#00000000#p#f4
-{{
-  # ─── HOST ───────────────────────────────────────────────
-  networking.hostName = "{v['hostname']}";
-  time.timeZone = "{v['timezone']}";
-  i18n.defaultLocale = "{v['locale']}";
-  services.xserver.xkb.layout = "{v['keyboard_layout']}";
-
-  # ─── BOOT ───────────────────────────────────────────────
-  {loader}
-  boot.loader.systemd-boot.configurationLimit = {v['boot_config_limit']};
-  {kernel}
-
-  # ─── DESKTOP ────────────────────────────────────────────
-  {DESKTOPS.get(v['desktop_environment'], "# desktop: " + v['desktop_environment'])}
-  services.displayManager.autoLogin.user = "{v['autologin_user']}";
-
-  # ─── NETWORK ────────────────────────────────────────────
-  networking.firewall.enable = {str(not v['firewall_disable']).lower()};
-  networking.firewall.allowedTCPPorts = [ {ports} ];
-
-  # ─── MAINTENANCE ────────────────────────────────────────
-  services.smartd.enable = {str(v['smartd']).lower()};
-  boot.tmp.useTmpfs = {str(v['tmp_use_tmpfs']).lower()};
-
-  system.stateVersion = "{v['state_version']}";
-}}
-"""
-
-
-# ── Dialogs ──────────────────────────────────────────────────────────────────
 class Dialog(ModalScreen[bool]):
     """A question with buttons. Closed only by a button or Esc (= cancel)."""
     BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
@@ -853,7 +819,7 @@ class Dialog(ModalScreen[bool]):
 
 def t_or(key, fallback, *args) -> str:
     """core.js tOr: the text of `key` with {0}.. filled in, else the fallback."""
-    raw = DE.get(key) if key else None
+    raw = T.get(key) if key else None
     if not raw or raw == "__TODO__":
         return fallback or ""
     for i, a in enumerate(args):
@@ -871,17 +837,17 @@ class HostPicker(ModalScreen[str | None]):
         self.hosts, self.t, self.allow_all, self.default = hosts, title, allow_all, default
 
     def compose(self) -> ComposeResult:
-        opts = ([(DE["flake.allHosts"], "__all__")] if self.allow_all else []) + \
+        opts = ([(T["flake.allHosts"], "__all__")] if self.allow_all else []) + \
             [(h, h) for h in self.hosts]
         values = [v for _l, v in opts]
         with Vertical(classes="dialog"):
-            yield Label(self.t or DE["flake.pickHost"], classes="dialog-title")
-            yield Static(DE["flake.pickHostInfo"], classes="dialog-body")
+            yield Label(self.t or T["flake.pickHost"], classes="dialog-title")
+            yield Static(T["flake.pickHostInfo"], classes="dialog-body")
             yield Select(opts, allow_blank=False, id="hp-sel",
                          value=self.default if self.default in values else values[0])
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["unsaved.cancel"], id="cancel")
-                yield Button(DE["flake.pickHostOk"], id="ok", variant="primary")
+                yield Button(T["unsaved.cancel"], id="cancel")
+                yield Button(T["flake.pickHostOk"], id="ok", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(self.query_one("#hp-sel", Select).value if event.button.id == "ok"
@@ -927,15 +893,15 @@ class ValidationResults(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         n = len(self.findings)
         with Vertical(classes="dialog wide validation"):
-            yield Label(DE["admin.validation.resultsTitle"], classes="dialog-title")
+            yield Label(T["admin.validation.resultsTitle"], classes="dialog-title")
             with VerticalScroll(id="vr-body"):
                 if self.gate:
                     errors = sum(1 for f in self.findings if f.get("severity") == "error")
                     key = "validator.gate.noticeDryRun" if self.mode == "dryrun" \
                         else "validator.gate.noticeBuild"
-                    yield Static(DE[key].replace("{0}", str(errors)), classes="vr-notice")
+                    yield Static(T[key].replace("{0}", str(errors)), classes="vr-notice")
                 if not n:
-                    yield Static(f"[$success]{escape_markup(DE['admin.validation.noFindings'])}[/]")
+                    yield Static(f"[$success]{escape_markup(T['admin.validation.noFindings'])}[/]")
                 for i, f in enumerate(self.findings):
                     icon, color = self.ICON.get(f.get("severity"), ("ⓘ", "$text"))
                     counter = t_or("admin.validation.findingCounter", f"Hinweis {i + 1} von {n}",
@@ -952,23 +918,23 @@ class ValidationResults(ModalScreen[bool]):
                         kind = self._read_kind(f)
                         if kind:
                             with Horizontal(classes="vr-actions", id=f"vr-read-{i}"):
-                                yield Button(DE["hostRead.once"], id=f"once-{i}",
+                                yield Button(T["hostRead.once"], id=f"once-{i}",
                                              classes="small")
-                                yield Button(DE["hostRead.release"], id=f"always-{i}",
+                                yield Button(T["hostRead.release"], id=f"always-{i}",
                                              classes="small")
                         elif f.get("rule_id") == "git_missing_gitignore" and self.open_settings:
                             with Horizontal(classes="vr-actions"):
-                                yield Button(DE["admin.gitignore.goToSettings"],
+                                yield Button(T["admin.gitignore.goToSettings"],
                                              id="go-settings", classes="small")
                 if self.gate:
-                    force = DE["validator.gate.forceDryRun" if self.mode == "dryrun"
+                    force = T["validator.gate.forceDryRun" if self.mode == "dryrun"
                                else "validator.gate.forceBuild"]
                     with Horizontal(classes="dialog-buttons"):
-                        yield Button(DE["validator.gate.cancel"], id="cancel")
+                        yield Button(T["validator.gate.cancel"], id="cancel")
                         yield Button(force, id="force", variant="error")
             if not self.gate:
                 with Horizontal(classes="dialog-buttons"):
-                    yield Button(DE["brix.closeBtn"], id="cancel", variant="primary")
+                    yield Button(T["brix.closeBtn"], id="cancel", variant="primary")
 
     def on_mount(self) -> None:
         self._fit()
@@ -1008,11 +974,11 @@ class ValidationResults(ModalScreen[bool]):
             try:
                 self.client.save_setting("machine", kind, True)
             except ApiError:
-                self.app.notify(DE["toast.error"], severity="error")
+                self.app.notify(T["toast.error"], severity="error")
                 return
         row = self.query_one(f"#vr-read-{i}")
         await row.remove_children()
-        await row.mount(Static(DE["hostRead.releasedOnce" if once else "hostRead.released"],
+        await row.mount(Static(T["hostRead.releasedOnce" if once else "hostRead.released"],
                                classes="hint"))
 
     def action_cancel(self) -> None:
@@ -1104,22 +1070,22 @@ class ForeignFiles(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         cl = self.cleanup
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.foreign.cleanupTitle" if cl else "git.foreign.title"],
+            yield Label(T["git.foreign.cleanupTitle" if cl else "git.foreign.title"],
                         classes="dialog-title")
-            yield Static(DE["git.foreign.cleanupBody" if cl else "git.foreign.body"],
+            yield Static(T["git.foreign.cleanupBody" if cl else "git.foreign.body"],
                          classes="dialog-body")
             with VerticalScroll(id="ff-list"):
                 for i, f in enumerate(self.files):
                     with Horizontal(classes="ff-row"):
                         yield Static(f, classes="ff-name")
-                        yield Select([(DE["git.foreign.keep" if cl else "git.foreign.include"], "in"),
-                                      (DE["git.foreign.untrack" if cl else "git.foreign.exclude"], "out"),
-                                      (DE["git.foreign.delete"], "del")],
+                        yield Select([(T["git.foreign.keep" if cl else "git.foreign.include"], "in"),
+                                      (T["git.foreign.untrack" if cl else "git.foreign.exclude"], "out"),
+                                      (T["git.foreign.delete"], "del")],
                                      value="out", allow_blank=False, id=f"ff-{i}")
             yield Static("", id="ff-err")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["git.foreign.cancel"], id="cancel")
-                yield Button(DE["git.upkeep.apply" if cl else "git.foreign.apply"], id="ok",
+                yield Button(T["git.foreign.cancel"], id="cancel")
+                yield Button(T["git.upkeep.apply" if cl else "git.foreign.apply"], id="ok",
                              variant="primary")
 
     def on_mount(self) -> None:
@@ -1134,11 +1100,11 @@ class ForeignFiles(ModalScreen[bool]):
             v = self.query_one(f"#ff-{i}", Select).value
             (ins if v == "in" else dels if v == "del" else outs).append(f)
         if dels:
-            text = DE["git.foreign.deleteConfirmTracked" if self.cleanup
+            text = T["git.foreign.deleteConfirmTracked" if self.cleanup
                       else "git.foreign.deleteConfirm"].replace("{0}", str(len(dels))) \
                 .replace("{1}", ", ".join(dels))
-            self.app.push_screen(Dialog(DE["git.foreign.title"], text,
-                                        ok=DE["git.foreign.delete"]),
+            self.app.push_screen(Dialog(T["git.foreign.title"], text,
+                                        ok=T["git.foreign.delete"]),
                                  lambda ok: self._send(ins, outs, dels) if ok else None)
             return
         self._send(ins, outs, dels)
@@ -1154,7 +1120,7 @@ class ForeignFiles(ModalScreen[bool]):
             self.dismiss(True)
             return
         w = self.query_one("#ff-err", Static)
-        w.update(f"[$error]{escape_markup(t_err(d.get('error')) or DE['toast.error'])}[/]")
+        w.update(f"[$error]{escape_markup(t_err(d.get('error')) or T['toast.error'])}[/]")
         w.display = True
 
     def action_cancel(self) -> None:
@@ -1214,9 +1180,9 @@ class RebuildOptions(ModalScreen[dict | None]):
             return ""
         days = max(0, int((time.time() - ts) // 86400))
         if days == 0:
-            return DE["rebuild.ageToday"]
+            return T["rebuild.ageToday"]
         if days == 1:
-            return DE["rebuild.ageDay"]
+            return T["rebuild.ageDay"]
         if days < 14:
             return tr("rebuild.ageDays", days)
         if days < 60:
@@ -1230,53 +1196,53 @@ class RebuildOptions(ModalScreen[dict | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide rbo"):
-            yield Label(DE["rebuild.optionsTitle"], classes="dialog-title")
+            yield Label(T["rebuild.optionsTitle"], classes="dialog-title")
             with VerticalScroll(id="rbo-body"):
-                yield self._row(DE["rebuild.optFlakeUpdate"], "rbo-flake", self.d_flake,
+                yield self._row(T["rebuild.optFlakeUpdate"], "rbo-flake", self.d_flake,
                                 disabled=not self.is_flake)
                 if not self.is_flake:
-                    yield Static(DE["rebuild.optFlakeUpdateNoFlake"], classes="hint")
-                yield self._row(DE["rebuild.optSafeMode"], "rbo-safe", self.d_safe)
+                    yield Static(T["rebuild.optFlakeUpdateNoFlake"], classes="hint")
+                yield self._row(T["rebuild.optSafeMode"], "rbo-safe", self.d_safe)
                 yield Static("", id="rbo-safe-line", classes="hint")
-                with Collapsible(title=DE["rebuild.moreOptions"], collapsed=not self.more_open,
+                with Collapsible(title=T["rebuild.moreOptions"], collapsed=not self.more_open,
                                  id="rbo-more"):
-                    yield Label(DE["rebuild.optMode"])
-                    yield Select([(DE["rebuild.modeSwitch"], "switch"),
-                                  (DE["rebuild.modeBoot"], "boot"),
-                                  (DE["rebuild.modeTest"], "test")],
+                    yield Label(T["rebuild.optMode"])
+                    yield Select([(T["rebuild.modeSwitch"], "switch"),
+                                  (T["rebuild.modeBoot"], "boot"),
+                                  (T["rebuild.modeTest"], "test")],
                                  value=self.mode, allow_blank=False, id="rbo-mode")
                     yield Static("", id="rbo-mode-hint", classes="hint")
                     with Vertical(id="rbo-inputs", classes="rbo-sub"):
-                        yield Static(DE["rebuild.optInputs"])
+                        yield Static(T["rebuild.optInputs"])
                         for i, n in enumerate(self.inputs):
                             age = self._age(n)
                             yield self._row(n + (f" · {age}" if age else ""), f"rbo-in-{i}", True)
                         yield Static("", id="rbo-inputs-hint", classes="hint")
                     with Vertical(id="rbo-safe-opts", classes="rbo-sub"):
                         with Horizontal(classes="rbo-num"):
-                            yield Static(DE["rebuild.safeJobs"], classes="rbo-label")
+                            yield Static(T["rebuild.safeJobs"], classes="rbo-label")
                             yield Input(str(self.stored_jobs) if self.stored_jobs else "",
                                         placeholder=str(self.safe_hint["jobs"]), id="rbo-jobs",
                                         type="integer")
                         with Horizontal(classes="rbo-num"):
-                            yield Static(DE["rebuild.safeCores"], classes="rbo-label")
+                            yield Static(T["rebuild.safeCores"], classes="rbo-label")
                             yield Input(str(self.stored_cores) if self.stored_cores else "",
                                         placeholder=str(self.safe_hint["cores"]), id="rbo-cores",
                                         type="integer")
                         yield Static(self._hint_text(), id="rbo-safe-hint", classes="hint")
-                        yield Static(DE["rebuild.safeReadsMem"], classes="hint")
-                    yield self._row(DE["rebuild.optVerbose"], "rbo-verbose", self.d_verbose)
-                    yield self._row(DE["rebuild.optTerminal"], "rbo-terminal", self.d_terminal)
+                        yield Static(T["rebuild.safeReadsMem"], classes="hint")
+                    yield self._row(T["rebuild.optVerbose"], "rbo-verbose", self.d_verbose)
+                    yield self._row(T["rebuild.optTerminal"], "rbo-terminal", self.d_terminal)
                     with Vertical(id="rbo-term-opts", classes="rbo-sub"):
-                        yield self._row(DE["rebuild.optShutdown"], "rbo-shutdown", False)
-                        yield self._row(DE["rebuild.optPushShutdown"], "rbo-pushshut", False)
-                    yield Static(DE["rebuild.cmdLabel"], classes="hint")
+                        yield self._row(T["rebuild.optShutdown"], "rbo-shutdown", False)
+                        yield self._row(T["rebuild.optPushShutdown"], "rbo-pushshut", False)
+                    yield Static(T["rebuild.cmdLabel"], classes="hint")
                     with Horizontal(classes="rbo-cmdrow"):
                         yield Static("", id="rbo-cmd")
                         yield Button("⎘", id="rbo-copy", classes="small")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["unsaved.cancel"], id="cancel")
-                yield Button(DE["rebuild.optStart"], id="ok", variant="primary")
+                yield Button(T["unsaved.cancel"], id="cancel")
+                yield Button(T["rebuild.optStart"], id="ok", variant="primary")
 
     def on_resize(self) -> None:
         fit_scroll(self, "#rbo-body")
@@ -1327,11 +1293,11 @@ class RebuildOptions(ModalScreen[dict | None]):
         line.update(tr("rebuild.safeLine", jobs, cores))
         line.display = safe
         self.query_one("#rbo-safe-opts").display = safe
-        self.query_one("#rbo-mode-hint", Static).update(DE[self.MODE_HINTS[self.mode]])
+        self.query_one("#rbo-mode-hint", Static).update(T[self.MODE_HINTS[self.mode]])
         self.query_one("#rbo-inputs").display = self._val("rbo-flake") and bool(self.inputs)
         none = self._none_picked()
-        hint = DE["rebuild.inputsNone"] if none else \
-            DE["rebuild.inputsSome"] if self._picked() else DE["rebuild.inputsAll"]
+        hint = T["rebuild.inputsNone"] if none else \
+            T["rebuild.inputsSome"] if self._picked() else T["rebuild.inputsAll"]
         self.query_one("#rbo-inputs-hint", Static).update(
             f"[$error]{escape_markup(hint)}[/]" if none else escape_markup(hint))
         self.query_one("#ok", Button).disabled = none
@@ -1379,7 +1345,7 @@ class RebuildOptions(ModalScreen[dict | None]):
         bid = event.button.id
         if bid == "rbo-copy":
             self.app.copy_to_clipboard(self._cmd())
-            self.app.notify(DE["rebuild.cmdCopied"])
+            self.app.notify(T["rebuild.cmdCopied"])
             return
         if bid != "ok":
             self.dismiss(None)
@@ -1418,7 +1384,7 @@ class PrecheckWait(ModalScreen[None]):
         with Vertical(classes="dialog"):
             yield Static("", id="pc-status")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["rebuild.precheck.skip"], id="skip")
+                yield Button(T["rebuild.precheck.skip"], id="skip")
 
     def on_mount(self) -> None:
         self._tick()
@@ -1444,21 +1410,21 @@ class HeavyPackages(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         safe = self.opts.get("safeMode")
         with Vertical(classes="dialog wide"):
-            yield Label(DE["rebuild.precheck.heavyTitle"], classes="dialog-title")
-            yield Static(DE["rebuild.precheck.heavyBody"], classes="dialog-body")
+            yield Label(T["rebuild.precheck.heavyTitle"], classes="dialog-title")
+            yield Static(T["rebuild.precheck.heavyBody"], classes="dialog-body")
             with VerticalScroll(id="hv-list"):
                 yield Static("\n".join(f"• {h.get('name', '')} {h.get('version') or ''}"
                                        for h in self.heavy))
             yield Static(tr("rebuild.precheck.heavySafeOn", self.opts.get("safeJobs", "?"),
                             self.opts.get("safeCores", "?")) if safe
-                         else DE["rebuild.precheck.heavyHint"], classes="hint")
+                         else T["rebuild.precheck.heavyHint"], classes="hint")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["unsaved.cancel"], id="cancel")
-                yield Button(DE["rebuild.precheck.btnContinue" if safe
+                yield Button(T["unsaved.cancel"], id="cancel")
+                yield Button(T["rebuild.precheck.btnContinue" if safe
                                 else "rebuild.precheck.btnAnyway"], id="go",
                              variant="primary" if safe else "default")
                 if not safe:
-                    yield Button(DE["rebuild.precheck.btnSafe"], id="safe", variant="primary")
+                    yield Button(T["rebuild.precheck.btnSafe"], id="safe", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(None if event.button.id == "cancel" else event.button.id)
@@ -1473,12 +1439,12 @@ class SudoPrompt(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Label(DE["sudo.title"], classes="dialog-title")
-            yield Static(DE["sudo.hint"], classes="dialog-body")
+            yield Label(T["sudo.title"], classes="dialog-title")
+            yield Static(T["sudo.hint"], classes="dialog-body")
             yield Input(password=True, id="sudo-pw")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["sudo.cancel"], id="cancel")
-                yield Button(DE["sudo.ok"], id="ok", variant="primary")
+                yield Button(T["sudo.cancel"], id="cancel")
+                yield Button(T["sudo.ok"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#sudo-pw", Input).focus()
@@ -1550,11 +1516,11 @@ class RebuildRunning(ModalScreen[dict]):
     def _draw(self) -> None:
         self._draw_sep()
         on, off = "an", "aus"
-        keys = (f"[b]M[/b] {escape_markup(DE['rebuild.optVerbose'])}: {on if self.verbose else off}"
-                f"  ·  [b]Z[/b] {escape_markup(DE['rebuild.optSummary'])}: "
+        keys = (f"[b]M[/b] {escape_markup(T['rebuild.optVerbose'])}: {on if self.verbose else off}"
+                f"  ·  [b]Z[/b] {escape_markup(T['rebuild.optSummary'])}: "
                 f"{on if self.summary else off}")
         if self.can_poweroff:
-            keys += (f"  ·  [b]H[/b] {escape_markup(DE['poweroff.after'])}: "
+            keys += (f"  ·  [b]H[/b] {escape_markup(T['poweroff.after'])}: "
                      f"{on if self.poweroff else off}")
         self.query_one("#rr-keys", Static).update(f"[$text-muted]{keys}[/]")
 
@@ -1593,7 +1559,7 @@ class RebuildRunning(ModalScreen[dict]):
         d = self.client.request("POST" if path.startswith("/api/rebuild") else "PATCH", path,
                                 {k: on for k in body})
         if d.get("error"):
-            self.app.notify(DE["toast.error"], severity="error")
+            self.app.notify(T["toast.error"], severity="error")
             return
         setattr(self, attr, on)
         self._draw()
@@ -1632,7 +1598,7 @@ class TransferInfo(ModalScreen[None]):
                          f"  [$text-muted]{escape_markup(c.get('date', ''))} · {escape_markup(c.get('author', ''))}[/]"
                          for c in commits)
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.transfer.pushTitle" if push else "git.transfer.pullTitle"],
+            yield Label(T["git.transfer.pushTitle" if push else "git.transfer.pullTitle"],
                         classes="dialog-title")
             yield Static(tr("git.transfer.pushBody" if push else "git.transfer.pullBody",
                             len(commits), info.get("remote") or "?"), classes="dialog-body")
@@ -1671,16 +1637,16 @@ class PushError(ModalScreen[str | None]):
         self.info: dict = {}
 
     def compose(self) -> ComposeResult:
-        friendly = DE.get(PUSH_ERR_MSGS.get(self.code, ""), "")
+        friendly = T.get(PUSH_ERR_MSGS.get(self.code, ""), "")
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.pushFailedTitle"], classes="dialog-title")
+            yield Label(T["git.pushFailedTitle"], classes="dialog-title")
             if friendly:
                 yield Static(friendly, classes="dialog-body")
-            with Collapsible(title=DE["git.pushErrDetail"], collapsed=True):
+            with Collapsible(title=T["git.pushErrDetail"], collapsed=True):
                 yield Static(f"[$error]{escape_markup(t_err(self.msg) if self.msg else '')}[/]")
             with Horizontal(classes="dialog-buttons"):
                 if self.code == "NOT_FAST_FORWARD":
-                    yield Button(DE["git.pushMergeBtn"], id="merge", variant="success")
+                    yield Button(T["git.pushMergeBtn"], id="merge", variant="success")
                 yield Button("OK", id="ok", variant="error")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -1692,7 +1658,7 @@ class PushError(ModalScreen[str | None]):
         d = self.client.request("POST", "/api/git/merge-remote", {"push": True}, timeout=300)
         if not d.get("success"):
             self.dismiss(None)
-            self.app.push_screen(PushError(self.client, d.get("message") or DE["toast.error"],
+            self.app.push_screen(PushError(self.client, d.get("message") or T["toast.error"],
                                            d.get("error_code")))
             return
         self.info = d.get("info") or {}
@@ -1710,7 +1676,7 @@ def explain_widgets(findings):
     # Built as one widget, not with a compose context: the dry-run window
     # mounts it after the result came.
     kids = []
-    kids.append(Static(f"[$error][b]{escape_markup(DE['nixerr.title'])}[/b][/]"))
+    kids.append(Static(f"[$error][b]{escape_markup(T['nixerr.title'])}[/b][/]"))
     for i, f in enumerate(findings):
         code = f.get("code") if f.get("code") in NIXERR_ARGS else "unknown"
         d = f.get("data") or {}
@@ -1720,16 +1686,16 @@ def explain_widgets(findings):
             label = tr("nixerr.location", f["file"], f["line"]) if f.get("line") \
                 else tr("nixerr.locationFile", f["file"])
             kids.append(Button(label, id=f"open-{i}", classes="small link"))
-        more = [f"[$text-muted]{escape_markup(DE.get('nixerr.' + code + '.hint', ''))}[/]"]
+        more = [f"[$text-muted]{escape_markup(T.get('nixerr.' + code + '.hint', ''))}[/]"]
         if code == "attr_missing" and d.get("suggest"):
             more.append(escape_markup(tr("nixerr.didYouMean", d["suggest"])))
         if code == "hash_mismatch" and d.get("got"):
             more.append(escape_markup(tr("nixerr.hashGot", d["got"])))
         if f.get("msg"):
-            more.append(f"[$text-muted]{escape_markup(DE['nixerr.nixSays'])}[/]\n"
+            more.append(f"[$text-muted]{escape_markup(T['nixerr.nixSays'])}[/]\n"
                         f"{escape_markup(f['msg'])}")
         if f.get("tail"):
-            more.append(f"[$text-muted]{escape_markup(DE['nixerr.buildTail'])}[/]\n"
+            more.append(f"[$text-muted]{escape_markup(T['nixerr.buildTail'])}[/]\n"
                         f"{escape_markup(chr(10).join(f['tail']))}")
         kids.append(Static("\n".join(more)))
     yield Vertical(*kids, classes="rs-box")
@@ -1750,13 +1716,13 @@ class RebuildResult(ModalScreen[str | None]):
         m = self.msg
         kind = m.get("type")
         with Vertical(classes="dialog wide rr-result"):
-            yield Label(DE["rebuild.title"], classes="dialog-title")
+            yield Label(T["rebuild.title"], classes="dialog-title")
             with VerticalScroll(id="rs-body"):
                 if kind == "error":
-                    text = t_err(m.get("message")) if m.get("message") else DE["rebuild.error"]
+                    text = t_err(m.get("message")) if m.get("message") else T["rebuild.error"]
                     yield Static(f"[$error]✖ {escape_markup(text)}[/]", id="rs-line")
                 elif kind == "eof":
-                    yield Static(f"[$error]{escape_markup(DE['rebuild.connectionError'])}[/]",
+                    yield Static(f"[$error]{escape_markup(T['rebuild.connectionError'])}[/]",
                                  id="rs-line")
                 else:
                     yield from self._done_parts()
@@ -1766,13 +1732,13 @@ class RebuildResult(ModalScreen[str | None]):
                                  classes="rs-box")
                 if self._failed():
                     with Horizontal(classes="rs-actions"):
-                        yield Static(DE["rebuild.validateHint"], classes="hint")
-                        yield Button(DE["rebuild.validateBtn"], id="validate", classes="small")
+                        yield Static(T["rebuild.validateHint"], classes="hint")
+                        yield Button(T["rebuild.validateBtn"], id="validate", classes="small")
                 yield Static("", id="rs-push-info", classes="hint")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["rebuild.openLog"], id="log")
-                yield Button(DE["rebuild.commitPush"], id="push")
-                yield Button(DE["rebuild.close"], id="close", variant="success")
+                yield Button(T["rebuild.openLog"], id="log")
+                yield Button(T["rebuild.commitPush"], id="push")
+                yield Button(T["rebuild.close"], id="close", variant="success")
 
     def _failed(self) -> bool:
         m = self.msg
@@ -1783,26 +1749,26 @@ class RebuildResult(ModalScreen[str | None]):
         m = self.msg
         warn = not m.get("success") and bool(m.get("activated_with_warnings"))
         if m.get("success"):
-            yield Static(f"[$success]✔ {escape_markup(DE['rebuild.success'])}[/]", id="rs-line")
+            yield Static(f"[$success]✔ {escape_markup(T['rebuild.success'])}[/]", id="rs-line")
         elif warn:
-            yield Static(f"[$warning]⚠ {escape_markup(DE['rebuild.activatedWarn'])}[/]",
+            yield Static(f"[$warning]⚠ {escape_markup(T['rebuild.activatedWarn'])}[/]",
                          id="rs-line")
         else:
             first = m.get("first_error") or ""
-            yield Static(f"[$error]✖ {escape_markup(DE['rebuild.failed'])}"
+            yield Static(f"[$error]✖ {escape_markup(T['rebuild.failed'])}"
                          + (f": {escape_markup(first[:80])}" if first else "") + "[/]",
                          id="rs-line")
-        yield Static(DE["rebuild.restartHint"], classes="hint")
+        yield Static(T["rebuild.restartHint"], classes="hint")
         # The web inserts every box right after the result line, the later
         # on top; here in that resulting order, top to bottom.
         if m.get("changed_during"):
-            yield Static(DE["rebuild.changedDuring"], id="rs-changed", classes="rs-box")
+            yield Static(T["rebuild.changedDuring"], id="rs-changed", classes="rs-box")
         if warn:
             units = m.get("unrestarted_units") or []
             rows = "\n".join(f"[b]{escape_markup(u)}[/b]" for u in units) or \
-                escape_markup(DE["rebuild.unrestartedNone"])
+                escape_markup(T["rebuild.unrestartedNone"])
             yield Static(f"[$warning]{escape_markup(tr('rebuild.unrestartedUnits', len(units)))}[/]\n"
-                         f"{rows}\n[$text-muted]{escape_markup(DE['rebuild.unrestartedHint'])}[/]",
+                         f"{rows}\n[$text-muted]{escape_markup(T['rebuild.unrestartedHint'])}[/]",
                          classes="rs-box")
         units_named = warn and bool(m.get("unrestarted_units"))
         if not m.get("success") and not units_named:
@@ -1813,7 +1779,7 @@ class RebuildResult(ModalScreen[str | None]):
                     if m.get("error_lines_dropped") else "")
             yield Static(f"[$error]{escape_markup(tr('rebuild.errorLines', len(lines)))}[/]\n"
                          f"{escape_markup(chr(10).join(lines))}{more}\n"
-                         f"[$text-muted]{escape_markup(DE['rebuild.errorLinesHint'])}[/]",
+                         f"[$text-muted]{escape_markup(T['rebuild.errorLinesHint'])}[/]",
                          classes="rs-box")
         fu = m.get("failed_units") or []
         if fu:
@@ -1824,14 +1790,14 @@ class RebuildResult(ModalScreen[str | None]):
                             + (f"\n  {escape_markup(u['journal'].strip())}" if (u.get("journal") or "").strip() else ""))
             yield Static(f"[$error]{escape_markup(tr('rebuild.failedUnits', len(fu)))}[/]\n"
                          + "\n".join(rows)
-                         + f"\n[$text-muted]{escape_markup(DE['rebuild.failedUnitsHint'])}[/]",
+                         + f"\n[$text-muted]{escape_markup(T['rebuild.failedUnitsHint'])}[/]",
                          classes="rs-box")
         if m.get("lock_restorable") and m.get("kind") not in ("generation", "selfupdate"):
             with Vertical(id="rs-lock", classes="rs-box"):
-                yield Static(f"[$warning]{escape_markup(DE['rebuild.lockRestore.text'])}[/]")
+                yield Static(f"[$warning]{escape_markup(T['rebuild.lockRestore.text'])}[/]")
                 with Horizontal(classes="rs-actions"):
-                    yield Button(DE["rebuild.lockRestore.keep"], id="lock-keep", classes="small")
-                    yield Button(DE["rebuild.lockRestore.restore"], id="lock-restore",
+                    yield Button(T["rebuild.lockRestore.keep"], id="lock-keep", classes="small")
+                    yield Button(T["rebuild.lockRestore.restore"], id="lock-restore",
                                  classes="small", variant="warning")
 
     def _explain(self, findings):
@@ -1877,25 +1843,25 @@ class RebuildResult(ModalScreen[str | None]):
         if auto and changed:
             note = self.query("#rs-changed")
             if note:
-                note.first().update(DE["rebuild.changedDuring"] + " "
-                                    + DE["rebuild.changedDuringNoPush"])
+                note.first().update(T["rebuild.changedDuring"] + " "
+                                    + T["rebuild.changedDuringNoPush"])
         btn = self.query_one("#push", Button)
         if auto and not changed:
             d = c.request("POST", "/api/git/commit-push", {"label": self.label, "auto": True},
                           timeout=180)
             if d.get("success"):
-                self._info(DE["rebuild.pushDone"])
-                self.a.notify(DE["rebuild.pushDone"])
+                self._info(T["rebuild.pushDone"])
+                self.a.notify(T["rebuild.pushDone"])
                 self.dismiss(None)
                 return
             if d.get("error_code") == "ERR_CHECKPOINT_INCOMPLETE":
                 self._info(t_err(d.get("message")))
             else:
                 self._push_error(d)
-            btn.label = DE["rebuild.commitPush"]
+            btn.label = T["rebuild.commitPush"]
             btn.display = True
         elif self.git["commit"]:
-            btn.label = DE["rebuild.commitPush"] if self.git["push"] else DE["rebuild.commitOnly"]
+            btn.label = T["rebuild.commitPush"] if self.git["push"] else T["rebuild.commitOnly"]
             btn.display = True
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -1918,9 +1884,9 @@ class RebuildResult(ModalScreen[str | None]):
                     err = json.loads(text).get("error")
                 except ValueError:
                     err = None
-                self.a.notify(t_err(err) or DE["toast.error"], severity="error")
+                self.a.notify(t_err(err) or T["toast.error"], severity="error")
                 return
-            self.a.push_screen(TextViewer(DE["rebuild.openLog"], text))
+            self.a.push_screen(TextViewer(T["rebuild.openLog"], text))
         elif bid == "lock-keep":
             await self.query_one("#rs-lock").remove()
         elif bid == "lock-restore":
@@ -1928,12 +1894,12 @@ class RebuildResult(ModalScreen[str | None]):
             d = c.request("POST", "/api/rebuild/restore-lock")
             if not d.get("success"):
                 event.button.disabled = False
-                self.a.notify(t_err(d.get("message") or d.get("error")) or DE["toast.error"],
+                self.a.notify(t_err(d.get("message") or d.get("error")) or T["toast.error"],
                               severity="error")
                 return
             box = self.query_one("#rs-lock")
             await box.remove_children()
-            await box.mount(Static(f"[$success]{escape_markup(DE['rebuild.lockRestore.done'])}[/]"))
+            await box.mount(Static(f"[$success]{escape_markup(T['rebuild.lockRestore.done'])}[/]"))
         elif bid == "push":
             btn = event.button
             orig = str(btn.label)
@@ -1943,9 +1909,9 @@ class RebuildResult(ModalScreen[str | None]):
             btn.disabled, btn.label = False, orig
             if d.get("success"):
                 btn.display = False
-                self._info(DE["rebuild.pushDone" if self.git["push"] else "rebuild.commitDone"])
+                self._info(T["rebuild.pushDone" if self.git["push"] else "rebuild.commitDone"])
                 if self.git["push"]:
-                    self.a.notify(DE["rebuild.pushDone"])
+                    self.a.notify(T["rebuild.pushDone"])
                     self.dismiss(None)
             else:
                 self._push_error(d)
@@ -1957,10 +1923,10 @@ class RebuildResult(ModalScreen[str | None]):
         def done(res) -> None:
             if res != "merged":
                 return
-            self.a.notify(DE["rebuild.pushDone"])
+            self.a.notify(T["rebuild.pushDone"])
             self.wish = ("pulled", err.info)
             self.dismiss(None)
-        err = PushError(self.a.client, d.get("message") or DE["toast.error"], d.get("error_code"))
+        err = PushError(self.a.client, d.get("message") or T["toast.error"], d.get("error_code"))
         self.a.push_screen(err, done)
 
     def action_close(self) -> None:
@@ -2007,15 +1973,15 @@ class DryRunWindow(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide", id="dr-dlg"):
-            yield Label(DE["dryrun.title"], classes="dialog-title", id="dr-title")
+            yield Label(T["dryrun.title"], classes="dialog-title", id="dr-title")
             yield Static("", id="dr-status")
             with VerticalScroll(id="dr-body"):
                 yield Vertical(id="dr-explain")
                 yield Static("", id="dr-output")
                 yield Static("", id="dr-note", classes="hint")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["rebuild.validateBtn"], id="validate")
-                yield Button(DE["dryrun.close"], id="close", variant="primary")
+                yield Button(T["rebuild.validateBtn"], id="validate")
+                yield Button(T["dryrun.close"], id="close", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#validate").display = False
@@ -2043,7 +2009,7 @@ class DryRunWindow(ModalScreen[None]):
         self.data = data
         out = self.query_one("#dr-output", Static)
         if not data:
-            out.update(escape_markup(DE["dryrun.networkError"]))
+            out.update(escape_markup(T["dryrun.networkError"]))
             return
         out.update(output_markup(self.header + (t_err(data["output"]) if data.get("output")
                                                 else "")))
@@ -2053,12 +2019,12 @@ class DryRunWindow(ModalScreen[None]):
             await box.mount_all(list(explain_widgets(data.get("explain"))))
         if data.get("changed_during"):
             note = self.query_one("#dr-note", Static)
-            note.update(escape_markup(DE["dryrun.changedDuring"]))
+            note.update(escape_markup(T["dryrun.changedDuring"]))
             note.display = True
         st = self.query_one("#dr-status", Static)
-        st.update(f"[$success][b]✓ {escape_markup(DE['dryrun.success'])}[/b][/]" if ok else
-                  f"[$error][b]✗ {escape_markup(DE['dryrun.failed'])}[/b][/]\n"
-                  f"[$text-muted]{escape_markup(DE['rebuild.validateHint'])}[/]")
+        st.update(f"[$success][b]✓ {escape_markup(T['dryrun.success'])}[/b][/]" if ok else
+                  f"[$error][b]✗ {escape_markup(T['dryrun.failed'])}[/b][/]\n"
+                  f"[$text-muted]{escape_markup(T['rebuild.validateHint'])}[/]")
         st.display = True
         self.query_one("#validate").display = not ok
         fit_scroll(self, "#dr-body")
@@ -2096,28 +2062,28 @@ class RebuildLogs(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["logs.title"], classes="dialog-title")
+            yield Label(T["logs.title"], classes="dialog-title")
             with VerticalScroll(id="lg-body"):
                 if not self.logs:
-                    yield Static(escape_markup(DE["logs.empty"]), classes="hint")
+                    yield Static(escape_markup(T["logs.empty"]), classes="hint")
                 else:
                     yield Static(escape_markup(tr("logs.intro", self.keep)), classes="hint")
                 for i, l in enumerate(self.logs):
                     ok, legacy = l.get("result") == "ok", l.get("result") == "legacy"
                     if legacy:
-                        what, mark = DE["logs.legacy"], "–"
+                        what, mark = T["logs.legacy"], "–"
                     else:
-                        mode = DE["tray.jobUpgrade"] if l.get("mode") == "upgrade" else l.get("mode")
+                        mode = T["tray.jobUpgrade"] if l.get("mode") == "upgrade" else l.get("mode")
                         what = " · ".join(x for x in (mode, l.get("host")) if x) + " · " + \
-                            DE["logs.ok" if ok else "logs.failed"]
+                            T["logs.ok" if ok else "logs.failed"]
                         mark = "[$success]✓[/]" if ok else "[$error]✗[/]"
                     with Horizontal(classes="lg-row"):
                         yield Static(f"{mark} {escape_markup(what)}\n[$text-muted]"
                                      f"{escape_markup(str(l.get('date', '')))} · "
                                      f"{log_size(int(l.get('size') or 0))}[/]", classes="lg-what")
-                        yield Button(DE["logs.show"], id=f"log-{i}", classes="small")
+                        yield Button(T["logs.show"], id=f"log-{i}", classes="small")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.close"], id="close", variant="primary")
+                yield Button(T["dialog.close"], id="close", variant="primary")
 
     def on_mount(self) -> None:
         fit_scroll(self, "#lg-body")
@@ -2137,9 +2103,9 @@ class RebuildLogs(ModalScreen[None]):
                 err = json.loads(text).get("error")
             except ValueError:
                 err = None
-            self.app.notify(t_err(err) or DE["toast.error"], severity="error")
+            self.app.notify(t_err(err) or T["toast.error"], severity="error")
             return
-        self.app.push_screen(TextViewer(f"{DE['logs.title']} – {l.get('date', '')}", text))
+        self.app.push_screen(TextViewer(f"{T['logs.title']} – {l.get('date', '')}", text))
 
     def action_close(self) -> None:
         self.dismiss(None)
@@ -2159,7 +2125,7 @@ class MarkupViewer(ModalScreen[None]):
             with VerticalScroll(id="mv-body"):
                 yield Static(self.markup)
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.close"], id="close", variant="primary")
+                yield Button(T["dialog.close"], id="close", variant="primary")
 
     def on_mount(self) -> None:
         fit_scroll(self, "#mv-body")
@@ -2193,24 +2159,24 @@ class WriteConfirm(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["write.title"], classes="dialog-title")
+            yield Label(T["write.title"], classes="dialog-title")
             with VerticalScroll(id="wc-body"):
-                yield Static(html_text(DE["write.info"]), classes="dialog-body")
-                yield Static(html_text(DE["write.regenNote"]), classes="dialog-body")
+                yield Static(html_text(T["write.info"]), classes="dialog-body")
+                yield Static(html_text(T["write.regenNote"]), classes="dialog-body")
             # Below the text, never scrolled away: in a small window only
             # the explanation scrolls.
-            yield Static(f"{escape_markup(DE['write.labelLabel'])} "
-                         f"[$text-muted]{escape_markup(DE['write.labelHint'])}[/]")
-            yield Input(placeholder=DE["write.labelPlaceholder"], max_length=80, id="wc-label")
+            yield Static(f"{escape_markup(T['write.labelLabel'])} "
+                         f"[$text-muted]{escape_markup(T['write.labelHint'])}[/]")
+            yield Input(placeholder=T["write.labelPlaceholder"], max_length=80, id="wc-label")
             with Horizontal(classes="rbo-row"):
                 yield Switch(value=True, id="wc-dry")
-                yield Static(escape_markup(DE["write.dryrunLabel"]), classes="rbo-label")
+                yield Static(escape_markup(T["write.dryrunLabel"]), classes="rbo-label")
             yield Static("", id="wc-result")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["write.cancel"], id="cancel")
+                yield Button(T["write.cancel"], id="cancel")
                 if self.can_push:
-                    yield Button(DE["rebuild.commitPush"], id="push", variant="warning")
-                yield Button(DE["write.btn"], id="ok", variant="error")
+                    yield Button(T["rebuild.commitPush"], id="push", variant="warning")
+                yield Button(T["write.btn"], id="ok", variant="error")
 
     def on_mount(self) -> None:
         self.query_one("#wc-result").display = False
@@ -2290,21 +2256,21 @@ class GitStartGuard(ModalScreen[str]):
         c = self.check
         st = c.get("state")
         if st == "behind":
-            return (DE["git.startGuardBehindTitle"], tr("git.startGuardBehindBody", c.get("behind")),
-                    DE["git.startGuardSyncRecommendation"])
+            return (T["git.startGuardBehindTitle"], tr("git.startGuardBehindBody", c.get("behind")),
+                    T["git.startGuardSyncRecommendation"])
         if st == "diverged":
-            return (DE["git.startGuardDivergedTitle"],
+            return (T["git.startGuardDivergedTitle"],
                     tr("git.startGuardDivergedBody", c.get("ahead"), c.get("behind")),
-                    DE["git.startGuardDivergedRecommendation"])
+                    T["git.startGuardDivergedRecommendation"])
         if st == "dirty":
-            return (DE["git.startGuardDirtyTitle"], DE["git.startGuardDirtyBody"],
-                    DE["git.startGuardDirtyRecommendation"])
+            return (T["git.startGuardDirtyTitle"], T["git.startGuardDirtyBody"],
+                    T["git.startGuardDirtyRecommendation"])
         if st == "remote_no_upstream":
-            return (DE["git.startGuardNoUpstreamTitle"],
+            return (T["git.startGuardNoUpstreamTitle"],
                     tr("git.startGuardNoUpstreamBody", c.get("local_branch") or "?"), "")
-        return (DE["git.startGuardErrorTitle"],
+        return (T["git.startGuardErrorTitle"],
                 tr("git.startGuardErrorBody", t_err(c["detail"]) if c.get("detail") else "git fetch"),
-                DE["git.startGuardErrorRecommendation"])
+                T["git.startGuardErrorRecommendation"])
 
     def _cards(self) -> list[tuple[str, str, str, str, bool]]:
         """(id, title, description, button, warn); id '' = a card without button."""
@@ -2315,29 +2281,29 @@ class GitStartGuard(ModalScreen[str]):
             out = []
             if st == "diverged":
                 if c.get("can_merge"):
-                    out.append(("merge", DE["git.guard.s2.mergeTitle"], DE["git.guard.s2.mergeDesc"],
-                                DE["git.guard.s2.mergeBtn"], False))
+                    out.append(("merge", T["git.guard.s2.mergeTitle"], T["git.guard.s2.mergeDesc"],
+                                T["git.guard.s2.mergeBtn"], False))
                 else:
-                    out.append(("", DE["git.guard.s2.mergeTitle"],
+                    out.append(("", T["git.guard.s2.mergeTitle"],
                                 tr("git.guard.s2.mergeBlocked", ", ".join(c.get("merge_overlap") or [])),
                                 "", True))
             if st == "dirty":
                 if c.get("dirty_tracked") is not False:
-                    out.append(("discard", DE["git.guard.s2.discardTitle"],
-                                DE["git.guard.s2.discardDesc"], DE["git.guard.s2.discardBtn"], False))
-                out.append(("commit", DE["git.guard.s2.commitTitle"], DE["git.guard.s2.commitDesc"],
-                            DE["git.guard.s2.commitBtn"], False))
+                    out.append(("discard", T["git.guard.s2.discardTitle"],
+                                T["git.guard.s2.discardDesc"], T["git.guard.s2.discardBtn"], False))
+                out.append(("commit", T["git.guard.s2.commitTitle"], T["git.guard.s2.commitDesc"],
+                            T["git.guard.s2.commitBtn"], False))
             else:
-                desc = DE["git.guard.s2.fetchDesc"] + (
+                desc = T["git.guard.s2.fetchDesc"] + (
                     " " + tr("git.guard.s2.fetchWarnAhead", c.get("ahead")) if ahead else "")
-                out.append(("fetch", DE["git.guard.s2.fetchTitle"], desc,
-                            DE["git.guard.s2.fetchBtn"], ahead))
-            out.append(("send", DE["git.guard.s2.sendTitle"], DE["git.guard.s2.sendDesc"],
-                        DE["git.guard.s2.sendBtn"], True))
+                out.append(("fetch", T["git.guard.s2.fetchTitle"], desc,
+                            T["git.guard.s2.fetchBtn"], ahead))
+            out.append(("send", T["git.guard.s2.sendTitle"], T["git.guard.s2.sendDesc"],
+                        T["git.guard.s2.sendBtn"], True))
             return out
         if st == "remote_no_upstream":
-            return [("fetch-connect", DE["git.guard.noUpstream.fetchTitle"],
-                     DE["git.guard.noUpstream.fetchDesc"], DE["git.guard.noUpstream.fetchBtn"], False)]
+            return [("fetch-connect", T["git.guard.noUpstream.fetchTitle"],
+                     T["git.guard.noUpstream.fetchDesc"], T["git.guard.noUpstream.fetchBtn"], False)]
         return []
 
     def _status(self) -> list[str]:
@@ -2347,13 +2313,13 @@ class GitStartGuard(ModalScreen[str]):
         if ll or lr:
             def last(label, branch, info):
                 body = gsi_commit(info) if info and info.get("hash") else \
-                    f"[$text-muted]{escape_markup(DE['git.guard.status.noCommit'])}[/]"
+                    f"[$text-muted]{escape_markup(T['git.guard.status.noCommit'])}[/]"
                 return f"{escape_markup(label)} [$accent]{escape_markup(branch)}[/] {body}"
             if ll and lr and ll.get("hash") == lr.get("hash"):
-                parts.append(last(DE["git.guard.status.bothSame"], c.get("local_branch") or "?", ll))
+                parts.append(last(T["git.guard.status.bothSame"], c.get("local_branch") or "?", ll))
             else:
-                parts.append(last(DE["git.guard.status.remote"], c.get("remote_branch") or "?", lr) + "\n"
-                             + last(DE["git.guard.status.local"], c.get("local_branch") or "?", ll))
+                parts.append(last(T["git.guard.status.remote"], c.get("remote_branch") or "?", lr) + "\n"
+                             + last(T["git.guard.status.local"], c.get("local_branch") or "?", ll))
         if c.get("behind_commits"):
             parts.append(f"[$warning][b]{escape_markup(tr('git.guard.status.remoteNew', c.get('behind')))}[/b][/]\n"
                          + "\n".join(gsi_commit(x) for x in c["behind_commits"]))
@@ -2363,17 +2329,17 @@ class GitStartGuard(ModalScreen[str]):
         if c.get("dirty_files"):
             def label(st):
                 if st == "D":
-                    return "$error", DE["git.guard.file.deleted"]
+                    return "$error", T["git.guard.file.deleted"]
                 if st in ("A", "??"):
-                    return "$success", DE["git.guard.file.new"]
+                    return "$success", T["git.guard.file.new"]
                 if st.startswith("R"):
-                    return "$accent", DE["git.guard.file.renamed"]
-                return "$warning", DE["git.guard.file.modified"]
+                    return "$accent", T["git.guard.file.renamed"]
+                return "$warning", T["git.guard.file.modified"]
             rows = []
             for f in c["dirty_files"]:
                 col, lab = label(f.get("status") or "")
                 rows.append(f"[{col}]{escape_markup(lab)}[/] {escape_markup(f.get('path') or '')}")
-            parts.append(f"[b]{escape_markup(DE['git.guard.status.uncommitted'])}[/b]\n" + "\n".join(rows))
+            parts.append(f"[b]{escape_markup(T['git.guard.status.uncommitted'])}[/b]\n" + "\n".join(rows))
         return parts
 
     def compose(self) -> ComposeResult:
@@ -2400,13 +2366,13 @@ class GitStartGuard(ModalScreen[str]):
             yield Static("", id="gg-err")
             with Horizontal(classes="dialog-buttons"):
                 if s2:
-                    yield Button(DE["git.guard.s2.abort"], id="abort")
+                    yield Button(T["git.guard.s2.abort"], id="abort")
                 else:
-                    yield Button(DE["git.startGuardCancel"], id="abort")
+                    yield Button(T["git.startGuardCancel"], id="abort")
                     if st == "remote_no_upstream":
-                        yield Button(DE["git.guard.noUpstream.keepLocal"], id="open")
+                        yield Button(T["git.guard.noUpstream.keepLocal"], id="open")
                     else:
-                        yield Button(DE["git.startGuardProceed"], id="open")
+                        yield Button(T["git.startGuardProceed"], id="open")
 
     def on_mount(self) -> None:
         self.query_one("#gg-err").display = False
@@ -2451,14 +2417,14 @@ class GitStartGuard(ModalScreen[str]):
         if cid in ("commit", "discard"):
             d = c.request("POST", "/api/git/commit" if cid == "commit" else "/api/git/discard-local")
             if not d.get("success"):
-                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else T["toast.error"], label)
                 return
             self.dismiss("reload")
             return
         if cid == "fetch":
             d = c.request("POST", "/api/git/reset-hard", timeout=300)
             if not d.get("success"):
-                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else T["toast.error"], label)
                 return
             c.request("POST", "/api/git/pull", timeout=300)
             self.dismiss("reload")
@@ -2466,15 +2432,15 @@ class GitStartGuard(ModalScreen[str]):
         if cid == "fetch-connect":
             d = c.request("POST", "/api/git/fetch-remote", timeout=300)
             if not d.get("success"):
-                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else T["toast.error"], label)
                 return
             b = c.request("GET", "/api/git/remote-branches")
             if not b.get("success"):
-                self._fail(btn, t_err(b.get("message")) if b.get("message") else DE["toast.error"], label)
+                self._fail(btn, t_err(b.get("message")) if b.get("message") else T["toast.error"], label)
                 return
             branches = b.get("branches") or []
             if not branches:
-                self._fail(btn, DE["git.guard.noUpstream.noBranches"], label)
+                self._fail(btn, T["git.guard.noUpstream.noBranches"], label)
                 return
             if len(branches) == 1:
                 target = branches[0]
@@ -2488,11 +2454,11 @@ class GitStartGuard(ModalScreen[str]):
             local = self.check.get("local_branch") or ""
             remote = target[target.find("/") + 1:]
             rename = bool(local) and remote != local and bool(await self.app.push_screen_wait(
-                Dialog(DE["git.branchRenameTitle"], escape_markup(tr("git.branchRenameAsk", local, remote)),
-                       ok=DE["git.branchRenameYes"])))
+                Dialog(T["git.branchRenameTitle"], escape_markup(tr("git.branchRenameAsk", local, remote)),
+                       ok=T["git.branchRenameYes"])))
             d = c.request("POST", "/api/git/set-upstream", {"branch": target, "rename": rename})
             if not d.get("success"):
-                self._fail(btn, t_err(d.get("message")) if d.get("message") else DE["toast.error"], label)
+                self._fail(btn, t_err(d.get("message")) if d.get("message") else T["toast.error"], label)
                 return
             self.dismiss("retry")
             return
@@ -2501,7 +2467,7 @@ class GitStartGuard(ModalScreen[str]):
         if d.get("success"):
             self.dismiss("reload")
         elif d.get("error_code") == "REMOTE_CHANGED":
-            self.app.notify(DE["git.pushErr.REMOTE_CHANGED"], severity="warning")
+            self.app.notify(T["git.pushErr.REMOTE_CHANGED"], severity="warning")
             self.dismiss("retry")
         else:
             self._fail(btn, tr(err_keys["send"], t_err(d["message"]) if d.get("message") else ""), label)
@@ -2517,13 +2483,13 @@ class BranchPicker(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Label(DE["git.branchPickTitle"], classes="dialog-title")
+            yield Label(T["git.branchPickTitle"], classes="dialog-title")
             yield Static(escape_markup(tr("git.branchPickBody", self.local or "?")), classes="dialog-body")
             yield Select([(b[b.find("/") + 1:], b) for b in self.branches], allow_blank=False,
                          value=self.branches[0], id="bp-sel")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["unsaved.cancel"], id="cancel")
-                yield Button(DE["git.branchPickConfirm"], id="ok", variant="primary")
+                yield Button(T["unsaved.cancel"], id="cancel")
+                yield Button(T["git.branchPickConfirm"], id="ok", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(self.query_one("#bp-sel", Select).value if event.button.id == "ok" else None)
@@ -2540,9 +2506,9 @@ class Aborted(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="ab-box"):
-            yield Static(escape_markup(DE["git.aborted.info"]), id="ab-text")
+            yield Static(escape_markup(T["git.aborted.info"]), id="ab-text")
             with Horizontal(classes="dialog-buttons"):
-                yield Button("F5 " + DE["header.cfgMgr"], id="tools")
+                yield Button("F5 " + T["header.cfgMgr"], id="tools")
                 yield Button("F10 Beenden", id="quit", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -2563,7 +2529,7 @@ def hygiene_line(item: dict) -> str:
     i = item.get("id")
     if i == "gitignore":
         return tr("git.hygiene.gitignoreIncomplete", len(item.get("missing") or [])) \
-            if item.get("exists") else DE["git.hygiene.gitignoreMissing"]
+            if item.get("exists") else T["git.hygiene.gitignoreMissing"]
     if i == "old_log":
         return tr("git.hygiene.oldLogTracked" if item.get("tracked") else "git.hygiene.oldLog",
                   item.get("size_mb"))
@@ -2585,15 +2551,15 @@ class Hygiene(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.hygiene.title"], classes="dialog-title")
+            yield Label(T["git.hygiene.title"], classes="dialog-title")
             with VerticalScroll(id="hy-body"):
-                yield Static(escape_markup(DE["git.hygiene.body"]), classes="dialog-body")
+                yield Static(escape_markup(T["git.hygiene.body"]), classes="dialog-body")
                 yield Static("\n".join("• " + escape_markup(hygiene_line(i)) for i in self.items),
                              classes="vr-card")
             yield Static("", id="hy-err")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["git.hygiene.later"], id="later")
-                yield Button(DE["git.hygiene.fix"], id="fix", variant="primary")
+                yield Button(T["git.hygiene.later"], id="later")
+                yield Button(T["git.hygiene.fix"], id="fix", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#hy-err").display = False
@@ -2611,7 +2577,7 @@ class Hygiene(ModalScreen[bool]):
             d = self.client.request("POST", "/api/git/hygiene/fix", {"actions": auto})
             if not d.get("success"):
                 w = self.query_one("#hy-err", Static)
-                w.update(f"[$error]{escape_markup(t_err(', '.join(d.get('failed') or [])) or DE['toast.error'])}[/]")
+                w.update(f"[$error]{escape_markup(t_err(', '.join(d.get('failed') or [])) or T['toast.error'])}[/]")
                 w.display = True
                 return
         self.dismiss(True)
@@ -2632,29 +2598,29 @@ class LargeFiles(ModalScreen[dict | None]):
     def compose(self) -> ComposeResult:
         mb = lambda b: f"{b / (1024 * 1024):.0f}"     # noqa: E731
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.large.title"], classes="dialog-title")
+            yield Label(T["git.large.title"], classes="dialog-title")
             with VerticalScroll(id="lf-body"):
                 yield Static(escape_markup(tr("git.large.body", self.rep.get("limit_mb"))), classes="dialog-body")
                 for i, f in enumerate(self.fixable):
                     with Horizontal(classes="rbo-row"):
                         yield Switch(value=True, id=f"lf-{i}")
                         yield Static(f"{escape_markup(f['path'])} [$text-muted]· {mb(f['size'])} MB · "
-                                     f"{escape_markup(DE['git.large.whereDisk' if f['where'] == 'worktree' else 'git.large.whereLocal'])}[/]",
+                                     f"{escape_markup(T['git.large.whereDisk' if f['where'] == 'worktree' else 'git.large.whereLocal'])}[/]",
                                      classes="rbo-label")
                 if self.fixable:
                     with Horizontal(classes="rbo-row"):
                         yield Switch(value=False, id="lf-delete")
-                        yield Static(escape_markup(DE["git.large.deleteFromDisk"]), classes="rbo-label")
+                        yield Static(escape_markup(T["git.large.deleteFromDisk"]), classes="rbo-label")
                 if self.rep.get("published"):
-                    yield Static(escape_markup(DE["git.large.publishedNote"]), classes="dialog-body")
+                    yield Static(escape_markup(T["git.large.publishedNote"]), classes="dialog-body")
                     yield Static("\n".join(f"[$text-muted]{escape_markup(p)} · {mb(z)} MB · "
-                                           f"{escape_markup(DE['git.large.wherePublished'])}[/]"
+                                           f"{escape_markup(T['git.large.wherePublished'])}[/]"
                                            for p, z in self.rep["published"]), classes="vr-card")
             yield Static("", id="lf-err")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["git.large.cancel"], id="cancel")
+                yield Button(T["git.large.cancel"], id="cancel")
                 if self.fixable:
-                    yield Button(DE["git.upkeep.apply"], id="ok", variant="primary")
+                    yield Button(T["git.upkeep.apply"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#lf-err").display = False
@@ -2677,7 +2643,7 @@ class LargeFiles(ModalScreen[dict | None]):
                                 timeout=300)
         if not d.get("success"):
             w = self.query_one("#lf-err", Static)
-            w.update(f"[$error]{escape_markup(t_err(d.get('message')) or DE['toast.error'])}[/]")
+            w.update(f"[$error]{escape_markup(t_err(d.get('message')) or T['toast.error'])}[/]")
             w.display = True
             event.button.disabled = False
             return
@@ -2707,21 +2673,21 @@ class CleanupResult(ModalScreen[None]):
         if d.get("backup_branch"):
             lines.append("\n" + tr("git.large.backupNote", d["backup_branch"]))
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.large.resultTitle"], classes="dialog-title")
+            yield Label(T["git.large.resultTitle"], classes="dialog-title")
             yield Static(escape_markup("\n".join(lines)), classes="dialog-body")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["git.large.keepBackup"] if d.get("backup_branch") else "OK", id="keep")
+                yield Button(T["git.large.keepBackup"] if d.get("backup_branch") else "OK", id="keep")
                 if d.get("backup_branch"):
-                    yield Button(DE["git.large.dropBackup"], id="drop", variant="primary")
+                    yield Button(T["git.large.dropBackup"], id="drop", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "drop":
             r = self.client.request("POST", "/api/git/backup-branch/drop",
                                     {"branch": self.data["backup_branch"]})
             if r.get("success"):
-                self.app.notify(DE["git.large.dropped"])
+                self.app.notify(T["git.large.dropped"])
             else:
-                self.app.notify(t_err(r.get("message")) or DE["toast.error"], severity="error")
+                self.app.notify(t_err(r.get("message")) or T["toast.error"], severity="error")
         self.dismiss(None)
 
 
@@ -2745,7 +2711,7 @@ class HardwareCheck(ModalScreen[dict | None]):
         for verdict, key, col in (("match", "hw.gMatch", "$success"), ("mismatch", "hw.gMismatch", "$error"),
                                   ("unknown", "hw.gUnknown", "$text-muted")):
             hits = [f for f in self.data.get("files") or [] if f.get("verdict") == verdict]
-            out.append(f"[{col}][b]{escape_markup(DE[key])}[/b][/]\n" +
+            out.append(f"[{col}][b]{escape_markup(T[key])}[/b][/]\n" +
                        ("\n".join("  " + escape_markup(f.get("path") or "") for f in hits) if hits else "  –"))
         return "\n".join(out)
 
@@ -2778,56 +2744,56 @@ class HardwareCheck(ModalScreen[dict | None]):
         known = {e.get("host") for e in self.targets if e.get("host")}
         suggest = d.get("this_host") if d.get("this_host") and d.get("this_host") not in known else ""
         with Vertical(classes="dialog wide"):
-            yield Label(DE["hw.title"], classes="dialog-title")
+            yield Label(T["hw.title"], classes="dialog-title")
             with VerticalScroll(id="hw-body"):
                 yield Static(escape_markup(intro), classes="dialog-body")
                 yield Static(self._groups(), classes="vr-card")
                 details = self._details()
                 if details:
-                    with Collapsible(title=DE["hw.details"], collapsed=True):
+                    with Collapsible(title=T["hw.details"], collapsed=True):
                         yield Static(details)
-                yield Static(f"[b]{escape_markup(DE['hw.warning'])}[/b]", classes="dialog-body")
+                yield Static(f"[b]{escape_markup(T['hw.warning'])}[/b]", classes="dialog-body")
                 if self.dead:
-                    yield Static(f"[$error]{escape_markup(DE['hw.noSource'])}[/]", classes="dialog-body")
+                    yield Static(f"[$error]{escape_markup(T['hw.noSource'])}[/]", classes="dialog-body")
                 else:
                     if len(self.targets) > 1 or can_add:
                         opts = []
                         for i, e in enumerate(self.targets):
                             bits = []
                             if e.get("is_this_host"):
-                                bits.append(DE["hw.thisHost"])
+                                bits.append(T["hw.thisHost"])
                             if not e.get("exists"):
-                                bits.append(DE["hw.targetNew"])
+                                bits.append(T["hw.targetNew"])
                             opts.append((e.get("path", "") + (f"  —  {', '.join(bits)}" if bits else ""), f"t{i}"))
                         if can_add:
-                            opts.append((DE["hw.newHost"], HW_NEW))
-                        yield Static(escape_markup(DE["hw.pickLabel"]))
-                        yield Select(opts, prompt=DE["hw.choose"], id="hw-host")
+                            opts.append((T["hw.newHost"], HW_NEW))
+                        yield Static(escape_markup(T["hw.pickLabel"]))
+                        yield Select(opts, prompt=T["hw.choose"], id="hw-host")
                         with Vertical(id="hw-new-row"):
                             yield Input(value=suggest, max_length=40,
-                                        placeholder=DE["fl.hosts.addPlaceholder"], id="hw-new-name")
-                            yield Static(f"[$text-muted]{escape_markup(DE['hw.newHostHint'])}[/]")
-                    src = [(DE["hw.keepFile"], HW_KEEP)]
+                                        placeholder=T["fl.hosts.addPlaceholder"], id="hw-new-name")
+                            yield Static(f"[$text-muted]{escape_markup(T['hw.newHostHint'])}[/]")
+                    src = [(T["hw.keepFile"], HW_KEEP)]
                     self.disabled_src = set()
                     for s_ in d.get("sources") or []:
-                        bits = [{"match": DE["hw.vMatch"], "mismatch": DE["hw.vMismatch"],
-                                 "unknown": DE["hw.vUnknown"]}.get(s_.get("verdict"), "")]
+                        bits = [{"match": T["hw.vMatch"], "mismatch": T["hw.vMismatch"],
+                                 "unknown": T["hw.vUnknown"]}.get(s_.get("verdict"), "")]
                         if s_.get("kind") == "stash":
-                            bits.insert(0, DE["hw.srcStash"])
+                            bits.insert(0, T["hw.srcStash"])
                         if s_.get("host"):
                             bits.insert(0, s_["host"])
                         lab = f"{s_.get('label')}  —  {', '.join(b for b in bits if b)}"
                         if not s_.get("usable"):
                             self.disabled_src.add(s_.get("id"))
                         src.append((lab, s_.get("id")))
-                    yield Static(escape_markup(DE["hw.sourceLabel"]))
-                    yield Select(src, prompt=DE["hw.choose"], id="hw-source")
+                    yield Static(escape_markup(T["hw.sourceLabel"]))
+                    yield Select(src, prompt=T["hw.choose"], id="hw-source")
             yield Static("", id="hw-err")
             with Horizontal(classes="dialog-buttons"):
                 if self.dead:
-                    yield Button(DE["hw.close"], id="close", variant="primary")
+                    yield Button(T["hw.close"], id="close", variant="primary")
                 else:
-                    yield Button(DE["hw.useLocal"], id="apply", variant="primary", disabled=True)
+                    yield Button(T["hw.useLocal"], id="apply", variant="primary", disabled=True)
 
     def on_mount(self) -> None:
         self.query_one("#hw-err").display = False
@@ -2879,7 +2845,7 @@ class HardwareCheck(ModalScreen[dict | None]):
         if tgt and tgt.get("isNew") and tgt["host"] not in self.added:
             r = self.client.request("POST", "/api/flake/host/add", {"name": tgt["host"]})
             if r.get("error") == "ERR_HOST_EXISTS":
-                err = DE["fl.hosts.errExists"]
+                err = T["fl.hosts.errExists"]
             elif r.get("error"):
                 err = t_err(r["error"])
             else:
@@ -2918,41 +2884,41 @@ class ConfigManager(ModalScreen[tuple | None]):
             i = self.configs.index(e)
             label = f"[b]{escape_markup(e.get('name') or '')}[/b]"
             if e.get("active"):
-                label += f" [reverse $accent] {escape_markup(DE['cfgmgr.isOpen'])} [/]"
+                label += f" [reverse $accent] {escape_markup(T['cfgmgr.isOpen'])} [/]"
             label += f"\n[$text-muted]{escape_markup(e.get('path') or '')}[/]"
             if not e.get("exists"):
-                label += f"\n[$error]{escape_markup(DE['cfgmgr.missing'])}[/]"
+                label += f"\n[$error]{escape_markup(T['cfgmgr.missing'])}[/]"
             with Horizontal(classes="lg-row" + (" cm-active" if e.get("active") else "")):
                 yield Static(label, classes="lg-what")
                 if not e.get("active") and e.get("exists"):
-                    yield Button(DE["cfgmgr.open"], id=f"open-{i}", classes="small", variant="primary")
+                    yield Button(T["cfgmgr.open"], id=f"open-{i}", classes="small", variant="primary")
                 if e.get("active") and not e.get("own") and e.get("exists"):
-                    yield Button(DE["cfgmgr.makeOwn"], id=f"own-{i}", classes="small")
+                    yield Button(T["cfgmgr.makeOwn"], id=f"own-{i}", classes="small")
                 if not e.get("active") and not e.get("own"):
-                    yield Button(DE["cfgmgr.remove"], id=f"remove-{i}", classes="small", variant="error")
+                    yield Button(T["cfgmgr.remove"], id=f"remove-{i}", classes="small", variant="error")
 
     def compose(self) -> ComposeResult:
         own = [e for e in self.configs if e.get("own")]
         others = [e for e in self.configs if not e.get("own")]
         with Vertical(classes="dialog wide"):
-            yield Label(DE["cfgmgr.title"], classes="dialog-title")
+            yield Label(T["cfgmgr.title"], classes="dialog-title")
             with VerticalScroll(id="cm-body"):
-                yield Static(f"[b $accent]{escape_markup(DE['cfgmgr.ownHead'])}[/]\n"
-                             f"[$text-muted]ⓘ {escape_markup(DE['cfgmgr.ownInfo'])}[/]")
+                yield Static(f"[b $accent]{escape_markup(T['cfgmgr.ownHead'])}[/]\n"
+                             f"[$text-muted]ⓘ {escape_markup(T['cfgmgr.ownInfo'])}[/]")
                 with Vertical(classes="vr-card cm-own"):
                     if own:
                         yield from self._rows(own)
                     else:
-                        yield Static(escape_markup(DE["cfgmgr.noOwn"]), classes="hint")
-                yield Static(f"[b $accent]{escape_markup(DE['cfgmgr.otherHead'])}[/]\n"
-                             f"[$text-muted]ⓘ {escape_markup(DE['cfgmgr.otherInfo'])}[/]")
+                        yield Static(escape_markup(T["cfgmgr.noOwn"]), classes="hint")
+                yield Static(f"[b $accent]{escape_markup(T['cfgmgr.otherHead'])}[/]\n"
+                             f"[$text-muted]ⓘ {escape_markup(T['cfgmgr.otherInfo'])}[/]")
                 if others:
                     yield from self._rows(others)
                 else:
-                    yield Static(escape_markup(DE["cfgmgr.noOther"]), classes="hint")
+                    yield Static(escape_markup(T["cfgmgr.noOther"]), classes="hint")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.close"], id="close")
-                yield Button(DE["cfgmgr.add"], id="add", variant="primary")
+                yield Button(T["dialog.close"], id="close")
+                yield Button(T["cfgmgr.add"], id="add", variant="primary")
 
     def on_mount(self) -> None:
         fit_scroll(self, "#cm-body")
@@ -2979,12 +2945,12 @@ LEFT_KINDS = ("link_out", "link_breaks", "nix_path", "path_breaks", "hardlink")
 
 def left_out_text(left: list) -> str:
     """core.js leftOutNode: the intro, then one block per kind."""
-    out = [escape_markup(DE["leftOut.intro"])]
+    out = [escape_markup(T["leftOut.intro"])]
     for kind in LEFT_KINDS:
         rows = [x for x in left if x.get("kind") == kind]
         if not rows:
             continue
-        out.append("\n" + escape_markup(DE[f"leftOut.kind.{kind}"]))
+        out.append("\n" + escape_markup(T[f"leftOut.kind.{kind}"]))
         for x in rows:
             line = escape_markup(x.get("file") or "")
             if x.get("line"):
@@ -3004,7 +2970,7 @@ class DirBrowser(ModalScreen[str | None]):
                  ok: str = "") -> None:
         super().__init__()
         self.client, self.start, self.new_hint = client, start, new_hint
-        self.t, self.ok = title or DE["dirbrowser.title"], ok or DE["dirbrowser.select"]
+        self.t, self.ok = title or T["dirbrowser.title"], ok or T["dirbrowser.select"]
         self.path = ""
 
     def compose(self) -> ComposeResult:
@@ -3013,9 +2979,9 @@ class DirBrowser(ModalScreen[str | None]):
             yield Static("", id="db-path")
             yield OptionList(id="db-list")
             if self.new_hint:
-                yield Static(f"[$text-muted]{escape_markup(DE['dirbrowser.newHint'])}[/]")
+                yield Static(f"[$text-muted]{escape_markup(T['dirbrowser.newHint'])}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dirbrowser.cancel"], id="cancel")
+                yield Button(T["dirbrowser.cancel"], id="cancel")
                 yield Button(self.ok, id="ok", variant="primary")
 
     def on_mount(self) -> None:
@@ -3065,24 +3031,30 @@ class Setup(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="su-box"):
+            if not self.add_other:
+                # index.html #setup-lang-flags (core.js initLangSwitcher)
+                with Horizontal(id="su-flags"):
+                    for code in _lang.available():
+                        yield Button(f"{_lang.FLAGS.get(code, '')} {code.upper()}", id=f"lang-{code}",
+                                     classes="small", variant="primary" if code == LANG else "default")
             yield Static(f"[b {LOGO}]NiCo[/]", id="su-logo")
-            yield Label(DE["setup.title"], classes="dialog-title")
-            yield Static(html_text(DE["setup.intro"]), classes="dialog-body")
-            yield Static(escape_markup(DE["setup.dirLabel"]))
+            yield Label(T["setup.title"], classes="dialog-title")
+            yield Static(html_text(T["setup.intro"]), classes="dialog-body")
+            yield Static(escape_markup(T["setup.dirLabel"]))
             with Horizontal(id="su-row"):
                 yield Input(value="" if self.add_other else str(pathlib.Path.home() / "nixos-config"),
                             id="su-dir")
                 yield Button("…", id="browse", classes="small")
-            yield Static(f"[$text-muted]{escape_markup(DE['setup.dirHint'])}[/]")
+            yield Static(f"[$text-muted]{escape_markup(T['setup.dirHint'])}[/]")
             if self.add_other:
-                yield Static(f"[$accent]{escape_markup(DE['cfgmgr.addHintOwn' if self.as_own else 'cfgmgr.addHint'])}[/]")
+                yield Static(f"[$accent]{escape_markup(T['cfgmgr.addHintOwn' if self.as_own else 'cfgmgr.addHint'])}[/]")
             yield Static("", id="su-err")
             with Horizontal(classes="dialog-buttons"):
                 if self.add_other:
-                    yield Button(DE["dialog.cancel"], id="cancel")
+                    yield Button(T["dialog.cancel"], id="cancel")
                 else:
                     yield Button("F10 Beenden", id="quit")
-                yield Button(DE["setup.btn"], id="go", variant="primary")
+                yield Button(T["setup.btn"], id="go", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#su-err").display = False
@@ -3098,7 +3070,9 @@ class Setup(Screen):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id
-        if bid == "browse":
+        if bid.startswith("lang-"):
+            self.app.run_worker(self.app._set_lang(bid[5:]))
+        elif bid == "browse":
             cur = self.query_one("#su-dir", Input).value.strip()
 
             def took(path):
@@ -3131,14 +3105,14 @@ class ImportMode(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["importMode.title"], classes="dialog-title")
+            yield Label(T["importMode.title"], classes="dialog-title")
             with VerticalScroll(id="im-body"):
-                yield Static(escape_markup(DE["importMode.info"]), classes="dialog-body")
+                yield Static(escape_markup(T["importMode.info"]), classes="dialog-body")
             with Vertical(id="im-buttons"):
-                yield Button(DE["importMode.panel"], id="m-p")
-                yield Button(DE["importMode.raw"], id="m-r", variant="primary")
-                yield Button(DE["importMode.pro"], id="m-x")
-                yield Button(DE["unsaved.cancel"], id="m-")
+                yield Button(T["importMode.panel"], id="m-p")
+                yield Button(T["importMode.raw"], id="m-r", variant="primary")
+                yield Button(T["importMode.pro"], id="m-x")
+                yield Button(T["unsaved.cancel"], id="m-")
 
     def on_mount(self) -> None:
         fit_scroll(self, "#im-body")
@@ -3173,7 +3147,7 @@ class ZipPicker(DirBrowser):
 
     def __init__(self, client, start: str, title: str, kind: str = "zip") -> None:
         self.kind = kind            # zip or json: which files show
-        super().__init__(client, start, title=title, ok=DE["dirbrowser.select"])
+        super().__init__(client, start, title=title, ok=T["dirbrowser.select"])
         self.file = ""
 
     def _load(self, path: str) -> None:
@@ -3240,10 +3214,10 @@ class RepoAddress(Vertical):
         elif self.url:
             plat, own = "custom", self.url
         yield Select([("GitHub", "github"), ("GitLab", "gitlab"), ("Codeberg", "codeberg"),
-                      (DE["git.setRemoteCustomOption"], "custom")], value=plat,
+                      (T["git.setRemoteCustomOption"], "custom")], value=plat,
                      allow_blank=False, id="ra-platform")
         with Horizontal(id="ra-fields"):
-            yield Input(user, placeholder=DE["git.setRemoteUserPlaceholder"], id="ra-user")
+            yield Input(user, placeholder=T["git.setRemoteUserPlaceholder"], id="ra-user")
             yield Static(" / ", classes="ra-slash")
             yield Input(repo, placeholder="nixos-config", id="ra-repo")
         yield Input(own, placeholder="git@github.com:user/nixos-config.git", id="ra-url")
@@ -3288,16 +3262,16 @@ class GitImportAddress(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["import.gitTitle"], classes="dialog-title")
-            yield Static(escape_markup(DE["import.gitHint"]) +
-                         f"\n[$text-muted]{escape_markup(DE['git.sshHelpLink'])}: Hilfe 5.5 · "
-                         f"{escape_markup(DE['info.helpLink'])} Hilfe 5.6[/]", classes="dialog-body")
+            yield Label(T["import.gitTitle"], classes="dialog-title")
+            yield Static(escape_markup(T["import.gitHint"]) +
+                         f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: Hilfe 5.5 · "
+                         f"{escape_markup(T['info.helpLink'])} Hilfe 5.6[/]", classes="dialog-body")
             yield RepoAddress(self.url, id="gi-addr")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]", id="gi-err")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["admin.zipCancel"], id="cancel")
-                yield Button(DE["git.setRemoteRetry" if self.failed else "import.gitCheckBtn"],
+                yield Button(T["admin.zipCancel"], id="cancel")
+                yield Button(T["git.setRemoteRetry" if self.failed else "import.gitCheckBtn"],
                              id="ok", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -3328,22 +3302,22 @@ class ImportSources(ModalScreen[str | None]):
                  ("zip", "import.srcZip", "import.srcZipInfo", "admin.zipImport"),
                  ("git", "import.srcGit", "import.srcGitInfo", "import.gitBtn")]
         with Vertical(classes="dialog wide"):
-            yield Label(DE["import.title"], classes="dialog-title")
+            yield Label(T["import.title"], classes="dialog-title")
             with VerticalScroll(id="is-body"):
-                yield Static(escape_markup(DE["import.introAsk"]), id="is-intro", classes="dialog-body")
+                yield Static(escape_markup(T["import.introAsk"]), id="is-intro", classes="dialog-body")
                 yield Static("", id="is-details", classes="vr-card")
                 for rid, lab, info, btn in rows:
                     with Horizontal(classes="lg-row"):
-                        yield Static(f"[b]{escape_markup(DE[lab])}[/b]\n[$text-muted]ⓘ {escape_markup(DE[info])}[/]",
+                        yield Static(f"[b]{escape_markup(T[lab])}[/b]\n[$text-muted]ⓘ {escape_markup(T[info])}[/]",
                                      classes="lg-what")
                         if rid == "etc":
-                            yield Button(DE["import.apply"], id="src-etc-apply", classes="small",
+                            yield Button(T["import.apply"], id="src-etc-apply", classes="small",
                                          variant="primary")
-                        yield Button(DE[btn], id=f"src-{rid}", classes="small",
+                        yield Button(T[btn], id=f"src-{rid}", classes="small",
                                      variant="primary" if rid == "etc" else "default",
                                      disabled=rid == "git" and not self.git_ok)
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["import.skip"], id="skip")
+                yield Button(T["import.skip"], id="skip")
 
     def on_mount(self) -> None:
         self.query_one("#is-details").display = False
@@ -3382,15 +3356,15 @@ class ImportSources(ModalScreen[str | None]):
             if not pv.get("error"):
                 rec = pv.get("recognized") or {}
                 if rec:
-                    parts.append(f"[b]{len(rec)}[/b] {escape_markup(DE['import.recognizedCount'])}")
+                    parts.append(f"[b]{len(rec)}[/b] {escape_markup(T['import.recognizedCount'])}")
                 if pv.get("has_hardware"):
-                    parts.append(html_text(DE["import.hwInfo"]))
+                    parts.append(html_text(T["import.hwInfo"]))
             if chk.get("config_path"):
                 intro.update(escape_markup(tr("import.introWithPath", chk["config_path"])))
             d = c.request("GET", "/api/import/source-left?path=" + urllib.parse.quote("/etc/nixos"))
             left = d.get("left") if isinstance(d.get("left"), list) else None
             if left is None:
-                parts.append(f"[$error]{escape_markup(DE['leftOut.fetchFailed'])}[/]")
+                parts.append(f"[$error]{escape_markup(T['leftOut.fetchFailed'])}[/]")
                 apply.display = False
             elif left:
                 parts.append(left_out_text(left))
@@ -3401,7 +3375,7 @@ class ImportSources(ModalScreen[str | None]):
         elif chk.get("status") == "unreadable":
             intro.update(escape_markup(tr("import.etcUnreadable", chk.get("target") or "/etc/nixos")))
         else:
-            intro.update(escape_markup(DE["import.introNoSource"]))
+            intro.update(escape_markup(T["import.introNoSource"]))
         fit_scroll(self, "#is-body")
 
 
@@ -3425,7 +3399,7 @@ class TextViewer(ModalScreen[None]):
             yield Label(self.t, classes="dialog-title")
             yield ViewerText(self.text, read_only=True, id="tv-text", soft_wrap=True)
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.close"], id="close", variant="primary")
+                yield Button(T["dialog.close"], id="close", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#tv-text", TextArea).focus()
@@ -3447,9 +3421,9 @@ class RebuildSummary(ModalScreen[None]):
 
     @staticmethod
     def _table(entries) -> str:
-        w = max([len(DE["summary.colName"])] + [len(e.get("name", "")) for e in entries]) + 2
-        v = max([len(DE["summary.colBefore"])] + [len(e.get("before") or "–") for e in entries]) + 2
-        rows = [f"[$text-muted]{DE['summary.colName']:<{w}}{DE['summary.colBefore']:<{v}}{DE['summary.colAfter']}[/]"]
+        w = max([len(T["summary.colName"])] + [len(e.get("name", "")) for e in entries]) + 2
+        v = max([len(T["summary.colBefore"])] + [len(e.get("before") or "–") for e in entries]) + 2
+        rows = [f"[$text-muted]{T['summary.colName']:<{w}}{T['summary.colBefore']:<{v}}{T['summary.colAfter']}[/]"]
         rows += [f"[b]{escape_markup(e.get('name', '')):<{w}}[/b]{escape_markup(e.get('before') or '–'):<{v}}"
                  f"{escape_markup(e.get('after') or '–')}" for e in entries]
         return "\n".join(rows)
@@ -3458,28 +3432,28 @@ class RebuildSummary(ModalScreen[None]):
         if s.get("versions"):
             v = s["versions"]
             if not v.get("mine") and not v.get("system") and not v.get("rest"):
-                yield Static(DE["summary.noVersionChange"])
+                yield Static(T["summary.noVersionChange"])
                 return
             if v.get("system"):
-                yield Static(f"[b]{escape_markup(DE['summary.system'])}[/b]", classes="rubrik")
+                yield Static(f"[b]{escape_markup(T['summary.system'])}[/b]", classes="rubrik")
                 yield Static(self._table(v["system"]))
                 if s.get("mode") != "boot" and any(
                         e.get("name") == "linux" and e.get("after") and e.get("before") != e.get("after")
                         for e in v["system"]):
-                    yield Static(DE["summary.kernelReboot"], classes="hint")
+                    yield Static(T["summary.kernelReboot"], classes="hint")
             if v.get("mine"):
-                yield Static(f"[b]{escape_markup(DE['summary.mine'])}[/b]", classes="rubrik")
+                yield Static(f"[b]{escape_markup(T['summary.mine'])}[/b]", classes="rubrik")
                 yield Static(self._table(v["mine"]))
             if v.get("rest"):
                 with Collapsible(title=tr("summary.rest", len(v["rest"])), collapsed=True):
                     yield Static(self._table(v["rest"]))
             return
         if not s.get("allowed"):
-            yield Static(DE["summary.needsRelease" if s.get("mode") == "test"
+            yield Static(T["summary.needsRelease" if s.get("mode") == "test"
                             else "summary.needsReleaseNow"], classes="hint")
             with Horizontal(classes="rs-actions", id="sum-read"):
-                yield Button(DE["hostRead.once"], id="once", classes="small")
-                yield Button(DE["hostRead.release"], id="always", classes="small")
+                yield Button(T["hostRead.once"], id="once", classes="small")
+                yield Button(T["hostRead.release"], id="always", classes="small")
 
     def compose(self) -> ComposeResult:
         s = self.s
@@ -3489,23 +3463,23 @@ class RebuildSummary(ModalScreen[None]):
             tr("summary.durHM", dur // 3600, (dur % 3600) // 60)
         built = s.get("built") or []
         with Vertical(classes="dialog wide rr-result"):
-            yield Label(DE["summary.title"], classes="dialog-title")
+            yield Label(T["summary.title"], classes="dialog-title")
             if s.get("mode") == "boot":
-                yield Static(DE["summary.boot"], classes="hint")
+                yield Static(T["summary.boot"], classes="hint")
             with VerticalScroll(id="sum-body"):
                 yield Static("\n".join([
                     tr("summary.duration", dtext),
                     tr("summary.downloaded", fmt_mb(s.get("downloaded"))),
                     tr("summary.built", len(built), ", ".join(built)) if built
-                    else DE["summary.builtNone"]]))
+                    else T["summary.builtNone"]]))
                 with Vertical(id="sum-versions"):
                     yield from self._versions(s)
                 if s.get("flatpak"):
-                    yield Static(DE["summary.flatpak"], classes="hint")
+                    yield Static(T["summary.flatpak"], classes="hint")
             yield Horizontal(Switch(value=False, id="sum-off"),
-                             Static(DE["summary.dontShow"], classes="rbo-label"), classes="rbo-row")
+                             Static(T["summary.dontShow"], classes="rbo-label"), classes="rbo-row")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.close"], id="close", variant="primary")
+                yield Button(T["dialog.close"], id="close", variant="primary")
 
     def on_resize(self) -> None:
         fit_scroll(self, "#sum-body")
@@ -3522,7 +3496,7 @@ class RebuildSummary(ModalScreen[None]):
                 try:
                     self.client.save_setting("machine", "read_host_generations", True)
                 except ApiError:
-                    self.app.notify(DE["toast.error"], severity="error")
+                    self.app.notify(T["toast.error"], severity="error")
                     return
             again = self.client.request(
                 "GET", f"/api/rebuild/summary?job={urllib.parse.quote(str(self.s.get('job_id')))}")
@@ -3531,7 +3505,7 @@ class RebuildSummary(ModalScreen[None]):
             if again.get("available"):
                 await box.mount_all(list(self._versions(again)))
             else:
-                await box.mount(Static(DE["hostRead.releasedOnce" if bid == "once"
+                await box.mount(Static(T["hostRead.releasedOnce" if bid == "once"
                                           else "hostRead.released"], classes="hint"))
             return
         self._close()
@@ -3547,47 +3521,6 @@ class RebuildSummary(ModalScreen[None]):
     def action_close(self) -> None:
         self._close()
 
-class RebuildDialog(ModalScreen[None]):
-    """Fake rebuild monitor: lines arrive one by one, Close only at the end."""
-    LINES = [
-        "$ sudo nixos-rebuild switch --flake .#nix-desktop",
-        "building the system configuration...",
-        "these 3 derivations will be built:",
-        "  /nix/store/…-nixos-system-nix-desktop-26.11.drv",
-        "copying path '/nix/store/…-firefox-146.0' from 'https://cache.nixos.org'...",
-        "building '/nix/store/…-etc.drv'...",
-        "activating the configuration...",
-        "setting up /etc...",
-        "reloading user units for martin...",
-        "Done. The new configuration is /nix/store/…-nixos-system-nix-desktop",
-    ]
-
-    def compose(self) -> ComposeResult:
-        with Vertical(classes="dialog wide"):
-            yield Label("Rebuild läuft …", id="rb-title", classes="dialog-title")
-            yield RichLog(id="rb-log", wrap=True, markup=False)
-            with Horizontal(classes="dialog-buttons"):
-                yield Button("Schließen", id="close", disabled=True)
-
-    def on_mount(self) -> None:
-        self._i = 0
-        self._timer = self.set_interval(0.5, self._next)
-
-    def _next(self) -> None:
-        if self._i < len(self.LINES):
-            self.query_one("#rb-log", RichLog).write(self.LINES[self._i])
-            self._i += 1
-            return
-        self._timer.stop()
-        self.query_one("#rb-title", Label).update("Rebuild erfolgreich")
-        btn = self.query_one("#close", Button)
-        btn.disabled = False
-        btn.focus()
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(None)
-
-
 class PackageSearch(ModalScreen[None]):
     """The web's package search (preview.js openPkgModal): type to search
     nixpkgs, Enter on a hit adds it; below, add an attr name directly."""
@@ -3602,14 +3535,14 @@ class PackageSearch(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["pkg.modalTitle"], classes="dialog-title")
-            yield Input(placeholder=DE["pkg.searchPlaceholder"], id="ps-q")
+            yield Label(T["pkg.modalTitle"], classes="dialog-title")
+            yield Input(placeholder=T["pkg.searchPlaceholder"], id="ps-q")
             yield Static("", id="ps-status")
             yield OptionList(id="ps-hits")
-            yield Label(DE["pkg.manualLabel"])
+            yield Label(T["pkg.manualLabel"])
             with Horizontal(classes="dialog-buttons"):
-                yield Input(placeholder=DE["pkg.manualPlaceholder"], id="ps-manual")
-                yield Button(DE["pkg.manualAdd"], id="ps-manual-add")
+                yield Input(placeholder=T["pkg.manualPlaceholder"], id="ps-manual")
+                yield Button(T["pkg.manualAdd"], id="ps-manual-add")
                 yield Button("Schließen", id="ps-close", variant="primary")
 
     def on_input_changed(self, event: Input.Changed) -> None:
@@ -3628,7 +3561,7 @@ class PackageSearch(ModalScreen[None]):
             hits.clear_options()
             status.update("")
             return
-        status.update(DE["pkg.searching"].replace("{0}", query))
+        status.update(T["pkg.searching"].replace("{0}", query))
         hits.clear_options()
 
         def work() -> None:
@@ -3645,21 +3578,21 @@ class PackageSearch(ModalScreen[None]):
         hits = self.query_one("#ps-hits", OptionList)
         status = self.query_one("#ps-status", Static)
         if data.get("error"):
-            status.update(DE["pkg.error"].replace("{0}", t_err(data["error"])))
+            status.update(T["pkg.error"].replace("{0}", t_err(data["error"])))
             return
         self.hits = data.get("results") or []
         if not self.hits:
-            status.update(DE["pkg.noResults"])
+            status.update(T["pkg.noResults"])
             return
-        status.update(DE["pkg.results"].replace("{0}", str(len(self.hits))) + " · "
-                      + DE["pkg.versionLocal"].replace("{0}", data.get("channel") or "unstable"))
+        status.update(T["pkg.results"].replace("{0}", str(len(self.hits))) + " · "
+                      + T["pkg.versionLocal"].replace("{0}", data.get("channel") or "unstable"))
         self._fill()
 
     def _fill(self) -> None:
         hits = self.query_one("#ps-hits", OptionList)
         hits.clear_options()
         for pkg in self.hits:
-            mark = DE["pkg.alreadyAdded"] if pkg["attr"] in self.existing else DE["pkg.add"]
+            mark = T["pkg.alreadyAdded"] if pkg["attr"] in self.existing else T["pkg.add"]
             hits.add_option(Option(f"{pkg.get('pname') or pkg['attr']} {pkg.get('version', '')}"
                                    f" – {pkg.get('description') or '–'}   [{mark}]"))
 
@@ -3705,15 +3638,15 @@ class FlakeCreate(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["flake.createTitle"], classes="dialog-title")
-            yield Label(DE["flake.createHostLabel"])
+            yield Label(T["flake.createTitle"], classes="dialog-title")
+            yield Label(T["flake.createHostLabel"])
             yield Input(self.start, id="fc-host")
-            yield Static(DE["flake.createHostHint"], classes="dialog-body")
+            yield Static(T["flake.createHostHint"], classes="dialog-body")
             yield Static(t_err("ERR_INVALID_NAME"), id="fc-error")
             yield Static("", id="fc-body", classes="dialog-body")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["unsaved.cancel"], id="cancel")
-                yield Button(DE["flake.createOk"], id="ok", variant="primary")
+                yield Button(T["unsaved.cancel"], id="cancel")
+                yield Button(T["flake.createOk"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self._sync(self.start)
@@ -3721,7 +3654,7 @@ class FlakeCreate(ModalScreen[str | None]):
     def _sync(self, value: str) -> None:
         host = value.strip()
         valid = bool(self.HOST_RE.match(host))
-        self.query_one("#fc-body", Static).update(DE["flake.createBody"].replace(
+        self.query_one("#fc-body", Static).update(T["flake.createBody"].replace(
             "{0}", f"{self.hosts_dir}/{host or '…'}").replace("{1}", host or "…"))
         self.query_one("#fc-error").display = bool(host) and not valid
         self.query_one("#ok", Button).disabled = not valid
@@ -3751,18 +3684,18 @@ class Restructure(ModalScreen[str]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["restructure.title"], classes="dialog-title")
+            yield Label(T["restructure.title"], classes="dialog-title")
             yield Static(self.path, classes="dialog-body")
             if self.outside:
-                yield Static(f"[b]{DE['restructure.outsideNote']}[/]", classes="dialog-body")
-            yield Static(DE["restructure.info"], classes="dialog-body")
+                yield Static(f"[b]{T['restructure.outsideNote']}[/]", classes="dialog-body")
+            yield Static(T["restructure.info"], classes="dialog-body")
             with VerticalScroll(id="rs-diff") as v:
                 v.display = False
                 yield Static("", id="rs-diff-text")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["restructure.okBtn"], id="ok", variant="primary")
-                yield Button(DE["outside.diffBtn"], id="diff")
-                yield Button(DE["restructure.rawStayBtn" if self.switching
+                yield Button(T["restructure.okBtn"], id="ok", variant="primary")
+                yield Button(T["outside.diffBtn"], id="diff")
+                yield Button(T["restructure.rawStayBtn" if self.switching
                                 else "restructure.rawBtn"], id="raw")
 
     def on_mount(self) -> None:
@@ -3777,7 +3710,7 @@ class Restructure(ModalScreen[str]):
                 return
             try:
                 data = self.client.restructure_diff(self.path)
-                text = diff_text(data, DE["diff.restructureNone"]) if not data.get("error") \
+                text = diff_text(data, T["diff.restructureNone"]) if not data.get("error") \
                     else t_err(data["error"])
             except ApiError as err:
                 text = t_err(err.code)
@@ -3794,7 +3727,7 @@ def diff_text(data: dict, empty: str) -> str:
     out = []
     for f in data.get("files") or []:
         if f.get("lock_updated"):
-            out += [f"[b]~ {escape(f.get('filename', ''))}[/]", DE["diff.lockUpdated"]]
+            out += [f"[b]~ {escape(f.get('filename', ''))}[/]", T["diff.lockUpdated"]]
             continue
         rel = [h for h in f.get("hunks") or [] if h.get("type") in ("added", "removed")]
         if not rel:
@@ -3806,7 +3739,7 @@ def diff_text(data: dict, empty: str) -> str:
             out.append(f"[{col}]{pre} {escape(h.get('content', ''))}[/]")
     if not data.get("files"):
         return empty
-    return "\n".join(out) if out else DE["diff.noChanges"]
+    return "\n".join(out) if out else T["diff.noChanges"]
 
 
 class OutsideText(ModalScreen[str | None]):
@@ -3820,21 +3753,21 @@ class OutsideText(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["outside.title"], classes="dialog-title")
+            yield Label(T["outside.title"], classes="dialog-title")
             yield Static(self.path, classes="dialog-body")
-            yield Static(DE["outside.infoText" if self.text_mode else "outside.info"],
+            yield Static(T["outside.infoText" if self.text_mode else "outside.info"],
                          classes="dialog-body")
             with VerticalScroll(id="os-diff") as v:
                 v.display = False
                 yield Static("", id="os-diff-text")
             with Horizontal(classes="dialog-buttons"):
                 if self.text_mode:
-                    yield Button(DE["dialog.cancel"], id="cancel")
-                    yield Button(DE["outside.discardBtn"], id="discard")
+                    yield Button(T["dialog.cancel"], id="cancel")
+                    yield Button(T["outside.discardBtn"], id="discard")
                 else:
-                    yield Button(DE["outside.reloadBtn"], id="reload")
-                yield Button(DE["outside.diffBtn"], id="diff")
-                yield Button(DE["outside.overwriteBtn"], id="overwrite", variant="primary")
+                    yield Button(T["outside.reloadBtn"], id="reload")
+                yield Button(T["outside.diffBtn"], id="diff")
+                yield Button(T["outside.overwriteBtn"], id="overwrite", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#cancel" if self.text_mode else "#reload", Button).focus()
@@ -3849,7 +3782,7 @@ class OutsideText(ModalScreen[str | None]):
             try:
                 data = self.client.outside_diff(self.path, self.base or "")
                 text = t_err(data["error"]) if data.get("error") \
-                    else diff_text(data, DE["diff.outsideNone"])
+                    else diff_text(data, T["diff.outsideNone"])
             except (ApiError, AttributeError) as err:
                 text = t_err(getattr(err, "code", None))
             self.query_one("#os-diff-text", Static).update(text)
@@ -3859,8 +3792,8 @@ class OutsideText(ModalScreen[str | None]):
             def sure(ok: bool) -> None:
                 if ok:
                     self.dismiss("discard")       # not returned: Textual would await it
-            self.app.push_screen(Dialog(DE["outside.discardBtn"], DE["outside.discardConfirm"],
-                                        ok=DE["outside.discardBtn"]), sure)
+            self.app.push_screen(Dialog(T["outside.discardBtn"], T["outside.discardConfirm"],
+                                        ok=T["outside.discardBtn"]), sure)
             return
         self.dismiss(bid)
 
@@ -3903,7 +3836,7 @@ class PickList(ModalScreen[str | None]):
             yield Label(self.t, classes="dialog-title")
             yield OptionList(*[Option(label, id=oid) for oid, label in self.rows], id="pick")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["brix.cancelBtn"], id="cancel")
+                yield Button(T["brix.cancelBtn"], id="cancel")
 
     def on_mount(self) -> None:
         self.query_one("#pick", OptionList).focus()
@@ -3930,16 +3863,16 @@ class BrickInsert(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["brix.insertTitle"], classes="dialog-title")
-            yield Static(re.sub(r"</?strong>", "", DE["brix.insertInfo"]), classes="dialog-body")
-            yield Label(DE["brix.nameLabel"])
-            yield Input(placeholder=DE["brix.namePlaceholder"], id="bi-name")
-            yield Label(DE["brix.sectionLabel"])
+            yield Label(T["brix.insertTitle"], classes="dialog-title")
+            yield Static(re.sub(r"</?strong>", "", T["brix.insertInfo"]), classes="dialog-body")
+            yield Label(T["brix.nameLabel"])
+            yield Input(placeholder=T["brix.namePlaceholder"], id="bi-name")
+            yield Label(T["brix.sectionLabel"])
             yield Select(self.sections, value="TAIL", allow_blank=False, id="bi-section")
             yield Static("", id="bi-error")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["brix.cancelBtn"], id="cancel")
-                yield Button(DE["brix.insertBtn"], id="ok", variant="primary")
+                yield Button(T["brix.cancelBtn"], id="cancel")
+                yield Button(T["brix.insertBtn"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#bi-error").display = False
@@ -3947,8 +3880,8 @@ class BrickInsert(ModalScreen[str | None]):
 
     def _go(self) -> None:
         name = self.query_one("#bi-name", Input).value.strip()
-        err = DE["brix.errNoName"] if not name else \
-            DE["brix.errInvalidName"] if not self.NAME_RE.match(name) else \
+        err = T["brix.errNoName"] if not name else \
+            T["brix.errInvalidName"] if not self.NAME_RE.match(name) else \
             self.submit(name, self.query_one("#bi-section", Select).value)
         if err is None:
             self.dismiss(name)
@@ -3992,7 +3925,7 @@ class BrickName(ModalScreen[bool]):
             yield Input(value, id="bn-value")
             yield Static("", id="bn-error")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["brix.cancelBtn"], id="cancel")
+                yield Button(T["brix.cancelBtn"], id="cancel")
                 yield Button(ok, id="ok", variant="primary")
 
     def on_mount(self) -> None:
@@ -4003,8 +3936,8 @@ class BrickName(ModalScreen[bool]):
         v = self.query_one("#bn-value", Input).value.strip()
         err = None
         if self.check_name:
-            err = DE["brix.errNoName"] if not v else \
-                DE["brix.errInvalidName"] if not BrickInsert.NAME_RE.match(v) else None
+            err = T["brix.errNoName"] if not v else \
+                T["brix.errInvalidName"] if not BrickInsert.NAME_RE.match(v) else None
         if err is None:
             err = self.submit(v)
         if err is None:
@@ -4041,19 +3974,19 @@ class BrickMove(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         codes = [c for _l, c in self.sections]
         with Vertical(classes="dialog wide"):
-            yield Label(DE["brix.moveTitle"], classes="dialog-title")
-            yield Static(DE["brix.moveInfo"], classes="dialog-body")
-            yield Label(DE["brix.moveSourceLabel"])
+            yield Label(T["brix.moveTitle"], classes="dialog-title")
+            yield Static(T["brix.moveInfo"], classes="dialog-body")
+            yield Label(T["brix.moveSourceLabel"])
             yield Static(self.source, classes="dialog-body")
-            yield Label(DE["brix.moveSectionLabel"])
+            yield Label(T["brix.moveSectionLabel"])
             yield Select(self.sections, allow_blank=False, id="bm-section",
                          value=self.section if self.section in codes else codes[-1])
-            yield Label(DE["brix.moveOrderLabel"])
-            yield Input(self.order, placeholder=DE["brix.moveOrderPlaceholder"], id="bm-order")
+            yield Label(T["brix.moveOrderLabel"])
+            yield Input(self.order, placeholder=T["brix.moveOrderPlaceholder"], id="bm-order")
             yield Static("", id="bm-error")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["brix.cancelBtn"], id="cancel")
-                yield Button(DE["brix.moveBtn"], id="ok", variant="primary")
+                yield Button(T["brix.cancelBtn"], id="cancel")
+                yield Button(T["brix.moveBtn"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#bm-error").display = False
@@ -4096,11 +4029,11 @@ class BrickEdit(ModalScreen[bool]):
         with Vertical(classes="dialog wide brick-edit"):
             yield Label(f"Nix-Brick: {self.name_}", classes="dialog-title")
             ta = TextArea(self.content, id="be-text", show_line_numbers=True, soft_wrap=False)
-            ta.placeholder = DE["brix.placeholder"]
+            ta.placeholder = T["brix.placeholder"]
             yield ta
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["brix.editCancel"], id="cancel")
-                yield Button(DE["brix.editSave"], id="ok", variant="primary")
+                yield Button(T["brix.editCancel"], id="cancel")
+                yield Button(T["brix.editSave"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#be-text", TextArea).focus()
@@ -4123,12 +4056,12 @@ class SetType(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["setType.title"], classes="dialog-title")
-            yield Static(DE["setType.hint"], classes="dialog-body")
-            yield OptionList(*[Option(f"{c}  {DE['setType.' + c]}", id=c) for c in self.TYPES],
+            yield Label(T["setType.title"], classes="dialog-title")
+            yield Static(T["setType.hint"], classes="dialog-body")
+            yield OptionList(*[Option(f"{c}  {T['setType.' + c]}", id=c) for c in self.TYPES],
                              id="st-list")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["setType.cancel"], id="cancel")
+                yield Button(T["setType.cancel"], id="cancel")
 
     def on_mount(self) -> None:
         self.query_one("#st-list", OptionList).focus()
@@ -4156,8 +4089,8 @@ class Prompt(ModalScreen[str | None]):
             yield Label(self.text)
             yield Input(self.value, id="pr-input")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.cancel"], id="cancel")
-                yield Button(DE["dialog.ok"], id="ok", variant="primary")
+                yield Button(T["dialog.cancel"], id="cancel")
+                yield Button(T["dialog.ok"], id="ok", variant="primary")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value.strip())
@@ -4180,14 +4113,14 @@ class PathChange(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.settingsChangeTitle"], classes="dialog-title")
-            yield Input(self.path, placeholder=DE["admin.settingsNewPathPlaceholder"], id="pc-path")
-            yield Static(f"[$text-muted]{escape_markup(DE['admin.settingsPathHint'])}[/]")
+            yield Label(T["admin.settingsChangeTitle"], classes="dialog-title")
+            yield Input(self.path, placeholder=T["admin.settingsNewPathPlaceholder"], id="pc-path")
+            yield Static(f"[$text-muted]{escape_markup(T['admin.settingsPathHint'])}[/]")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["admin.settingsCancelBtn"], id="cancel")
-                yield Button(DE["admin.settingsApplyBtn"], id="ok", variant="error")
+                yield Button(T["admin.settingsCancelBtn"], id="cancel")
+                yield Button(T["admin.settingsApplyBtn"], id="ok", variant="error")
 
     def on_mount(self) -> None:
         self.query_one("#pc-path", Input).focus()
@@ -4219,9 +4152,9 @@ class DirsChange(ModalScreen[dict | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.settings.dirsTitle"], classes="dialog-title")
+            yield Label(T["admin.settings.dirsTitle"], classes="dialog-title")
             for key, label, default in DIR_FIELDS:
-                yield Static(escape_markup(DE[label]))
+                yield Static(escape_markup(T[label]))
                 with Horizontal(classes="dc-row"):
                     yield Input(self.values.get(key) or default, placeholder=default, id=f"dc-{key}")
                     yield Button("…", id=f"dcb-{key}", classes="small")
@@ -4229,8 +4162,8 @@ class DirsChange(ModalScreen[dict | None]):
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["admin.settingsCancelBtn"], id="cancel")
-                yield Button(DE["admin.settings.save"], id="ok", variant="primary")
+                yield Button(T["admin.settingsCancelBtn"], id="cancel")
+                yield Button(T["admin.settings.save"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#dc-msg").display = False
@@ -4251,7 +4184,7 @@ class DirsChange(ModalScreen[dict | None]):
                     inp.value = p[len(self.base) + 1:]
                     msg.display = False
                 else:
-                    msg.update(f"[$error]{escape_markup(DE['admin.settings.dirOutside'])}[/]")
+                    msg.update(f"[$error]{escape_markup(T['admin.settings.dirOutside'])}[/]")
                     msg.display = True
             self.app.push_screen(DirBrowser(self.client, f"{self.base}/{inp.value.strip() or default}"), took)
         elif bid == "ok":
@@ -4277,17 +4210,17 @@ class SectionsSettings(ModalScreen[list | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.sections.settingsTitle"], classes="dialog-title")
-            yield Static(escape_markup(DE["admin.sections.settingsHint"]))
+            yield Label(T["admin.sections.settingsTitle"], classes="dialog-title")
+            yield Static(escape_markup(T["admin.sections.settingsHint"]))
             with VerticalScroll(id="ss-list"):
                 for code in self.ALL:
                     yield Horizontal(Label(f"{code} – {escape_markup(self.label(code))}", classes="set-label"),
                                      Switch(value=code not in self.hidden, id=f"ss-{code}"),
                                      classes="field-row")
-            yield Static(f"[$text-muted]{escape_markup(DE['admin.sections.alwaysShown'])}[/]")
+            yield Static(f"[$text-muted]{escape_markup(T['admin.sections.alwaysShown'])}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.cancel"], id="cancel")
-                yield Button(DE["admin.sections.save"], id="ok", variant="primary")
+                yield Button(T["dialog.cancel"], id="cancel")
+                yield Button(T["admin.sections.save"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         fit_scroll(self, "#ss-list")
@@ -4316,20 +4249,20 @@ class RemoteSetup(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["git.setRemoteTitle"], classes="dialog-title")
-            text = "" if self.has_url else escape_markup(DE["git.setRemoteHint"]) + "\n"
-            text += (escape_markup(DE["git.setRemoteSshFirst"]) +
-                     f"\n[$text-muted]{escape_markup(DE['git.sshHelpLink'])}: Hilfe 5.5[/]")
+            yield Label(T["git.setRemoteTitle"], classes="dialog-title")
+            text = "" if self.has_url else escape_markup(T["git.setRemoteHint"]) + "\n"
+            text += (escape_markup(T["git.setRemoteSshFirst"]) +
+                     f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: Hilfe 5.5[/]")
             yield Static(text, classes="dialog-body")
             yield RepoAddress(self.url, id="gi-addr")
-            yield Static(f"[$text-muted]{escape_markup(DE['git.setRemoteRestartHint'])}[/]")
+            yield Static(f"[$text-muted]{escape_markup(T['git.setRemoteRestartHint'])}[/]")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["admin.settingsCancelBtn"], id="cancel")
+                yield Button(T["admin.settingsCancelBtn"], id="cancel")
                 if self.failed:
-                    yield Button(DE["git.setRemoteSaveAnyway"], id="force")
-                yield Button(DE["git.setRemoteRetry" if self.failed else "git.setRemoteSave"],
+                    yield Button(T["git.setRemoteSaveAnyway"], id="force")
+                yield Button(T["git.setRemoteRetry" if self.failed else "git.setRemoteSave"],
                              id="ok", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -4354,14 +4287,14 @@ class GitignoreEdit(ModalScreen[tuple | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.gitignore.title"], classes="dialog-title")
+            yield Label(T["admin.gitignore.title"], classes="dialog-title")
             yield TextArea(self.content, id="gx-text")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.cancel"], id="cancel")
-                yield Button(DE["admin.gitignore.addBtn"], id="add")
-                yield Button(DE["admin.gitignore.saveBtn"], id="ok", variant="primary")
+                yield Button(T["dialog.cancel"], id="cancel")
+                yield Button(T["admin.gitignore.addBtn"], id="add")
+                yield Button(T["admin.gitignore.saveBtn"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#gx-text").focus()
@@ -4397,17 +4330,17 @@ class ValidationRules(ModalScreen[dict | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.validation.settingsTitle"], classes="dialog-title")
-            yield Static(escape_markup(DE["admin.validation.settingsHint"]))
+            yield Label(T["admin.validation.settingsTitle"], classes="dialog-title")
+            yield Static(escape_markup(T["admin.validation.settingsHint"]))
             with VerticalScroll(id="vr-list"):
                 for sev in VRULE_SEVERITIES:
                     rows = [r for r in self.rules if (r.get("severity") if r.get("severity") in
                                                       VRULE_SEVERITIES else "info") == sev]
                     if not rows:
                         continue
-                    with Collapsible(title=DE[f"admin.validation.group.{sev}"], collapsed=True,
+                    with Collapsible(title=T[f"admin.validation.group.{sev}"], collapsed=True,
                                      id=f"vr-g-{sev}"):
-                        yield Horizontal(Label(f"[i]{escape_markup(DE['admin.validation.groupSwitch'])}[/i]",
+                        yield Horizontal(Label(f"[i]{escape_markup(T['admin.validation.groupSwitch'])}[/i]",
                                                classes="set-label"),
                                          Switch(id=f"vrg-{sev}"), classes="field-row")
                         for r in rows:
@@ -4418,16 +4351,16 @@ class ValidationRules(ModalScreen[dict | None]):
                                                     id=f"vr-{r['id']}", classes=f"vr-{sev}"),
                                              classes="field-row")
             yield Static("", id="vr-desc")
-            legend = [f"[$error]●[/] {escape_markup(DE['admin.validation.legendError'])}",
-                      f"[$warning]●[/] {escape_markup(DE['admin.validation.legendWarning'])}",
-                      f"[$primary]●[/] {escape_markup(DE['admin.validation.legendInfo'])}"]
+            legend = [f"[$error]●[/] {escape_markup(T['admin.validation.legendError'])}",
+                      f"[$warning]●[/] {escape_markup(T['admin.validation.legendWarning'])}",
+                      f"[$primary]●[/] {escape_markup(T['admin.validation.legendInfo'])}"]
             if any(r.get("flake_only") for r in self.rules):
-                legend.append(f"[reverse] Flake [/reverse] {escape_markup(DE['admin.validation.legendFlake'])}")
-            legend.append(escape_markup(DE["admin.validation.legendOff"]))
+                legend.append(f"[reverse] Flake [/reverse] {escape_markup(T['admin.validation.legendFlake'])}")
+            legend.append(escape_markup(T["admin.validation.legendOff"]))
             yield Static("[$text-muted]" + "\n".join(legend) + "[/]", id="vr-legend")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.cancel"], id="cancel")
-                yield Button(DE["admin.validation.save"], id="ok", variant="primary")
+                yield Button(T["dialog.cancel"], id="cancel")
+                yield Button(T["admin.validation.save"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         for sev in VRULE_SEVERITIES:
@@ -4447,7 +4380,7 @@ class ValidationRules(ModalScreen[dict | None]):
             return
         off = sum(1 for w in sws if not w.value)
         g = self.query_one(f"#vr-g-{sev}", Collapsible)
-        g.title = DE[f"admin.validation.group.{sev}"] + (
+        g.title = T[f"admin.validation.group.{sev}"] + (
             " " + tr("admin.validation.groupOffCount", off, len(sws)) if off else "")
         gs = self.query_one(f"#vrg-{sev}", Switch)
         with gs.prevent(Switch.Changed):
@@ -4475,8 +4408,8 @@ class ValidationRules(ModalScreen[dict | None]):
     async def _errors_off(self, sw) -> None:
         """Switching all errors off asks first (admin.js _vruleGroupSwitched)."""
         ok = await self.app.push_screen_wait(Dialog(
-            DE["admin.validation.errorsOffTitle"], escape_markup(DE["admin.validation.errorsOffConfirm"]),
-            ok=DE["admin.validation.errorsOffOk"]))
+            T["admin.validation.errorsOffTitle"], escape_markup(T["admin.validation.errorsOffConfirm"]),
+            ok=T["admin.validation.errorsOffOk"]))
         if ok:
             self._set_group("error", False)
         else:
@@ -4484,7 +4417,7 @@ class ValidationRules(ModalScreen[dict | None]):
 
     def on_descendant_focus(self, event) -> None:
         wid = getattr(event.widget, "id", "") or ""
-        desc = DE.get(f"validator.rule.{wid[3:]}.desc", "") if wid.startswith("vr-") else ""
+        desc = T.get(f"validator.rule.{wid[3:]}.desc", "") if wid.startswith("vr-") else ""
         self.query_one("#vr-desc", Static).update(f"ⓘ {escape_markup(desc)}" if desc else "")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -4512,15 +4445,15 @@ class ExportExtras(ModalScreen[list | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["export.extrasTitle"], classes="dialog-title")
-            yield Static(escape_markup(DE["export.extrasText"]), classes="dialog-body")
+            yield Label(T["export.extrasTitle"], classes="dialog-title")
+            yield Static(escape_markup(T["export.extrasText"]), classes="dialog-body")
             with Horizontal(classes="dialog-buttons ex-pick"):
-                yield Button(DE["export.extrasAll"], id="all")
-                yield Button(DE["export.extrasNone"], id="none")
+                yield Button(T["export.extrasAll"], id="all")
+                yield Button(T["export.extrasNone"], id="none")
             yield SelectionList(*[(escape_markup(f), f, False) for f in self.files], id="ex-list")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["export.extrasCancel"], id="cancel")
-                yield Button(DE["export.extrasGo"], id="ok", variant="primary")
+                yield Button(T["export.extrasCancel"], id="cancel")
+                yield Button(T["export.extrasGo"], id="ok", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         sl = self.query_one("#ex-list", SelectionList)
@@ -4547,17 +4480,17 @@ class MoveTarget(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.adm.moveTitle"], classes="dialog-title")
+            yield Label(T["admin.adm.moveTitle"], classes="dialog-title")
             yield Static(escape_markup(tr("admin.adm.moveFrom", self.current)), classes="dialog-body")
             with Horizontal(classes="dc-row"):
                 yield Input(self.target, id="mv-target")
                 yield Button("…", id="browse", classes="small")
-            yield Static(f"[$text-muted]{escape_markup(DE['admin.adm.moveHint'])}[/]")
+            yield Static(f"[$text-muted]{escape_markup(T['admin.adm.moveHint'])}[/]")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["dialog.cancel"], id="cancel")
-                yield Button(DE["admin.adm.moveBtn"], id="ok", variant="primary")
+                yield Button(T["dialog.cancel"], id="cancel")
+                yield Button(T["admin.adm.moveBtn"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#mv-target", Input).focus()
@@ -4591,17 +4524,17 @@ class DirImport(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
-            yield Label(DE["admin.dirImport"], classes="dialog-title")
-            yield Static(escape_markup(DE["admin.importHint"]), classes="dialog-body")
+            yield Label(T["admin.dirImport"], classes="dialog-title")
+            yield Static(escape_markup(T["admin.importHint"]), classes="dialog-body")
             with Horizontal(classes="dc-row"):
                 yield Input(self.path, id="di-path")
                 yield Button("…", id="browse", classes="small")
-            yield Static(f"[$text-muted]{escape_markup(DE['admin.importPathHint'])}[/]")
+            yield Static(f"[$text-muted]{escape_markup(T['admin.importPathHint'])}[/]")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]")
             with Horizontal(classes="dialog-buttons"):
-                yield Button(DE["admin.zipCancel"], id="cancel")
-                yield Button(DE["admin.importBtn"], id="ok", variant="primary")
+                yield Button(T["admin.zipCancel"], id="cancel")
+                yield Button(T["admin.importBtn"], id="ok", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#di-path", Input).focus()
@@ -4683,11 +4616,11 @@ class FilePicker(Tree):
 # ── Menus behind F1, F4, F5 (as the header menus of the web interface) ───────
 MENUS = {
     "help": [("keys", "Tastenkürzel"), ("docs", "Hilfe (Handbuch)"),
-             ("about", "Über NiCo")],
-    "nixos": [],                       # filled below, once DE is read
+             ("about", "Über NiCo"), ("lang", f"{_lang.FLAGS.get(LANG, '')} {LANG.upper()}  {LANG_TITLE}")],
+    "nixos": [],                       # filled below, once T is read
     # The web's wrench menu (file tools) and its Tools icon (config
     # management) in one F key; which file tools show depends on the file.
-    "tools": [],                       # filled below, once DE is read
+    "tools": [],                       # filled below, once T is read
 }
 
 
@@ -4745,18 +4678,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 from .. import settings_spec  # noqa: E402
 from .client import ApiError  # noqa: E402
 
-DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
 GUARD_STATES = ("dirty", "behind", "diverged", "error", "remote_no_upstream")  # _gitGuardNeedsDialog
-MENUS["nixos"] = [("save", DE["header.nixosSave"]), ("validate", DE["header.nixosValidate"]),
-                  ("dryrun", DE["header.nixosDryRun"]), ("rebuild", DE["header.nixosRebuild"]),
-                  ("logs", DE["header.nixosLogs"]), ("push", DE["header.nixosGitPush"]),
-                  ("pull", DE["header.nixosGitPull"]),
-                  ("!noremote", DE["header.nixosGitNoRemote"]),
-                  ("diff", DE["header.nixosDiff"])]
-MENUS["tools"] = [("reload", DE["tools.reload"]), ("settype", DE["tools.setType"]),
-                  ("brixinsert", DE["tools.brixInsert"]), ("brix", "Nix-Brix …"),
-                  ("secfilter", DE["sections.filterTitle"] + " …"),
-                  ("configs", DE["header.cfgMgr"])]
+MENUS["nixos"] = [("save", T["header.nixosSave"]), ("validate", T["header.nixosValidate"]),
+                  ("dryrun", T["header.nixosDryRun"]), ("rebuild", T["header.nixosRebuild"]),
+                  ("logs", T["header.nixosLogs"]), ("push", T["header.nixosGitPush"]),
+                  ("pull", T["header.nixosGitPull"]),
+                  ("!noremote", T["header.nixosGitNoRemote"]),
+                  ("diff", T["header.nixosDiff"])]
+MENUS["tools"] = [("reload", T["tools.reload"]), ("settype", T["tools.setType"]),
+                  ("brixinsert", T["tools.brixInsert"]), ("brix", "Nix-Brix …"),
+                  ("secfilter", T["sections.filterTitle"] + " …"),
+                  ("configs", T["header.cfgMgr"])]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
 FIELDS.update({f[0]: f for sub in fl_sections().values()
@@ -4768,19 +4700,19 @@ def t_err(code) -> str:
     language file, data behind the unit separator filled into {0}, {1}."""
     from rich.markup import escape
     if not code:
-        return DE["toast.error"]
+        return T["toast.error"]
     code = str(code)
     if not code.startswith("ERR_"):
         return escape(code)
     name, *params = code.split("\x1f")
-    text = DE.get(f"errors.{name}", name)
+    text = T.get(f"errors.{name}", name)
     for i, value in enumerate(params):
         text = text.replace("{%d}" % i, value)
     return escape(text)
-GROUPS = {"nico": DE["admin.settings.subtabNico"], "config": DE["admin.settings.subtabConfig"],
-          "tm": DE["admin.tab.zeitmaschine"], "adm": DE["admin.tab.administration"]}
-GROUP_HINT = {GROUPS["nico"]: DE["admin.settings.nicoHint"],
-              GROUPS["config"]: DE["admin.settings.configHint"]}
+GROUPS = {"nico": T["admin.settings.subtabNico"], "config": T["admin.settings.subtabConfig"],
+          "tm": T["admin.tab.zeitmaschine"], "adm": T["admin.tab.administration"]}
+GROUP_HINT = {GROUPS["nico"]: T["admin.settings.nicoHint"],
+              GROUPS["config"]: T["admin.settings.configHint"]}
 
 
 def spec_options(options) -> list[tuple[str, str]]:
@@ -4788,7 +4720,7 @@ def spec_options(options) -> list[tuple[str, str]]:
     fixed list with language keys, or a named source as this interface
     fetches it (the web page asks /api/themes for the same list)."""
     if isinstance(options, list):
-        return [(DE[label], value) for value, label in options]
+        return [(T[label], value) for value, label in options]
     if options == "themes":
         return [(n, n) for n in ["auto"] + sorted(
             p.parent.name for p in (ROOT / "nico/static/themes").glob("*/theme.toml"))]
@@ -4798,19 +4730,19 @@ def spec_options(options) -> list[tuple[str, str]]:
 def from_spec(key: str) -> tuple:
     e = settings_spec.BY_KEY[key]
     entry = dict(key=key, kind=e["kind"], default=e["default"], store=e["store"],
-                 ui=e["ui"], label=DE[e["label"]],
-                 info=DE[e["info"]] if e["info"] else "", shared=True,
+                 ui=e["ui"], label=T[e["label"]],
+                 info=T[e["info"]] if e["info"] else "", shared=True,
                  show_if=e["show_if"])
     if e["options"]:
         entry["options"] = spec_options(e["options"])
-    return (GROUPS[e["group"]], DE[e["rubric"]], entry)
+    return (GROUPS[e["group"]], T[e["rubric"]], entry)
 
 
 def own_row(key: str, group: str, rubric: str, label: str, info: str | None) -> tuple:
     """A row the settings screen builds itself (_row_<key>): more than one
     stored value, or a window behind it (step 4b)."""
-    return (GROUPS[group], DE[rubric], dict(key=key, kind="own", label=DE[label],
-                                            info=DE[info] if info else ""))
+    return (GROUPS[group], T[rubric], dict(key=key, kind="own", label=T[label],
+                                            info=T[info] if info else ""))
 
 
 _R = "admin.settings."
@@ -4890,12 +4822,12 @@ class SettingsScreen(Screen):
         self.cache: dict = {}              # answers a row needs again on change
 
     def compose(self) -> ComposeResult:
-        yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(DE['admin.tab.einstellungen'])}[/]   "
+        yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['admin.tab.einstellungen'])}[/]   "
                      "[$text-muted]Esc/F6: zurück[/]", id="title")
         with Horizontal(id="body"):
             tree: Tree[str] = Tree("Einstellungen", id="set-tree")
             tree.show_root = False
-            tree.border_title = DE["admin.tab.einstellungen"]
+            tree.border_title = T["admin.tab.einstellungen"]
             groups: dict[str, object] = {}
             for group, rubric, entry in SETTINGS:
                 if rubric is None:
@@ -4940,8 +4872,6 @@ class SettingsScreen(Screen):
         if cond == "git_sync_off":
             return not self.values.get("git_sync", True)
         if cond == "has_remote":
-            if self.client is None:
-                return True
             if self.remote is None:
                 g = self._git_state()
                 self.remote = bool(g.get("has_git") and g.get("has_remote"))
@@ -5012,7 +4942,7 @@ class SettingsScreen(Screen):
         d = self._get("/api/settings/dir").get("dir") or ""
         self.cache["dir"] = d
         return [self._line(escape_markup(e["label"]), escape_markup(d),
-                           Button(DE["admin.settingsChangeBtn"], id="a-config_path"))]
+                           Button(T["admin.settingsChangeBtn"], id="a-config_path"))]
 
     def _row_symlink(self, e: dict) -> list:
         if not self._own():
@@ -5025,16 +4955,16 @@ class SettingsScreen(Screen):
             text = f"[$success]✓[/] {escape_markup(tr('admin.symlinkActive', d.get('target') or ''))}"
         elif st == "symlink":
             text = f"[$warning]⚠[/] {escape_markup(tr('admin.symlinkOther', d.get('target') or ''))}"
-            btns.append(Button(DE["admin.symlinkRetarget"], id="a-symlink-retarget"))
+            btns.append(Button(T["admin.symlinkRetarget"], id="a-symlink-retarget"))
         elif st == "dir":
-            text = escape_markup(DE["admin.symlinkIsDir"])
-            btns.append(Button(DE["admin.symlinkCreate"], id="a-symlink-create"))
+            text = escape_markup(T["admin.symlinkIsDir"])
+            btns.append(Button(T["admin.symlinkCreate"], id="a-symlink-create"))
         elif st == "missing":
-            text = escape_markup(DE["admin.symlinkMissing"])
+            text = escape_markup(T["admin.symlinkMissing"])
         else:
             text = ""
         if st == "symlink" and d.get("has_backup"):
-            btns.append(Button(DE["admin.adm.symlinkRemoveBtn"], id="a-symlink-remove", variant="error"))
+            btns.append(Button(T["admin.adm.symlinkRemoveBtn"], id="a-symlink-remove", variant="error"))
         return [self._line(escape_markup(e["label"]), text, *btns) if btns else
                 self._line(escape_markup(e["label"]), text)]
 
@@ -5044,7 +4974,7 @@ class SettingsScreen(Screen):
         if not hi.get("flake_mode") or not hosts:
             return []
         saved = self._get("/api/rebuild/default-host").get("default_host") or ""
-        opts = [(DE["admin.settings.defaultHostNone"], "")] + [(h, h) for h in hosts]
+        opts = [(T["admin.settings.defaultHostNone"], "")] + [(h, h) for h in hosts]
         self.cache["default_host"] = saved
         return [Horizontal(Label(escape_markup(e["label"]), classes="set-label"),
                            Select(opts, value=saved if saved in hosts else "", allow_blank=False,
@@ -5057,30 +4987,30 @@ class SettingsScreen(Screen):
         out = [Horizontal(Label(escape_markup(e["label"]), classes="set-label"),
                           Switch(value=on, id="a-tray"), classes="field-row")]
         if not d.get("can_autostart"):
-            out.append(Static(f"[$text-muted]{escape_markup(DE['admin.settings.trayNoAutostart'])}[/]",
+            out.append(Static(f"[$text-muted]{escape_markup(T['admin.settings.trayNoAutostart'])}[/]",
                               classes="set-note"))
         return out
 
     def _row_sections(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.sections.settingsBtn"], id="a-sections"))]
+                           Button(T["admin.sections.settingsBtn"], id="a-sections"))]
 
     def _row_dirs(self, e: dict) -> list:
         conf = self._get("/api/config/settings")
         self.cache["dirs"] = {k: conf.get(k) or d for k, _l, d in DIR_FIELDS}
-        rows = [self._line(escape_markup(DE[label]), escape_markup(self.cache["dirs"][k]),
+        rows = [self._line(escape_markup(T[label]), escape_markup(self.cache["dirs"][k]),
                            wid=f"row-dir-{k}")
                 for k, label, _d in DIR_FIELDS]
-        rows.append(self._line("", "", Button(DE["admin.settingsChangeBtn"], id="a-dirs")))
+        rows.append(self._line("", "", Button(T["admin.settingsChangeBtn"], id="a-dirs")))
         return rows
 
     def _row_auto_update(self, e: dict) -> list:
         d = self._get("/api/autoupgrade/mode")
         mode = d.get("mode") or "click"
         self.cache["auto_update"] = mode
-        sel = Select([(DE["admin.settings.autoUpdateClick"], "click"),
-                      (DE["admin.settings.autoUpdateAsk"], "ask"),
-                      (DE["admin.settings.autoUpdateAuto"], "auto")],
+        sel = Select([(T["admin.settings.autoUpdateClick"], "click"),
+                      (T["admin.settings.autoUpdateAsk"], "ask"),
+                      (T["admin.settings.autoUpdateAuto"], "auto")],
                      value=mode, allow_blank=False, id="a-auto_update", disabled=not self._own())
         if not self._own():
             sel.tooltip = t_err("ERR_NOT_OWN_CONFIG")
@@ -5090,34 +5020,34 @@ class SettingsScreen(Screen):
     def _row_remote(self, e: dict) -> list:
         g = self._git_state()
         if not g.get("has_git"):
-            return [self._line(escape_markup(DE["git.settingsNoGit"]), "",
-                               Button(DE["git.remoteSetupBtn"], id="a-remote-init"))]
+            return [self._line(escape_markup(T["git.settingsNoGit"]), "",
+                               Button(T["git.remoteSetupBtn"], id="a-remote-init"))]
         return [self._line(escape_markup(e["label"]),
-                           escape_markup(g.get("remote_url") or DE["git.remoteNone"]),
-                           Button(DE["git.remoteSetupBtn"], id="a-remote"))]
+                           escape_markup(g.get("remote_url") or T["git.remoteNone"]),
+                           Button(T["git.remoteSetupBtn"], id="a-remote"))]
 
     def _row_gitignore(self, e: dict) -> list:
         d = self._get("/api/git/gitignore")
         self.cache["gitignore"] = bool(d.get("exists"))
         return [self._line(escape_markup(e["label"]), "", Button(
-            DE["admin.gitignore.editBtn" if d.get("exists") else "admin.gitignore.createShortBtn"],
+            T["admin.gitignore.editBtn" if d.get("exists") else "admin.gitignore.createShortBtn"],
             id="a-gitignore"))]
 
     def _row_foreign_cleanup(self, e: dict) -> list:
         if not self._git_state().get("has_git"):
             return []
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["git.upkeep.check"], id="a-foreign_cleanup"))]
+                           Button(T["git.upkeep.check"], id="a-foreign_cleanup"))]
 
     def _row_large_cleanup(self, e: dict) -> list:
         if not self._git_state().get("has_git"):
             return []
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["git.upkeep.check"], id="a-large_cleanup"))]
+                           Button(T["git.upkeep.check"], id="a-large_cleanup"))]
 
     def _row_vrules(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.sections.settingsBtn"], id="a-vrules"))]
+                           Button(T["admin.sections.settingsBtn"], id="a-vrules"))]
 
     # ── What the buttons of those rows do
     async def _act_config_path(self, sub: str) -> None:
@@ -5136,7 +5066,7 @@ class SettingsScreen(Screen):
             if path is None:
                 return False
             if not path:
-                path, error = start, DE["setup.errNoDir"]
+                path, error = start, T["setup.errNoDir"]
                 continue
             if unchanged_from is not None and norm(path) == norm(unchanged_from):
                 return False
@@ -5144,28 +5074,28 @@ class SettingsScreen(Screen):
                 return False
             d = c.request("POST", "/api/setup", {"nixos_config_dir": path})
             if d.get("needs_confirmation"):
-                if not await app._ask(Dialog(DE["admin.settingsChangeTitle"],
-                                             escape_markup(f"{DE['setup.confirmPrefix']} {d.get('path')} "
-                                                           f"{DE['setup.confirmSuffix']}"),
-                                             ok=DE["dialog.ok"], cancel=DE["admin.settingsCancelBtn"])):
+                if not await app._ask(Dialog(T["admin.settingsChangeTitle"],
+                                             escape_markup(f"{T['setup.confirmPrefix']} {d.get('path')} "
+                                                           f"{T['setup.confirmSuffix']}"),
+                                             ok=T["dialog.ok"], cancel=T["admin.settingsCancelBtn"])):
                     error = ""
                     continue
                 d = c.request("POST", "/api/setup", {"nixos_config_dir": path, "create_if_missing": True})
             if d.get("error"):
                 error = t_err(d["error"])
                 continue
-            app.notify(DE["toast.saved"])
+            app.notify(T["toast.saved"])
             await app._reload_session()
             return True
 
     async def _act_symlink(self, sub: str) -> None:
         """admin.js doAdminSymlink / retargetSymlink / doAdminSymlinkRemove."""
         app, c, d = self.app, self.client, self.cache.get("symlink") or {}
-        title = DE["admin.adm.symlinkLabel"]
+        title = T["admin.adm.symlinkLabel"]
         if sub == "retarget":
             if not await app._ask(Dialog(title, escape_markup(tr("symlink.retargetConfirm", d.get("target") or "",
                                                                  d.get("nico_dir") or "")),
-                                         ok=DE["admin.symlinkRetarget"])):
+                                         ok=T["admin.symlinkRetarget"])):
                 return
             nonce = await app._sudo_nonce()
             if nonce is None:
@@ -5179,14 +5109,14 @@ class SettingsScreen(Screen):
             r = c.request("POST", "/api/symlink/create", {"copy_files": False, "sudo_nonce": nonce})
             ok = tr("admin.symlinkCreated", "/etc/nixos.bak")
         else:
-            if not await app._ask(Dialog(title, escape_markup(DE["admin.adm.symlinkRemoveConfirm"]),
-                                         ok=DE["admin.adm.symlinkRemoveBtn"])):
+            if not await app._ask(Dialog(title, escape_markup(T["admin.adm.symlinkRemoveConfirm"]),
+                                         ok=T["admin.adm.symlinkRemoveBtn"])):
                 return
             nonce = await app._sudo_nonce()
             if nonce is None:
                 return
             r = c.request("POST", "/api/symlink/remove", {"sudo_nonce": nonce})
-            ok = DE["admin.symlinkRemoved"]
+            ok = T["admin.symlinkRemoved"]
         if r.get("error"):
             self._say(f"[$error]✗[/] {t_err(r['error'])}")
         else:
@@ -5203,7 +5133,7 @@ class SettingsScreen(Screen):
         if r.get("error"):
             app.notify(t_err(r["error"]), severity="error")
         else:
-            app.notify(DE["admin.sections.saved"])
+            app.notify(T["admin.sections.saved"])
             if app.sec_cfg is not None:
                 app.sec_cfg["hidden"] = new
             app._apply_section_filter()
@@ -5221,7 +5151,7 @@ class SettingsScreen(Screen):
                 error = t_err(r["error"])
                 continue
             app.hosts_dir = patch["hosts_dir"]
-            app.notify(DE["admin.settings.saved"])
+            app.notify(T["admin.settings.saved"])
             await self._again("a-dirs")
             return
 
@@ -5231,9 +5161,9 @@ class SettingsScreen(Screen):
         if sub == "init":
             d = c.request("POST", "/api/git/init")
             if d.get("success"):
-                app.notify(DE["git.initSuccess"])
+                app.notify(T["git.initSuccess"])
             else:
-                app.notify(t_err(d.get("message")) if d.get("message") else DE["git.initError"],
+                app.notify(t_err(d.get("message")) if d.get("message") else T["git.initError"],
                            severity="error")
             await self._again()
             return
@@ -5244,24 +5174,24 @@ class SettingsScreen(Screen):
             if v is None:
                 return
             if v == "@":
-                error, failed = DE["git.setRemoteUserAt"], False
+                error, failed = T["git.setRemoteUserAt"], False
                 continue
             how, url = v.split(":", 1)
             if not url:
-                error = DE["git.remoteMissing"]
+                error = T["git.remoteMissing"]
                 continue
-            d = await app._busy(DE["git.setRemoteTitle"],
-                                DE["git.setRemoteSaving" if how == "force" else "git.setRemoteChecking"],
+            d = await app._busy(T["git.setRemoteTitle"],
+                                T["git.setRemoteSaving" if how == "force" else "git.setRemoteChecking"],
                                 c.request, "POST", "/api/git/set-remote",
                                 {"url": url, "force": how == "force"}, timeout=120)
             if d.get("check_failed"):
-                why = DE[PUSH_ERR_MSGS.get(d.get("error_code"), "git.pushErr.UNKNOWN")]
+                why = T[PUSH_ERR_MSGS.get(d.get("error_code"), "git.pushErr.UNKNOWN")]
                 error, failed = tr("git.setRemoteCheckFailed", why), True
                 continue
             if not d.get("success"):
-                error = DE["git.setRemoteError"]
+                error = T["git.setRemoteError"]
                 continue
-            app.notify(DE["git.setRemoteSavedRestart"])
+            app.notify(T["git.setRemoteSavedRestart"])
             await self._again("a-remote")
             return
 
@@ -5272,9 +5202,9 @@ class SettingsScreen(Screen):
         if not self.cache.get("gitignore"):
             d = post()
             if d.get("success"):
-                app.notify(DE["admin.gitignore.created"])
+                app.notify(T["admin.gitignore.created"])
             else:
-                app.notify(t_err(d.get("message")) if d.get("message") else DE["toast.error"],
+                app.notify(t_err(d.get("message")) if d.get("message") else T["toast.error"],
                            severity="error")
             await self._again("a-gitignore")
             return
@@ -5289,13 +5219,13 @@ class SettingsScreen(Screen):
             if how == "add" and d.get("success"):
                 d = post()
             if not d.get("success"):
-                error = t_err(d.get("message")) if d.get("message") else DE["toast.error"]
+                error = t_err(d.get("message")) if d.get("message") else T["toast.error"]
                 continue
             if how == "add":
                 text = self._get("/api/git/gitignore").get("content") or text
-                app.notify(DE["admin.gitignore.added"])
+                app.notify(T["admin.gitignore.added"])
                 continue
-            app.notify(DE["admin.gitignore.saved"])
+            app.notify(T["admin.gitignore.saved"])
             return
 
     async def _act_foreign_cleanup(self, sub: str) -> None:
@@ -5317,7 +5247,7 @@ class SettingsScreen(Screen):
         if r.get("error"):
             app.notify(t_err(r["error"]), severity="error")
         else:
-            app.notify(DE["admin.validation.saved"])
+            app.notify(T["admin.validation.saved"])
 
     # ── Time machine (index.html Tab 3, git.js)
     def _row_generations(self, e: dict) -> list:
@@ -5326,17 +5256,17 @@ class SettingsScreen(Screen):
         head = Static(f"[b]{escape_markup(e['label'])}[/b]", classes="set-head")
         d = self._get("/api/generations")
         if d.get("error") and "allowed" not in d:
-            return [head, Static(escape_markup(DE["toast.error"]))]
+            return [head, Static(escape_markup(T["toast.error"]))]
         if not d.get("allowed"):
-            return [head, Static(escape_markup(DE["generations.off"]), classes="set-note"),
-                    Horizontal(Button(DE["hostRead.once"], id="a-generations-once"),
-                               Button(DE["hostRead.release"], id="a-generations-always"),
+            return [head, Static(escape_markup(T["generations.off"]), classes="set-note"),
+                    Horizontal(Button(T["hostRead.once"], id="a-generations-once"),
+                               Button(T["hostRead.release"], id="a-generations-always"),
                                classes="set-buttons")]
         gens = d.get("generations") or []
         retry = d.get("retry") or None
         self.cache["gens"], self.cache["retry"] = gens, retry
         if not gens:
-            return [head, Static(escape_markup(DE["generations.empty"]))]
+            return [head, Static(escape_markup(T["generations.empty"]))]
         rows = [head]
         chosen = next((g["number"] for g in gens if g.get("default")), None)
         self.cache["gen_chosen"] = chosen
@@ -5345,17 +5275,17 @@ class SettingsScreen(Screen):
                                           g.get("kernel") and f"Linux {g['kernel']}") if x)
             n = g["number"]
             if g.get("running") and g.get("default"):
-                state = Static(f"[$success]{escape_markup(DE['generations.stateRunning'])}[/]", classes="gen-state")
+                state = Static(f"[$success]{escape_markup(T['generations.stateRunning'])}[/]", classes="gen-state")
             elif g.get("running"):
-                state = Button(DE["generations.stateRunning"], id=f"a-generations-back{n}", variant="success")
-                state.tooltip = DE["generations.backTitle"]
+                state = Button(T["generations.stateRunning"], id=f"a-generations-back{n}", variant="success")
+                state.tooltip = T["generations.backTitle"]
             elif g.get("default") and retry and retry.get("number") == n:
-                state = Button(DE["generations.retryBtn"], id=f"a-generations-retry{n}", variant="warning")
-                state.tooltip = DE["generations.retryTitle"]
+                state = Button(T["generations.retryBtn"], id=f"a-generations-retry{n}", variant="warning")
+                state.tooltip = T["generations.retryTitle"]
             elif g.get("default"):
-                state = Static(f"[$warning]{escape_markup(DE['generations.stateNext'])}[/]", classes="gen-state")
+                state = Static(f"[$warning]{escape_markup(T['generations.stateNext'])}[/]", classes="gen-state")
             else:
-                state = Button(DE["generations.useBtn"], id=f"a-generations-use{n}", variant="error")
+                state = Button(T["generations.useBtn"], id=f"a-generations-use{n}", variant="error")
             rows.append(Horizontal(Label(f"[b]#{n}[/b]  {escape_markup(what)}  [$text-muted]"
                                          f"{escape_markup(g.get('date') or '')}[/]", classes="set-label-flex"),
                                    state, classes="field-row"))
@@ -5370,7 +5300,7 @@ class SettingsScreen(Screen):
                 try:
                     c.save_setting("machine", "read_host_generations", True)
                 except ApiError:
-                    app.notify(DE["toast.error"], severity="error")
+                    app.notify(T["toast.error"], severity="error")
                     return
             await self._again()
             return
@@ -5379,7 +5309,7 @@ class SettingsScreen(Screen):
             return
         how, n = m[1], int(m[2])
         if how == "back":
-            if not await app._ask(Dialog(DE["generations.title"], escape_markup(tr(
+            if not await app._ask(Dialog(T["generations.title"], escape_markup(tr(
                     "generations.backConfirm", n, self.cache.get("gen_chosen") or "?")))):
                 return
             await self._gen_switch(n, "boot")
@@ -5387,9 +5317,9 @@ class SettingsScreen(Screen):
             await self._gen_switch(n, (self.cache.get("retry") or {}).get("mode") or "switch",
                                    activate_only=True)
         else:
-            mode = await app._ask(Choice(tr("generations.useTitle", n), escape_markup(DE["generations.useInfo"]),
-                                         [("", DE["unsaved.cancel"]), ("boot", DE["generations.modeBoot"]),
-                                          ("switch", DE["generations.modeSwitch"])]))
+            mode = await app._ask(Choice(tr("generations.useTitle", n), escape_markup(T["generations.useInfo"]),
+                                         [("", T["unsaved.cancel"]), ("boot", T["generations.modeBoot"]),
+                                          ("switch", T["generations.modeSwitch"])]))
             if mode:
                 await self._gen_switch(n, mode)
 
@@ -5405,7 +5335,7 @@ class SettingsScreen(Screen):
         if not d.get("success"):
             if await app._handle_busy(d.get("error")):
                 return
-            app.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            app.notify(t_err(d.get("error")) or T["toast.error"], severity="error")
             return
         rubric = self.rubric
         app.pop_screen()
@@ -5456,12 +5386,12 @@ class SettingsScreen(Screen):
         opts = [(f"{c['hash'][:7]}  {self._log_date(c.get('date'))}  {c.get('message', '')[:40]}", c["hash"])
                 for c in commits]
         return [Static(f"[b]{escape_markup(e['label'])}[/b]", classes="set-head"),
-                Horizontal(Label(DE["diff.from"], classes="tm-l"),
+                Horizontal(Label(T["diff.from"], classes="tm-l"),
                            Select(opts, value=opts[1][1] if len(opts) > 1 else opts[0][1], allow_blank=False,
                                   id="tm-from"), classes="field-row"),
-                Horizontal(Label(DE["diff.to"], classes="tm-l"),
+                Horizontal(Label(T["diff.to"], classes="tm-l"),
                            Select([("HEAD", "HEAD")] + opts, value="HEAD", allow_blank=False, id="tm-to"),
-                           Button(DE["diff.show"], id="a-tmdiff"), classes="field-row")]
+                           Button(T["diff.show"], id="a-tmdiff"), classes="field-row")]
 
     async def _act_tmdiff(self, sub: str) -> None:
         """ui.js diff-show-btn → openDiff."""
@@ -5472,32 +5402,32 @@ class SettingsScreen(Screen):
             self.app.notify(t_err(d["error"]), severity="error")
             return
         label = f"{f[:7]} → {'HEAD' if t == 'HEAD' else t[:7]}"
-        await self.app._ask(MarkupViewer(label, diff_text(d, DE["diff.noChanges"])))
+        await self.app._ask(MarkupViewer(label, diff_text(d, T["diff.noChanges"])))
 
     def _row_checkpoints(self, e: dict) -> list:
         """git.js loadAdminGitLog / _updateGitStatusLabel."""
         head = Static(f"[b]{escape_markup(e['label'])}[/b]", classes="set-head")
         st = self.cache.get("gitst") or self._get("/api/git/status")
         if not st.get("git_installed"):
-            return [head, Static(escape_markup(DE["git.notInstalled"]), classes="set-note")]
+            return [head, Static(escape_markup(T["git.notInstalled"]), classes="set-note")]
         if not st.get("has_git"):
-            return [head, self._line(escape_markup(DE["git.noRepo"]), "",
-                                     Button(DE["admin.gitInitBtn"], id="a-checkpoints-init"))]
+            return [head, self._line(escape_markup(T["git.noRepo"]), "",
+                                     Button(T["admin.gitInitBtn"], id="a-checkpoints-init"))]
         d = self._git_log()
         if d.get("error"):
-            return [head, Static(escape_markup(DE["admin.gitError"]))]
+            return [head, Static(escape_markup(T["admin.gitError"]))]
         commits = d.get("commits") or []
         if not commits:
-            return [head, Static(escape_markup(DE["admin.noCommits"]))]
+            return [head, Static(escape_markup(T["admin.noCommits"]))]
         rows = [head]
         for i, c in enumerate(commits):
-            b = Button(DE["admin.rollbackBtn"], id=f"a-checkpoints-r{i}")
-            b.tooltip = DE["admin.rollbackBtnTitle"]
+            b = Button(T["admin.rollbackBtn"], id=f"a-checkpoints-r{i}")
+            b.tooltip = T["admin.rollbackBtnTitle"]
             rows.append(Horizontal(Label(f"[b]{escape_markup(c['hash'][:7])}[/b]  {escape_markup(c.get('message', ''))}"
                                          f"  [$text-muted]{escape_markup(self._log_date(c.get('date')))}[/]",
                                          classes="set-label-flex"), b, classes="field-row"))
         if d.get("more"):
-            rows.append(Horizontal(Button(DE["admin.gitLogMore"], id="a-checkpoints-more"), classes="set-buttons"))
+            rows.append(Horizontal(Button(T["admin.gitLogMore"], id="a-checkpoints-more"), classes="set-buttons"))
         return rows
 
     async def _act_checkpoints(self, sub: str) -> None:
@@ -5505,9 +5435,9 @@ class SettingsScreen(Screen):
         if sub == "init":
             d = c.request("POST", "/api/git/init")
             if d.get("success"):
-                app.notify(DE["git.initSuccess"])
+                app.notify(T["git.initSuccess"])
             else:
-                app.notify(t_err(d.get("message")) if d.get("message") else DE["git.initError"],
+                app.notify(t_err(d.get("message")) if d.get("message") else T["git.initError"],
                            severity="error")
             await self._again()
             return
@@ -5530,19 +5460,19 @@ class SettingsScreen(Screen):
         i = int(sub[1:])
         cm = commits[i]
         date = self._log_date(cm.get("date"))
-        if not await app._ask(Dialog(DE["git.rollbackConfirm"],
+        if not await app._ask(Dialog(T["git.rollbackConfirm"],
                                      escape_markup(f"{cm['hash'][:7]}  {date}\n{cm.get('message', '')}\n\n"
-                                                   + DE["git.rollbackDetail"]),
-                                     ok=DE["admin.rollbackBtn"])):
+                                                   + T["git.rollbackDetail"]),
+                                     ok=T["admin.rollbackBtn"])):
             return
         d = c.request("POST", "/api/git/rollback", {"hash": cm["hash"]})
         if d.get("success"):
-            app.notify(t_err(d["message"]) if d.get("message") else DE["git.rollbackSuccess"])
+            app.notify(t_err(d["message"]) if d.get("message") else T["git.rollbackSuccess"])
             app.pop_screen()
             app._load_config()
             await app._hardware(d.get("hardware"))
         else:
-            app.notify(t_err(d["message"]) if d.get("message") else DE["git.rollbackError"], severity="error")
+            app.notify(t_err(d["message"]) if d.get("message") else T["git.rollbackError"], severity="error")
 
     def _tmdiff_keep(self, e: dict) -> list:
         """The diff rows again without reloading the list (Mehr laden adds
@@ -5552,29 +5482,29 @@ class SettingsScreen(Screen):
     # ── Administration (index.html Tab 2, save.js, admin.js)
     def _row_zip(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.adm.exportBtn"], id="a-zip-export"),
-                           Button(DE["admin.adm.importBtn"], id="a-zip-import", variant="error"))]
+                           Button(T["admin.adm.exportBtn"], id="a-zip-export"),
+                           Button(T["admin.adm.importBtn"], id="a-zip-import", variant="error"))]
 
     def _row_dirimport(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.adm.importBtn"], id="a-dirimport", variant="error"))]
+                           Button(T["admin.adm.importBtn"], id="a-dirimport", variant="error"))]
 
     def _row_gitimport(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.adm.importBtn"], id="a-gitimport", variant="error"))]
+                           Button(T["admin.adm.importBtn"], id="a-gitimport", variant="error"))]
 
     def _row_move(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.adm.moveBtn"], id="a-move"))]
+                           Button(T["admin.adm.moveBtn"], id="a-move"))]
 
     def _row_appsettings(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.adm.exportBtn"], id="a-appsettings-export"),
-                           Button(DE["admin.adm.importBtn"], id="a-appsettings-import", variant="error"))]
+                           Button(T["admin.adm.exportBtn"], id="a-appsettings-export"),
+                           Button(T["admin.adm.importBtn"], id="a-appsettings-import", variant="error"))]
 
     def _row_detach(self, e: dict) -> list:
         return [self._line(escape_markup(e["label"]), "",
-                           Button(DE["admin.adm.detachAction"], id="a-detach", variant="error"))]
+                           Button(T["admin.adm.detachAction"], id="a-detach", variant="error"))]
 
     async def _save_download(self, path: str) -> None:
         """The browser's download: a folder to save in, then the file
@@ -5582,12 +5512,12 @@ class SettingsScreen(Screen):
         app = self.app
         start = pathlib.Path.home() / "Downloads"
         folder = await app._ask(DirBrowser(self.client, str(start if start.is_dir() else pathlib.Path.home()),
-                                           ok=DE["dirbrowser.select"]))
+                                           ok=T["dirbrowser.select"]))
         if not folder:
             return
-        status, headers, raw = await app._busy(DE["admin.adm.exportBtn"], "…", self.client.download, path)
+        status, headers, raw = await app._busy(T["admin.adm.exportBtn"], "…", self.client.download, path)
         if status != 200:
-            app.notify(DE["toast.error"], severity="error")
+            app.notify(T["toast.error"], severity="error")
             return
         m = re.search(r'filename="?([^";]+)"?', headers.get("Content-Disposition") or "")
         name = pathlib.Path(m[1] if m else "nico-export.zip").name
@@ -5601,9 +5531,9 @@ class SettingsScreen(Screen):
             from .. import atomic
             atomic.write_bytes(target, raw)
         except OSError:
-            app.notify(DE["toast.error"], severity="error")
+            app.notify(T["toast.error"], severity="error")
             return
-        app.notify(f"{DE['toast.saved']} {target}")
+        app.notify(f"{T['toast.saved']} {target}")
         try:
             skipped = json.loads(headers.get("X-NiCo-Skipped-Links") or "[]")
         except ValueError:
@@ -5640,7 +5570,7 @@ class SettingsScreen(Screen):
     async def _act_appsettings(self, sub: str) -> None:
         """save.js exportAppSettings / _settingsImportFlow."""
         app = self.app
-        title = DE["admin.settingsImport"]
+        title = T["admin.settingsImport"]
         if sub == "export":
             await self._save_download("/api/settings/app/export")
             return
@@ -5651,29 +5581,29 @@ class SettingsScreen(Screen):
             raw = pathlib.Path(path).read_bytes()  # outside-config: user-picked source
             json.loads(raw.decode("utf-8"))
         except (OSError, ValueError):
-            await app._flow_failed(title, DE["admin.settingsImportErrJson"])
+            await app._flow_failed(title, T["admin.settingsImportErrJson"])
             return
-        if not await app._ask(Dialog(title, escape_markup(DE["admin.settingsImportConfirm"]),
-                                     ok=DE["admin.settingsImportYes"], cancel=DE["admin.zipCancel"])):
+        if not await app._ask(Dialog(title, escape_markup(T["admin.settingsImportConfirm"]),
+                                     ok=T["admin.settingsImportYes"], cancel=T["admin.zipCancel"])):
             return
         r = await app._busy(title, "…", self.client.upload, "/api/settings/app/import",
                             pathlib.Path(path).name, raw, None, ctype="application/json")
         if r.get("error"):
             await app._flow_failed(title, t_err(r["error"]))
             return
-        app.notify(DE["admin.settingsImportSuccess"])
+        app.notify(T["admin.settingsImportSuccess"])
         await app._reload_session()
 
     async def _act_detach(self, sub: str) -> None:
         """save.js detachConfig."""
         app = self.app
-        if not await app._ask(Dialog(DE["admin.detachTitle"], escape_markup(DE["admin.detachConfirm"]),
-                                     ok=DE["admin.adm.detachAction"])):
+        if not await app._ask(Dialog(T["admin.detachTitle"], escape_markup(T["admin.detachConfirm"]),
+                                     ok=T["admin.adm.detachAction"])):
             return
         if not await app._confirm_left_out("/api/config/left-out?all=1&move=0"):
             return
         await app._save_all_open()      # best effort, as the web
-        r = await app._busy(DE["admin.detachTitle"], "…", self.client.request, "POST",
+        r = await app._busy(T["admin.detachTitle"], "…", self.client.request, "POST",
                             "/api/config/detach", None, timeout=300)
         if r.get("error"):
             app.notify(t_err(r["error"]), severity="error")
@@ -5691,18 +5621,18 @@ class SettingsScreen(Screen):
             if target is None:
                 return
             if not target:
-                error = DE["setup.errNoDir"]
+                error = T["setup.errNoDir"]
                 continue
             error = ""
-            if not await app._ask(Dialog(DE["admin.adm.moveTitle"],
+            if not await app._ask(Dialog(T["admin.adm.moveTitle"],
                                          escape_markup(tr("admin.adm.moveConfirm", current, target)),
-                                         ok=DE["admin.adm.moveBtn"])):
+                                         ok=T["admin.adm.moveBtn"])):
                 continue
             if not await app._confirm_left_out("/api/config/left-out?all=1&move=1"):
                 continue
             if not await app._may_leave():
                 return
-            d = await app._busy(DE["admin.adm.moveTitle"], DE["admin.adm.moving"], c.request, "POST",
+            d = await app._busy(T["admin.adm.moveTitle"], T["admin.adm.moving"], c.request, "POST",
                                 "/api/config/move", {"target": target}, timeout=600)
             if d.get("error"):
                 error = t_err(d["error"])
@@ -5719,9 +5649,9 @@ class SettingsScreen(Screen):
                 text += "\n\n" + escape_markup(tr("admin.adm.moveSourceLeft", data.get("old") or ""))
             if error:
                 text += f"\n\n[$error]{escape_markup(error)}[/]"
-            v = await app._ask(Choice(DE["admin.adm.moveTitle"], text,
-                                      [("fresh", DE["admin.adm.moveFresh"]), ("other", DE["admin.adm.moveOther"]),
-                                       ("new", DE["admin.adm.moveUseNew"])]))
+            v = await app._ask(Choice(T["admin.adm.moveTitle"], text,
+                                      [("fresh", T["admin.adm.moveFresh"]), ("other", T["admin.adm.moveOther"]),
+                                       ("new", T["admin.adm.moveUseNew"])]))
             error = ""
             if v == "new":
                 r = c.request("POST", "/api/config/path", {"path": data.get("target")})
@@ -5729,14 +5659,14 @@ class SettingsScreen(Screen):
                     error = t_err(r["error"])
                     continue
                 if data.get("symlink_old"):
-                    if await app._ask(Choice(DE["admin.adm.moveTitle"], escape_markup(DE["admin.adm.moveSymlink"]),
-                                             [("cancel", DE["admin.adm.moveLater"]),
-                                              ("ok", DE["admin.symlinkRetarget"])])) == "ok":
+                    if await app._ask(Choice(T["admin.adm.moveTitle"], escape_markup(T["admin.adm.moveSymlink"]),
+                                             [("cancel", T["admin.adm.moveLater"]),
+                                              ("ok", T["admin.symlinkRetarget"])])) == "ok":
                         nonce = await app._sudo_nonce()
                         if nonce is not None:
                             rr = c.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
                             if rr.get("error"):
-                                await app._flow_failed(DE["admin.adm.moveTitle"], t_err(rr["error"]))
+                                await app._flow_failed(T["admin.adm.moveTitle"], t_err(rr["error"]))
                 app.notify(tr("admin.adm.moved", data.get("target") or ""))
                 await app._reload_session()
                 return
@@ -5745,10 +5675,10 @@ class SettingsScreen(Screen):
                     return
                 continue
             if v == "fresh":
-                if await app._ask(Choice(DE["admin.adm.moveTitle"],
+                if await app._ask(Choice(T["admin.adm.moveTitle"],
                                          escape_markup(tr("admin.adm.moveFreshInfo", data.get("target") or "")),
-                                         [("back", DE["admin.adm.moveBack"]),
-                                          ("ok", DE["admin.adm.moveFreshStart"])])) != "ok":
+                                         [("back", T["admin.adm.moveBack"]),
+                                          ("ok", T["admin.adm.moveFreshStart"])])) != "ok":
                     continue
                 r = c.request("POST", "/api/config/path", {"path": ""})
                 if r.get("error"):
@@ -5781,17 +5711,15 @@ class SettingsScreen(Screen):
             w = self.query_one(f"#{wid}")
             with w.prevent(Switch.Changed, Select.Changed):
                 w.value = self.cache.get(key)
-            self._say(f"[$error]✗ {escape_markup(DE['toast.error'])}[/]")
+            self._say(f"[$error]✗ {escape_markup(T['toast.error'])}[/]")
         else:
             self.cache[key] = value
-            self._say(f"[$success]✓ {escape_markup(DE['admin.settings.saved'])}[/]")
+            self._say(f"[$success]✓ {escape_markup(T['admin.settings.saved'])}[/]")
         return True
 
     def _load_real(self, group: str, rubric: str | None) -> None:
         """Fresh values of the rubric's settings_spec entries from the
         server - the browser may have changed them meanwhile."""
-        if self.client is None:
-            return
         shared = [e for g, r, e in SETTINGS if g == group and r == rubric and e.get("shared")]
         stores: dict[str, dict] = {}
         try:
@@ -5820,19 +5748,14 @@ class SettingsScreen(Screen):
         e = self._entry(wid)
         if e is None or self.values.get(e["key"]) == value:
             return
-        if e.get("shared") and self.client is not None:
-            # Through the server, in a thread: check_write asks the remote.
-            self._say("… speichern")
-            self.run_worker(lambda: self._save_real(e, wid, value), thread=True)
-            return
-        self.values[e["key"]] = value
-        self._saved(e, value, sample=True)
+        # Through the server, in a thread: check_write asks the remote.
+        self._say("…")
+        self.run_worker(lambda: self._save_real(e, wid, value), thread=True)
 
-    def _saved(self, e: dict, value, sample: bool = False) -> None:
+    def _saved(self, e: dict, value) -> None:
         if e["key"] in SHOW_IF_KEYS and self.rubric:
             self.run_worker(self._show_rubric(*self.rubric, focus=f"s-{e['key']}"))
-        tail = "   [$text-muted](Beispiel, nicht gespeichert)[/]" if sample else ""
-        self._say(f"[$success]✓ {escape_markup(DE['admin.settings.saved'])}[/]{tail}")
+        self._say(f"[$success]✓ {escape_markup(T['admin.settings.saved'])}[/]")
 
     def _save_real(self, e: dict, wid: str, value) -> None:
         """Worker thread: the named check first (before_on), then the save -
@@ -5877,17 +5800,12 @@ class SettingsScreen(Screen):
             key, _, sub = bid[2:].partition("-")
             self.run_worker(getattr(self, f"_act_{key}")(sub))
             return
-        e = self._entry(bid)
-        if e:
-            self.app.push_screen(Dialog(e["label"], e["info"] +
-                                        "\n\n(im Entwurf ohne Wirkung)", ok="OK", cancel=None))
 
     def on_descendant_focus(self, event) -> None:
         e = self._entry(getattr(event.widget, "id", None))
         info = self.query_one("#info", Static)
         if e and e.get("info"):
-            sample = "" if e.get("shared") or e["kind"] == "own" else "   [$text-muted](Beispiel)[/]"
-            info.update(f"ⓘ {escape_markup(e['info'])}{sample}")
+            info.update(f"ⓘ {escape_markup(e['info'])}")
         elif e:
             info.update("ⓘ")
         elif getattr(event.widget, "id", None) == "set-tree":
@@ -6042,6 +5960,8 @@ class NicoTerminal(App):
     #su-box { width: 90; height: auto; border: round $panel-lighten-2; padding: 1 2; }
     #su-logo { text-style: bold; }
     #su-row { height: 3; }
+    #su-flags { height: 1; align-horizontal: right; }
+    #su-flags Button { margin-left: 1; }
     #su-dir { width: 1fr; }
     #im-buttons { height: auto; }
     #im-buttons Button { width: 100%; margin: 0; }
@@ -6111,9 +6031,12 @@ class NicoTerminal(App):
         Binding("ctrl+right", "pane(1)", "Spalte rechts"),
     ]
 
-    def __init__(self, client=None) -> None:
+    def __init__(self, client=None, resume: str | None = None) -> None:
         super().__init__()
         self.client = client      # None: samples only (tests of the layout)
+        # The file open before a language switch (__main__ builds the app
+        # anew): opened again, without the start checks a start runs.
+        self.resume = resume
         self.saved = {k: f[3] for k, f in FIELDS.items()}
         self.values = dict(self.saved)
         self.sections = SECTIONS
@@ -6170,7 +6093,7 @@ class NicoTerminal(App):
                 b.display = False
                 yield Static("", classes="banner-text")
                 if bid == "git-warning":
-                    yield Button(DE["git.initBtn"], id="banner-init", classes="small")
+                    yield Button(T["git.initBtn"], id="banner-init", classes="small")
                 yield Button("✕", id=f"banner-x-{bid}", classes="small banner-x")
         with Horizontal(id="body"):
             tree: Tree[str] = Tree("Panel", id="chapters")
@@ -6189,7 +6112,7 @@ class NicoTerminal(App):
                     with Horizontal(id="panel-row") as pr:
                         pr.display = False
                         yield Switch(id="panel-toggle")
-                        yield Static(DE["panelToggle.panel"], id="panel-toggle-label")
+                        yield Static(T["panelToggle.panel"], id="panel-toggle-label")
                     yield self._build_picker()
                 with ScrollableContainer(id="codebox") as cb:
                     cb.border_title = "Nix-Code"
@@ -6256,6 +6179,12 @@ class NicoTerminal(App):
             guard = self._start_check()
             if guard.get("state") not in GUARD_STATES:
                 guard = None
+        if self.resume is not None and st.get("setup_complete"):
+            self._load_files()
+            self._open_file(self.resume if self.resume in FILES else REAL_FILE)
+            self._restore_rebuild()
+            self.run_worker(self._after_load())
+            return
         if guard is None and st.get("setup_complete", True) and not st.get("needs_import"):
             self.import_asked = False
             self._load_config()
@@ -6306,13 +6235,13 @@ class NicoTerminal(App):
     async def _after_load(self) -> None:
         """What the web checks once the config is shown."""
         st = self.status
-        if not self.owns_tree:
+        if not self.owns_tree and self.resume is None:
             await self._hygiene()
             await self._hardware()
         if st.get("own_config") is False:
             sl = self.client.request("GET", "/api/symlink/status")
             if sl.get("status") == "symlink" and sl.get("points_to_nico"):
-                await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["cfgmgr.etcPointsHere"]),
+                await self._ask(Dialog(T["cfgmgr.title"], escape_markup(T["cfgmgr.etcPointsHere"]),
                                        cancel=None))
         if self.make_own_after:
             want, self.make_own_after = self.make_own_after, None
@@ -6322,9 +6251,9 @@ class NicoTerminal(App):
         if sync or st.get("git_status_only"):
             g = self.client.request("GET", "/api/git/status")
             if g.get("git_installed") is False:
-                self._banner("git-warning", DE["git.notInstalled"], init=False)
+                self._banner("git-warning", T["git.notInstalled"], init=False)
             elif g.get("has_git") is False:
-                self._banner("git-warning", DE["git.noRepo"], init=True)
+                self._banner("git-warning", T["git.noRepo"], init=True)
         if sync:
             r = self.client.request("GET", "/api/git/remote-status")
             if (r.get("behind") or 0) > 0:
@@ -6345,9 +6274,9 @@ class NicoTerminal(App):
             d = self.client.request("POST", "/api/git/init")
             if d.get("success"):
                 self.m("#banner-git-warning").display = False
-                self.notify(DE["git.initSuccess"])
+                self.notify(T["git.initSuccess"])
             else:
-                self.notify(t_err(d.get("message")) or DE["git.initError"], severity="error")
+                self.notify(t_err(d.get("message")) or T["git.initError"], severity="error")
         else:
             return False
         return True
@@ -6359,7 +6288,7 @@ class NicoTerminal(App):
             return
         if not await self._ask(Hygiene(self.client, items)):
             return
-        self.notify(DE["git.hygiene.done"])
+        self.notify(T["git.hygiene.done"])
         if any(i.get("id") == "large" for i in items):
             await self._large_files()
         if any(i.get("id") == "foreign" for i in items):
@@ -6369,7 +6298,7 @@ class NicoTerminal(App):
         """git.js openLargeFileCleanup."""
         rep = self.client.request("GET", "/api/git/large-files")
         if not (rep.get("worktree") or rep.get("local") or rep.get("published")):
-            await self._ask(Dialog(DE["git.large.title"], DE["git.large.none"], cancel=None))
+            await self._ask(Dialog(T["git.large.title"], T["git.large.none"], cancel=None))
             return
         done = await self._ask(LargeFiles(self.client, rep))
         if done:
@@ -6379,11 +6308,11 @@ class NicoTerminal(App):
         """git.js openForeignCleanup."""
         d = self.client.request("GET", "/api/git/foreign-files")
         if not d.get("tracked"):
-            await self._ask(Dialog(DE["git.foreign.cleanupTitle"], DE["git.foreign.cleanupNone"],
+            await self._ask(Dialog(T["git.foreign.cleanupTitle"], T["git.foreign.cleanupNone"],
                                    cancel=None))
             return
         if await self._ask(ForeignFiles(d["tracked"], self.client, "cleanup")):
-            self.notify(DE["git.foreign.cleanupDone"])
+            self.notify(T["git.foreign.cleanupDone"])
 
     async def _hardware(self, data: dict | None = None) -> None:
         """hardware.js checkHardwareMatch: only what blocks asks."""
@@ -6417,21 +6346,21 @@ class NicoTerminal(App):
         c = self.client
         d_in = scr.query_one("#su-dir", Input).value.strip()
         if not d_in:
-            scr.error(DE["setup.errNoDir"])
+            scr.error(T["setup.errNoDir"])
             return
         body = {"nixos_config_dir": d_in, "create_if_missing": False, "add_other": scr.add_other}
         d = c.request("POST", "/api/setup", body)
         if d.get("needs_confirmation"):
-            if not await self._ask(Dialog(DE["setup.title"],
-                                          f"{escape_markup(DE['setup.confirmPrefix'])} [b]"
+            if not await self._ask(Dialog(T["setup.title"],
+                                          f"{escape_markup(T['setup.confirmPrefix'])} [b]"
                                           f"{escape_markup(d.get('path') or '')}[/b] "
-                                          f"{escape_markup(DE['setup.confirmSuffix'])}",
-                                          ok=DE["setup.confirmYes"], cancel=DE["setup.confirmNo"])):
+                                          f"{escape_markup(T['setup.confirmSuffix'])}",
+                                          ok=T["setup.confirmYes"], cancel=T["setup.confirmNo"])):
                 return
             body["create_if_missing"] = True
             d = c.request("POST", "/api/setup", body)
         if d.get("error") or not d.get("success"):
-            scr.error(t_err(d.get("error")) if d.get("error") else DE["setup.errUnknown"])
+            scr.error(t_err(d.get("error")) if d.get("error") else T["setup.errUnknown"])
             return
         if scr.add_other:
             # The import window comes with the start of the new config
@@ -6451,33 +6380,33 @@ class NicoTerminal(App):
         self.import_asked = True        # asked here: not again at the start
         c.request("POST", "/api/categorize")
         if d.get("hw_copied"):
-            self.notify(DE["setup.hwCopied"])
+            self.notify(T["setup.hwCopied"])
         elif d.get("hw_present"):
-            self.notify(DE["setup.hwPresent"])
+            self.notify(T["setup.hwPresent"])
         await self._reload_session()
 
     async def _symlink_step(self, scr: "Setup") -> None:
         """setup.js showSymlinkStep / doSetupSymlink."""
         c = self.client
         while True:
-            v = await self._ask(Choice(DE["setup.title"],
-                                       html_text(DE["setup.symlinkQuestion"]) + "\n\n" +
-                                       f"[$text-muted]{escape_markup(DE['setup.symlinkHint'])}[/]",
-                                       [("no", DE["setup.symlinkNo"]), ("yes", DE["setup.symlinkYes"])]))
+            v = await self._ask(Choice(T["setup.title"],
+                                       html_text(T["setup.symlinkQuestion"]) + "\n\n" +
+                                       f"[$text-muted]{escape_markup(T['setup.symlinkHint'])}[/]",
+                                       [("no", T["setup.symlinkNo"]), ("yes", T["setup.symlinkYes"])]))
             if v != "yes":
                 return
             st = c.request("GET", "/api/symlink/status")
             if st.get("status") == "symlink" and not st.get("points_to_nico"):
-                if not await self._ask(Dialog(DE["setup.title"], escape_markup(tr(
+                if not await self._ask(Dialog(T["setup.title"], escape_markup(tr(
                         "symlink.retargetConfirm", st.get("target") or "", st.get("nico_dir") or "")),
-                        ok=DE["admin.symlinkRetarget"])):
+                        ok=T["admin.symlinkRetarget"])):
                     continue
                 nonce = await self._sudo_nonce()
                 if nonce is None:
                     continue
                 r = c.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
                 if r.get("error"):
-                    await self._ask(Dialog(DE["setup.title"], escape_markup(t_err(r["error"])), cancel=None))
+                    await self._ask(Dialog(T["setup.title"], escape_markup(t_err(r["error"])), cancel=None))
                     continue
                 self.notify(tr("symlink.retargeted", r.get("target") or st.get("nico_dir") or ""))
                 return
@@ -6488,7 +6417,7 @@ class NicoTerminal(App):
                 continue
             r = c.request("POST", "/api/symlink/create", {"copy_files": True, "sudo_nonce": nonce})
             if r.get("error"):
-                await self._ask(Dialog(DE["setup.title"], escape_markup(t_err(r["error"]) or DE["setup.errUnknown"]),
+                await self._ask(Dialog(T["setup.title"], escape_markup(t_err(r["error"]) or T["setup.errUnknown"]),
                                        cancel=None))
                 continue
             return
@@ -6506,9 +6435,9 @@ class NicoTerminal(App):
             d = self.client.request("GET", url)
             if isinstance(d.get("left"), list):
                 return d["left"]
-            if await self._ask(Choice(DE["leftOut.title"], escape_markup(DE["leftOut.fetchFailed"]),
-                                      [("cancel", DE["dialog.cancel"]),
-                                       ("retry", DE["leftOut.retry"])])) != "retry":
+            if await self._ask(Choice(T["leftOut.title"], escape_markup(T["leftOut.fetchFailed"]),
+                                      [("cancel", T["dialog.cancel"]),
+                                       ("retry", T["leftOut.retry"])])) != "retry":
                 return None
 
     async def _confirm_left_out(self, url: str) -> bool:
@@ -6518,9 +6447,9 @@ class NicoTerminal(App):
             return False
         if not left:
             return True
-        return await self._ask(Choice(DE["leftOut.title"], left_out_text(left),
-                                      [("cancel", DE["dialog.cancel"]),
-                                       ("ok", DE["leftOut.proceed"])])) == "ok"
+        return await self._ask(Choice(T["leftOut.title"], left_out_text(left),
+                                      [("cancel", T["dialog.cancel"]),
+                                       ("ok", T["leftOut.proceed"])])) == "ok"
 
     async def _import_sources(self, own: bool) -> None:
         """The import overlay: back to it until a way succeeded or Skip."""
@@ -6549,8 +6478,8 @@ class NicoTerminal(App):
         text = escape_markup(tr("import.backupConfirm", zip_name))
         if left:
             text += "\n\n" + left_out_text(left)
-        return bool(await self._ask(Dialog(DE["import.title"], text, ok=DE["import.backupYes"],
-                                           cancel=DE["import.backupCancel"])))
+        return bool(await self._ask(Dialog(T["import.title"], text, ok=T["import.backupYes"],
+                                           cancel=T["import.backupCancel"])))
 
     async def _busy(self, title: str, text: str, fn, *args, **kw):
         """A request in a thread while a window says what runs."""
@@ -6563,12 +6492,12 @@ class NicoTerminal(App):
             scr.dismiss()
 
     async def _flow_failed(self, title: str, msg: str) -> None:
-        await self._ask(Dialog(title, f"[$error]{escape_markup(msg or DE['toast.error'])}[/]",
-                               ok=DE["dialog.close"], cancel=None))
+        await self._ask(Dialog(title, f"[$error]{escape_markup(msg or T['toast.error'])}[/]",
+                               ok=T["dialog.close"], cancel=None))
 
     async def _import_zip(self) -> bool:
         """save.js _zipImportFlow, the file chosen in a picker."""
-        title = DE["admin.zipImport"]
+        title = T["admin.zipImport"]
         path = await self._ask(ZipPicker(self.client, str(pathlib.Path.home()), title))
         if not path:
             return False
@@ -6577,30 +6506,30 @@ class NicoTerminal(App):
             # server checks the ZIP.
             raw = pathlib.Path(path).read_bytes()  # outside-config: user-picked source
         except OSError:
-            await self._flow_failed(title, DE["toast.error"])
+            await self._flow_failed(title, T["toast.error"])
             return False
         name = pathlib.Path(path).name
-        d = await self._busy(title, DE["admin.zipChecking"], self.client.upload,
+        d = await self._busy(title, T["admin.zipChecking"], self.client.upload,
                              "/api/import/zip/check", name, raw)
 
         async def invalid(msg: str) -> bool:
             v = await self._ask(Choice(title, f"[$error]{escape_markup(msg)}[/]",
-                                       [("cancel", DE["admin.zipCancel"]),
-                                        ("manual", DE["admin.zipFallbackBtn"])]))
+                                       [("cancel", T["admin.zipCancel"]),
+                                        ("manual", T["admin.zipFallbackBtn"])]))
             return await self._import_dir() if v == "manual" else False
         if d.get("error"):
             return await invalid(t_err(d["error"]))
         if not d.get("valid"):
-            return await invalid(DE["admin.zipInvalidHint"])
+            return await invalid(T["admin.zipInvalidHint"])
         if not await self._ask(Dialog(title, escape_markup(tr("admin.zipConfirmText", d.get("found_file") or "")),
-                                      ok=DE["admin.zipConfirmYes"], cancel=DE["admin.zipCancel"])):
+                                      ok=T["admin.zipConfirmYes"], cancel=T["admin.zipCancel"])):
             return False
         mode = await self._ask(ImportMode())
         if mode is None:
             return False
         confirmed = False
         while True:
-            out = await self._busy(title, DE["admin.zipImporting"], self.client.upload,
+            out = await self._busy(title, T["admin.zipImporting"], self.client.upload,
                                    "/api/import/zip/apply", name, raw,
                                    {"confirmed": "true" if confirmed else "false", "edit_mode": mode})
             if out.get("needs_backup_confirmation") and not confirmed:
@@ -6616,26 +6545,26 @@ class NicoTerminal(App):
     async def _import_git(self) -> bool:
         """save.js gitImportFlow: address and check, backup question,
         clone - check - swap, then which host this machine is."""
-        c, title = self.client, DE["import.gitTitle"]
+        c, title = self.client, T["import.gitTitle"]
         url, error, failed = "", "", False
         while True:
             v = await self._ask(GitImportAddress(url, error, failed))
             if v is None:
                 return False
             if v == "@":
-                error, failed = DE["git.setRemoteUserAt"], False
+                error, failed = T["git.setRemoteUserAt"], False
                 continue
             if not v:
-                error = DE["git.remoteMissing"]
+                error = T["git.remoteMissing"]
                 continue
             url = v
-            check = await self._busy(title, DE["git.setRemoteChecking"], c.request,
+            check = await self._busy(title, T["git.setRemoteChecking"], c.request,
                                      "POST", "/api/import/git/check", {"url": url}, timeout=120)
             if check.get("ok"):
                 break
             failed = True
-            error = (tr("import.gitCheckFailed", DE[PUSH_ERR_MSGS.get(check["error_code"], "git.pushErr.UNKNOWN")])
-                     if check.get("error_code") else t_err(check.get("error")) or DE["toast.error"])
+            error = (tr("import.gitCheckFailed", T[PUSH_ERR_MSGS.get(check["error_code"], "git.pushErr.UNKNOWN")])
+                     if check.get("error_code") else t_err(check.get("error")) or T["toast.error"])
         confirmed = False
         if check.get("needs_backup"):
             left = await self._left_list("/api/config/left-out?all=1&move=0")
@@ -6644,39 +6573,39 @@ class NicoTerminal(App):
             text = escape_markup(tr("import.gitBackupConfirm", check.get("zip_name") or ""))
             if left:
                 text += "\n\n" + left_out_text(left)
-            if not await self._ask(Dialog(title, text, ok=DE["import.backupYes"], cancel=DE["admin.zipCancel"])):
+            if not await self._ask(Dialog(title, text, ok=T["import.backupYes"], cancel=T["admin.zipCancel"])):
                 return False
             confirmed = True
         accept = False
         while True:
-            out = await self._busy(title, DE["import.gitCloning"], c.request, "POST",
+            out = await self._busy(title, T["import.gitCloning"], c.request, "POST",
                                    "/api/import/git/apply",
                                    {"url": url, "confirmed": confirmed, "accept_parse": accept}, timeout=600)
             if out.get("needs_parse_confirmation"):
                 files = "\n".join(f"[b]{escape_markup(f.get('file') or '')}[/b]\n"
                                   f"[$text-muted]{escape_markup(f.get('detail') or '')}[/]"
                                   for f in out.get("files") or [])
-                if not await self._ask(Dialog(title, escape_markup(DE["import.gitParseAsk"]) + "\n\n" + files,
-                                              ok=DE["import.gitParseAnyway"], cancel=DE["admin.zipCancel"])):
+                if not await self._ask(Dialog(title, escape_markup(T["import.gitParseAsk"]) + "\n\n" + files,
+                                              ok=T["import.gitParseAnyway"], cancel=T["admin.zipCancel"])):
                     return False
                 accept = True
                 continue
             break
         if not out.get("success"):
             if out.get("error") == "ERR_CLONE_FAILED":
-                msg = tr("import.gitCheckFailed", DE[PUSH_ERR_MSGS.get(out.get("error_code"), "git.pushErr.UNKNOWN")])
+                msg = tr("import.gitCheckFailed", T[PUSH_ERR_MSGS.get(out.get("error_code"), "git.pushErr.UNKNOWN")])
             elif out.get("error") == "ERR_CLONE_SWAP":
                 msg = tr("import.gitSwapFailed", out.get("zip_name") or "")
             else:
-                msg = t_err(out.get("error")) or DE["toast.error"]
+                msg = t_err(out.get("error")) or T["toast.error"]
             await self._flow_failed(title, msg)
             return False
         c.request("POST", "/api/categorize")
         hw = out.get("hardware")
         if hw and hw.get("allowed") is False:
-            v = await self._ask(Choice(DE["hostRead.askTitle"], escape_markup(DE["import.gitAskHardware"]),
-                                       [("cancel", DE["dialog.cancel"]), ("once", DE["hostRead.once"]),
-                                        ("always", DE["hostRead.release"])]))
+            v = await self._ask(Choice(T["hostRead.askTitle"], escape_markup(T["import.gitAskHardware"]),
+                                       [("cancel", T["dialog.cancel"]), ("once", T["hostRead.once"]),
+                                        ("always", T["hostRead.release"])]))
             ok = False
             if v == "once":
                 c.read_once.add("read_host_hardware")
@@ -6686,12 +6615,12 @@ class NicoTerminal(App):
                     c.save_setting("machine", "read_host_hardware", True)
                     ok = True
                 except ApiError:
-                    self.notify(DE["toast.error"], severity="error")
+                    self.notify(T["toast.error"], severity="error")
             if ok:
                 hw = c.request("GET", "/api/hardware/check")
         await self._hardware(hw)
         self.notify(tr("import.gitSuccessBackup", out["zip_name"]) if out.get("zip_name")
-                    else DE["import.gitSuccess"])
+                    else T["import.gitSuccess"])
         return True
 
     def _after_admin_import(self) -> None:
@@ -6708,7 +6637,7 @@ class NicoTerminal(App):
             if d is None:
                 return False
             if not d:
-                error = DE["setup.errNoDir"]
+                error = T["setup.errNoDir"]
                 continue
             self.last_import_dir = d
             path = d.rstrip("/") + "/configuration.nix"
@@ -6716,21 +6645,21 @@ class NicoTerminal(App):
                                          urllib.parse.quote(path.rsplit("/", 1)[0] or "/"))
             if left is None:
                 return False
-            if left and await self._ask(Choice(DE["leftOut.title"], left_out_text(left),
-                                               [("cancel", DE["dialog.cancel"]),
-                                                ("ok", DE["leftOut.proceed"])])) != "ok":
+            if left and await self._ask(Choice(T["leftOut.title"], left_out_text(left),
+                                               [("cancel", T["dialog.cancel"]),
+                                                ("ok", T["leftOut.proceed"])])) != "ok":
                 return False
             mode = await self._ask(ImportMode())
             if mode is None:
                 return False
             body = {"config_path": path, "edit_mode": mode}
-            r = await self._busy(DE["admin.dirImport"], DE["admin.zipImporting"], c.request,
+            r = await self._busy(T["admin.dirImport"], T["admin.zipImporting"], c.request,
                                  "POST", "/api/import/run", body, timeout=300)
             if r.get("needs_backup_confirmation"):
                 if not await self._import_backup_ok(r.get("zip_name") or ""):
                     return False
                 body["confirmed"] = True
-                r = await self._busy(DE["admin.dirImport"], DE["admin.zipImporting"], c.request,
+                r = await self._busy(T["admin.dirImport"], T["admin.zipImporting"], c.request,
                                      "POST", "/api/import/run", body, timeout=300)
             if r.get("error"):
                 error = t_err(r["error"])
@@ -6755,27 +6684,27 @@ class NicoTerminal(App):
         """setup.js initImportManual: browse, check, confirm, import."""
         start = "/"
         while True:
-            path = await self._ask(DirBrowser(self.client, start, title=DE["import.manualTitle"],
-                                              ok=DE["import.apply"]))
+            path = await self._ask(DirBrowser(self.client, start, title=T["import.manualTitle"],
+                                              ok=T["import.apply"]))
             if path is None:
                 return False
             start = path
             ex = self.client.request("GET", "/api/import/exists?path=" + urllib.parse.quote(path))
             if not ex.get("exists"):
-                await self._ask(Dialog(DE["import.manualTitle"], escape_markup(
-                    DE["import.notFound"].replace("{dir}", path)), ok=None, cancel=DE["import.manualBack"]))
+                await self._ask(Dialog(T["import.manualTitle"], escape_markup(
+                    T["import.notFound"].replace("{dir}", path)), ok=None, cancel=T["import.manualBack"]))
                 continue
             left = await self._left_list("/api/import/source-left?path=" + urllib.parse.quote(path))
-            text = escape_markup(DE["import.foundConfirm"].replace("{path}", ex.get("config_path") or ""))
+            text = escape_markup(T["import.foundConfirm"].replace("{path}", ex.get("config_path") or ""))
             if left is None:
-                await self._ask(Dialog(DE["import.manualTitle"], text + "\n\n[$error]" +
-                                       escape_markup(DE["leftOut.fetchFailed"]) + "[/]",
-                                       ok=None, cancel=DE["import.manualBack"]))
+                await self._ask(Dialog(T["import.manualTitle"], text + "\n\n[$error]" +
+                                       escape_markup(T["leftOut.fetchFailed"]) + "[/]",
+                                       ok=None, cancel=T["import.manualBack"]))
                 continue
             if left:
                 text += "\n\n" + left_out_text(left)
-            if not await self._ask(Dialog(DE["import.manualTitle"], text, ok=DE["import.doImport"],
-                                          cancel=DE["import.manualBack"])):
+            if not await self._ask(Dialog(T["import.manualTitle"], text, ok=T["import.doImport"],
+                                          cancel=T["import.manualBack"])):
                 continue
             mode = await self._ask(ImportMode())
             if mode is None:
@@ -6788,7 +6717,7 @@ class NicoTerminal(App):
                 body["confirmed"] = True
                 d = self.client.request("POST", "/api/import/run", body, timeout=300)
             if d.get("error"):
-                await self._ask(Dialog(DE["import.manualTitle"], escape_markup(t_err(d["error"])),
+                await self._ask(Dialog(T["import.manualTitle"], escape_markup(t_err(d["error"])),
                                        cancel=None))
                 continue
             return await self._import_done(d)
@@ -6797,11 +6726,11 @@ class NicoTerminal(App):
         """save.js refreshAfterImport, then the hardware question, then
         the message."""
         if not d.get("success"):
-            self.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            self.notify(t_err(d.get("error")) or T["toast.error"], severity="error")
             return False
         self.client.request("POST", "/api/categorize")
         await self._hardware(d.get("hardware"))
-        self.notify(DE["import.success"])
+        self.notify(T["import.success"])
         return True
 
     async def _config_manager(self) -> None:
@@ -6809,7 +6738,7 @@ class NicoTerminal(App):
         while True:
             st = self.client.request("GET", "/api/configs")
             if not isinstance(st.get("configs"), list):
-                self.notify(DE["toast.error"], severity="error")
+                self.notify(T["toast.error"], severity="error")
                 return
             pick = await self._ask(ConfigManager(st["configs"]))
             if pick is None:
@@ -6818,9 +6747,9 @@ class NicoTerminal(App):
             if act == "add":
                 if not await self._may_leave():
                     continue
-                kind = await self._ask(Choice(DE["cfgmgr.title"], DE["cfgmgr.addAsk"], [
-                    ("cancel", DE["dialog.cancel"]), ("own", DE["cfgmgr.addForOwn"]),
-                    ("other", DE["cfgmgr.addForOther"])]))
+                kind = await self._ask(Choice(T["cfgmgr.title"], T["cfgmgr.addAsk"], [
+                    ("cancel", T["dialog.cancel"]), ("own", T["cfgmgr.addForOwn"]),
+                    ("other", T["cfgmgr.addForOther"])]))
                 if kind in (None, "cancel"):
                     continue
                 # configs.js startAddOtherConfig: the assistant once more.
@@ -6833,18 +6762,18 @@ class NicoTerminal(App):
                 if await self._make_own(e):
                     return
             elif act == "remove":
-                if await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(tr(
-                        "cfgmgr.removeAsk", e.get("name"), e.get("path"))), ok=DE["cfgmgr.remove"])):
+                if await self._ask(Dialog(T["cfgmgr.title"], escape_markup(tr(
+                        "cfgmgr.removeAsk", e.get("name"), e.get("path"))), ok=T["cfgmgr.remove"])):
                     r = self.client.request("POST", "/api/configs/remove", {"path": e["path"]})
                     if r.get("error"):
-                        self.notify(t_err(r["error"]) or DE["toast.error"], severity="error")
+                        self.notify(t_err(r["error"]) or T["toast.error"], severity="error")
 
     async def _may_leave(self) -> bool:
         """Nothing running that a switch would cut, and what is open saved
         (configs.js: /api/shutdown/check, saveBeforeLeave)."""
         chk = self.client.request("GET", "/api/shutdown/check")
         if chk.get("busy"):
-            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(chk["busy"])), cancel=None))
+            await self._ask(Dialog(T["cfgmgr.title"], escape_markup(t_err(chk["busy"])), cancel=None))
             return False
         return await self._save_all_open()
 
@@ -6852,10 +6781,10 @@ class NicoTerminal(App):
         """configs.js _switchConfig."""
         if not await self._may_leave():
             return False
-        self.notify(DE["cfgmgr.switching"])
+        self.notify(T["cfgmgr.switching"])
         r = self.client.request("POST", "/api/configs/switch", {"path": path})
         if r.get("error"):
-            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(r["error"]) or DE["toast.error"]),
+            await self._ask(Dialog(T["cfgmgr.title"], escape_markup(t_err(r["error"]) or T["toast.error"]),
                                    cancel=None))
             return False
         if to_own:
@@ -6868,10 +6797,10 @@ class NicoTerminal(App):
         st = self.client.request("GET", "/api/symlink/status")
         if st.get("status") != "symlink" or st.get("points_to_nico"):
             return
-        v = await self._ask(Choice(DE["cfgmgr.title"], escape_markup(tr("cfgmgr.etcElsewhere",
+        v = await self._ask(Choice(T["cfgmgr.title"], escape_markup(tr("cfgmgr.etcElsewhere",
                                                                           st.get("target") or "")),
-                                   [("cancel", DE["admin.adm.moveLater"]),
-                                    ("ok", DE["admin.symlinkRetarget"])]))
+                                   [("cancel", T["admin.adm.moveLater"]),
+                                    ("ok", T["admin.symlinkRetarget"])]))
         if v != "ok":
             return
         pw = await self._ask(SudoPrompt())
@@ -6879,31 +6808,31 @@ class NicoTerminal(App):
             return
         nonce = self.client.request("POST", "/api/sudo/acquire", {"password": pw}).get("nonce")
         if not nonce:
-            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["toast.error"]), cancel=None))
+            await self._ask(Dialog(T["cfgmgr.title"], escape_markup(T["toast.error"]), cancel=None))
             return
         r = self.client.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
         if r.get("error"):
-            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(r["error"]) or DE["toast.error"]),
+            await self._ask(Dialog(T["cfgmgr.title"], escape_markup(t_err(r["error"]) or T["toast.error"]),
                                    cancel=None))
 
     async def _make_own(self, entry: dict) -> bool:
         """configs.js _makeOwn: only when it fits this machine."""
-        if not await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(tr("cfgmgr.makeOwnAsk",
+        if not await self._ask(Dialog(T["cfgmgr.title"], escape_markup(tr("cfgmgr.makeOwnAsk",
                                                                            entry.get("name"))),
-                                      ok=DE["cfgmgr.makeOwn"])):
+                                      ok=T["cfgmgr.makeOwn"])):
             return False
         check = lambda: self.client.request("GET", "/api/hardware/check?as_own=1")   # noqa: E731
         d = check()
         if d.get("allowed") is False:
-            v = await self._ask(Choice(DE["hostRead.askTitle"], escape_markup(DE["cfgmgr.askHardware"]),
-                                       [("cancel", DE["dialog.cancel"]), ("once", DE["hostRead.once"]),
-                                        ("always", DE["hostRead.release"])]))
+            v = await self._ask(Choice(T["hostRead.askTitle"], escape_markup(T["cfgmgr.askHardware"]),
+                                       [("cancel", T["dialog.cancel"]), ("once", T["hostRead.once"]),
+                                        ("always", T["hostRead.release"])]))
             if v == "once":
                 self.client.read_once.add("read_host_hardware")
             elif v == "always":
                 if self.client.request("PATCH", "/api/app/settings",
                                        {"read_host_hardware": True}).get("error"):
-                    self.notify(DE["toast.error"], severity="error")
+                    self.notify(T["toast.error"], severity="error")
                     return False
             else:
                 return False
@@ -6912,15 +6841,15 @@ class NicoTerminal(App):
             await self._ask(HardwareCheck(self.client, d))
             d = check()
         if not d or d.get("allowed") is False or d.get("blocking"):
-            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["cfgmgr.notFitting"]), cancel=None))
+            await self._ask(Dialog(T["cfgmgr.title"], escape_markup(T["cfgmgr.notFitting"]), cancel=None))
             return False
         r = self.client.request("POST", "/api/configs/make-own")
         if r.get("error"):
-            await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(t_err(r["error"]) or DE["toast.error"]),
+            await self._ask(Dialog(T["cfgmgr.title"], escape_markup(t_err(r["error"]) or T["toast.error"]),
                                    cancel=None))
             return False
         await self._offer_etc_retarget()
-        await self._ask(Dialog(DE["cfgmgr.title"], escape_markup(DE["cfgmgr.madeOwn"]), cancel=None))
+        await self._ask(Dialog(T["cfgmgr.title"], escape_markup(T["cfgmgr.madeOwn"]), cancel=None))
         await self._reload_session()
         return True
 
@@ -7025,10 +6954,10 @@ class NicoTerminal(App):
     async def _section_filter_menu(self) -> None:
         """ui.js sec-filter dropdown: three choices, the current one marked."""
         cur = self._sec_cfg()["filter"]
-        rows = [(k, ("● " if k == cur else "  ") + DE[lbl]) for k, lbl in
+        rows = [(k, ("● " if k == cur else "  ") + T[lbl]) for k, lbl in
                 (("all", "sections.filterAll"), ("non-empty", "sections.filterNonEmpty"),
                  ("settings", "sections.filterSettings"))]
-        v = await self._ask(PickList(DE["sections.filterTitle"], rows))
+        v = await self._ask(PickList(T["sections.filterTitle"], rows))
         if not v:
             return
         self.sec_cfg["filter"] = v
@@ -7070,8 +6999,8 @@ class NicoTerminal(App):
                 self.call_after_refresh(self._show_text_hint)
                 return
             # showOutsideNotice: text mode, each time it opens (as the web)
-            self.push_screen(Dialog(DE["outside.title"],
-                                    f"{path}\n\n{DE['restructure.rawNotice']}", cancel=None))
+            self.push_screen(Dialog(T["outside.title"],
+                                    f"{path}\n\n{T['restructure.rawNotice']}", cancel=None))
         if self._has_form(path) and not text_only:
             self._load_form()
         else:
@@ -7113,7 +7042,7 @@ class NicoTerminal(App):
         with sw.prevent(Switch.Changed):
             sw.value = on
         self.m("#panel-toggle-label", Static).update(
-            DE["panelToggle.panel" if on else "panelToggle.off"])
+            T["panelToggle.panel" if on else "panelToggle.off"])
 
     async def _toggle_panel(self, to_panel: bool) -> None:
         """sidebar.js panel-toggle change: panel → text saves the panel first
@@ -7133,7 +7062,7 @@ class NicoTerminal(App):
                                                      or self.file_type == "co"):
                     ok = await self._write_form()
                 if not ok:
-                    self.notify(DE["toast.error"], severity="error")
+                    self.notify(T["toast.error"], severity="error")
                     self._sync_panel_toggle()
                     return
             else:
@@ -7151,7 +7080,7 @@ class NicoTerminal(App):
             except ApiError as err:
                 d = {"error": err.code}
             if d.get("error"):
-                self.notify(DE["panelToggle.brixError"] if d["error"] == "ERR_BRIX_INCOMPLETE"
+                self.notify(T["panelToggle.brixError"] if d["error"] == "ERR_BRIX_INCOMPLETE"
                             else t_err(d["error"]), severity="error")
                 self._sync_panel_toggle()
                 return
@@ -7187,13 +7116,13 @@ class NicoTerminal(App):
             if not d.get("success"):
                 raise ApiError(d.get("error") or "ERR_UNKNOWN")
         except ApiError as err:
-            self.notify(DE["panelToggle.brixError"] if err.code == "ERR_BRIX_INCOMPLETE"
+            self.notify(T["panelToggle.brixError"] if err.code == "ERR_BRIX_INCOMPLETE"
                         else t_err(err.code), severity="error")
             return "stay"
         if d.get("backup") == "zip":
-            self.notify(DE["restructure.doneZip"].replace("{0}", str(d.get("zip"))))
+            self.notify(T["restructure.doneZip"].replace("{0}", str(d.get("zip"))))
         elif d.get("backup") == "git":
-            self.notify(DE["restructure.doneGit"])
+            self.notify(T["restructure.doneGit"])
         self.m("#raw-editor", TextArea)._nico_path = None
         await self._clear_fields()
         self._open_file(path)
@@ -7216,9 +7145,9 @@ class NicoTerminal(App):
                 if not d.get("success"):
                     raise ApiError(d.get("error") or "ERR_UNKNOWN")
                 if d.get("backup") == "zip":
-                    self.notify(DE["restructure.doneZip"].replace("{0}", str(d.get("zip"))))
+                    self.notify(T["restructure.doneZip"].replace("{0}", str(d.get("zip"))))
                 elif d.get("backup") == "git":
-                    self.notify(DE["restructure.doneGit"])
+                    self.notify(T["restructure.doneGit"])
             else:
                 d = self.client.post("/api/file/panel-mode", {"path": path, "mode": "r"})
                 if not d.get("ok"):
@@ -7234,28 +7163,28 @@ class NicoTerminal(App):
         is shown, in the web's words."""
         r = self.text_reason
         if r == "outside":
-            return DE["restructure.outsideNote"]
+            return T["restructure.outsideNote"]
         if r is None:
             if self.raw is None:
                 return NO_FORM
             # sidebar.js: the hardware warning instead of the regular hint
             if self.raw["path"].split("/")[-1] == "hardware-configuration.nix":
-                return f"[$warning]{DE['sidebar.hwWarnIcon']} {DE['sidebar.hwWarnText']}[/]"
-            return DE["sidebar.rawPanelHint"]
+                return f"[$warning]{T['sidebar.hwWarnIcon']} {T['sidebar.hwWarnText']}[/]"
+            return T["sidebar.rawPanelHint"]
         if r == "text":
             # sidebar.js panel-off-source: where text mode comes from
             src = "panelToggle.sourceFile" if re.search(
                 r"^# nico-version: (?:[a-z]+#)?[0-9a-f]{8}#[pr]", self.code_text, re.M) \
                 else "panelToggle.sourceSettings"
-            return DE["sidebar.panelOffHint"] + ("" if self.panel_default == "x"
-                                                  else f"\n\n[$text-muted]{DE[src]}[/]")
+            return T["sidebar.panelOffHint"] + ("" if self.panel_default == "x"
+                                                  else f"\n\n[$text-muted]{T[src]}[/]")
         if isinstance(r, dict) and r.get("kind") == "parse":
-            return (DE["sidebar.unmappableParseLine"].replace("{0}", str(r["line"]))
-                    if r.get("line") else DE["sidebar.unmappableParse"]) + \
+            return (T["sidebar.unmappableParseLine"].replace("{0}", str(r["line"]))
+                    if r.get("line") else T["sidebar.unmappableParse"]) + \
                 (f"\n\n{r['message']}" if r.get("message") else "")
         if isinstance(r, dict) and r.get("kind") == "bricks":
-            return DE["sidebar.unmappableBricks"].replace("{0}", ", ".join(r.get("names") or []))
-        return DE["sidebar.unmappableHint"]
+            return T["sidebar.unmappableBricks"].replace("{0}", ", ".join(r.get("names") or []))
+        return T["sidebar.unmappableHint"]
 
     # ── flake.nix panel (sidebar.js _populateFlakeFormFromFile, _flakeSave)
     def _fl_load(self, path: str, data: dict) -> bool:
@@ -7342,7 +7271,7 @@ class NicoTerminal(App):
                 self.values[k] = copy.deepcopy(self.saved[k])
             self._open_file(self.fl["path"])
             await self._clear_fields()
-            self.notify(DE["outside.reloaded"])
+            self.notify(T["outside.reloaded"])
             return False
         if not d.get("success"):
             self.notify(t_err(d.get("error")), severity="error")
@@ -7360,14 +7289,14 @@ class NicoTerminal(App):
         if not name:
             return
         if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", name):
-            self.notify(DE["fl.hosts.errInvalidName"], severity="error")
+            self.notify(T["fl.hosts.errInvalidName"], severity="error")
             return
         try:
             j = self.client.post("/api/flake/host/add", {"name": name})
         except ApiError as err:
             j = {"error": err.code}
         if j.get("error") == "ERR_HOST_EXISTS":
-            self.notify(DE["fl.hosts.errExists"], severity="error")
+            self.notify(T["fl.hosts.errExists"], severity="error")
             return
         if j.get("error"):
             self.notify(t_err(j["error"]), severity="error")
@@ -7375,9 +7304,9 @@ class NicoTerminal(App):
         await self._fl_hosts_refresh()
 
     async def _fl_host_delete(self, name: str) -> None:
-        ok = await self._ask(Dialog(DE["fl.hosts.deleteTitle"],
-                                    DE["fl.hosts.deleteConfirm"].replace("{name}", name),
-                                    ok=DE["dialog.ok"]))
+        ok = await self._ask(Dialog(T["fl.hosts.deleteTitle"],
+                                    T["fl.hosts.deleteConfirm"].replace("{name}", name),
+                                    ok=T["dialog.ok"]))
         if not ok:
             return
         try:
@@ -7411,17 +7340,17 @@ class NicoTerminal(App):
 
     async def _fl_release_channels(self) -> None:
         """core.js askHostRead('read_net_channels'): once or always."""
-        v = await self._ask(Choice(DE["hostRead.askTitle"], DE["hostRead.askChannels"],
-                                   [("cancel", DE["dialog.cancel"]),
-                                    ("once", DE["hostRead.once"]),
-                                    ("always", DE["hostRead.release"])]))
+        v = await self._ask(Choice(T["hostRead.askTitle"], T["hostRead.askChannels"],
+                                   [("cancel", T["dialog.cancel"]),
+                                    ("once", T["hostRead.once"]),
+                                    ("always", T["hostRead.release"])]))
         if v == "once":
             self.client.read_once.add("read_net_channels")
         elif v == "always":
             try:
                 self.client.save_setting("machine", "read_net_channels", True)
             except ApiError:
-                self.notify(DE["toast.error"], severity="error")
+                self.notify(T["toast.error"], severity="error")
                 return
         else:
             return
@@ -7478,7 +7407,7 @@ class NicoTerminal(App):
                 self._refresh_code()
             self.saved.update(snap)          # what went to disk; later typing stays dirty
             self.hm_failed = False
-            self.notify(DE["hm.saved"])
+            self.notify(T["hm.saved"])
         else:
             self.hm_failed = True
             self.hm_pending = pending          # still unsaved: F2 or the next change retries
@@ -7552,11 +7481,11 @@ class NicoTerminal(App):
             return ""
         host = self._host_of(self.current_file)
         if host:
-            return DE["field.stateVersionHostOwn"].replace("{0}", host)
+            return T["field.stateVersionHostOwn"].replace("{0}", host)
         hosts = data.get("hosts") or []
         with_value = ", ".join(f"{h['host']} {h['value']}" for h in hosts if h.get("value")) or "–"
         without = ", ".join(h["host"] for h in hosts if not h.get("value")) or "–"
-        return DE["field.stateVersionPerHost"].replace("{0}", with_value).replace("{1}", without)
+        return T["field.stateVersionPerHost"].replace("{0}", with_value).replace("{1}", without)
 
     def _form_out(self) -> dict:
         """The form as the web sends it (form.js getFormData): the open
@@ -7707,14 +7636,14 @@ class NicoTerminal(App):
                     and (not listed or self.gnome_added))
         box.display = show
         if show:
-            box.query_one("#gnome-ind-text", Static).update(DE[
+            box.query_one("#gnome-ind-text", Static).update(T[
                 "field.gnomeIndicatorAdded" if self.gnome_added else "field.gnomeIndicatorHint"])
             box.query_one("#gnome-ind-btn").display = not self.gnome_added
 
     def _auto_upgrade_hint(self, w) -> None:
         """form.js under the update switch: what this machine still lacks
         (/etc/nixos, a remote). Asked only while the switch is on."""
-        if not self.values.get("auto_upgrade") or self.client is None:
+        if not self.values.get("auto_upgrade"):
             w.display = False
             return
         try:
@@ -7724,11 +7653,11 @@ class NicoTerminal(App):
             return
         lines = []
         if "etc_nixos" in missing:
-            where = " → ".join(DE[k] for k in ("admin.title", "admin.settings.rubrikGeneral",
+            where = " → ".join(T[k] for k in ("admin.title", "admin.settings.rubrikGeneral",
                                                  "admin.adm.symlinkLabel"))
-            lines.append(DE["autoUpgrade.needLink"].replace("{0}", where))
+            lines.append(T["autoUpgrade.needLink"].replace("{0}", where))
         if "remote" in missing:
-            lines.append(DE["autoUpgrade.needRemote"])
+            lines.append(T["autoUpgrade.needRemote"])
         w.update(" ".join(lines))
         w.display = bool(lines)
 
@@ -7738,7 +7667,7 @@ class NicoTerminal(App):
         if self.current_file != "configuration.nix":
             return ""
         try:
-            return DE["flake.createHint"] if self.client.flake_hosts().get("flake_mode") is False else ""
+            return T["flake.createHint"] if self.client.flake_hosts().get("flake_mode") is False else ""
         except ApiError:
             return ""
 
@@ -7754,7 +7683,7 @@ class NicoTerminal(App):
         if not fstype or fstype == "btrfs" or (host and data.get("running_host")
                                                 and host != data["running_host"]):
             return ""
-        return DE["field.fsNonBtrfsHint"].replace("{0}", fstype)
+        return T["field.fsNonBtrfsHint"].replace("{0}", fstype)
 
     def _real_changes(self) -> dict:
         return {k: self.values[k] for k in REAL_FIELDS if self.values[k] != self.saved[k]}
@@ -7828,27 +7757,18 @@ class NicoTerminal(App):
     def _role_badge(self) -> str:
         """configs.js applyConfigRole: the badge beside the directory."""
         if self.status.get("own_config") is False:
-            return f" [reverse $warning] {escape_markup(DE['cfgmgr.otherBadge'])} [/]"
+            return f" [reverse $warning] {escape_markup(T['cfgmgr.otherBadge'])} [/]"
         return ""
 
     def _info(self, text: str) -> None:
         self.m("#info", Static).update("ⓘ " + text)
 
     def _refresh_code(self) -> None:
-        if self.client is not None:
-            code = self.code_text
-            mark = FIELD_CODE.get(self.current_key or "") if self.form is not None else None
-            lines = {n for n, line in enumerate(code.splitlines(), 1)
-                     if mark and mark in line}
-        elif self.current_file != "configuration.nix":
-            code = f"# {self.current_file}\n# (im Entwurf nur configuration.nix mit Inhalt)\n"
-            lines: set[int] = set()
-        else:
-            code = self.code_text if self.form is not None else nix_code(self.values)
-            mark = FIELD_CODE.get(self.current_key or "")
-            lines = {n for n, line in enumerate(code.splitlines(), 1)
-                     if mark and mark in line}
-        raw = self.raw if self.client is not None else None
+        code = self.code_text
+        mark = FIELD_CODE.get(self.current_key or "") if self.form is not None else None
+        lines = {n for n, line in enumerate(code.splitlines(), 1)
+                 if mark and mark in line}
+        raw = self.raw
         self.m("#codebox").display = raw is None
         self.m("#rawbox").display = raw is not None
         if raw is not None:
@@ -7988,7 +7908,7 @@ class NicoTerminal(App):
                       and self.form.get("boot_kernel_in_brick"))
             if kind in ("packages", "remotes", "snapper", "users", "hmfiles", "hmargs",
                         "flhosts"):
-                lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
+                lab = T[REAL_LABELS[key]] if key in REAL_LABELS else label
                 box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
                                        classes="list-title"),
                                  Vertical(*self._list_rows(key), id=f"list-{key}",
@@ -8011,37 +7931,37 @@ class NicoTerminal(App):
             else:
                 w = Switch(value=bool(val), id=f"f-{key}")
             if key in REAL_FIELDS and self.form is not None:
-                label = f"[$accent]◆[/] {DE[REAL_LABELS[key]] if key in REAL_LABELS else label}"
+                label = f"[$accent]◆[/] {T[REAL_LABELS[key]] if key in REAL_LABELS else label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
                                       classes="field-row", id=f"row-{key}"))
             if key == "flf_channel":
-                note = Horizontal(Static(DE["fl.channelNetOff"], classes="field-hint"),
-                                  Button(DE["fl.channelNetBtn"], id="fl-channel-net-btn"),
+                note = Horizontal(Static(T["fl.channelNetOff"], classes="field-hint"),
+                                  Button(T["fl.channelNetBtn"], id="fl-channel-net-btn"),
                                   id="fl-channel-net", classes="list-buttons")
                 note.display = self.fl_channel_source == "off"
                 widgets.append(note)
             if key == "ssh_askpass":
                 widgets.append(Horizontal(Static("", id="gnome-ind-text", classes="field-hint"),
-                                          Button(DE["field.gnomeIndicatorBtn"], id="gnome-ind-btn"),
+                                          Button(T["field.gnomeIndicatorBtn"], id="gnome-ind-btn"),
                                           id="gnome-ind", classes="list-row"))
             if key == "de_hyprland":
-                widgets.append(Static(DE["field.desktopConflict"], classes="field-hint",
+                widgets.append(Static(T["field.desktopConflict"], classes="field-hint",
                                       id="desktop-conflict"))
             if key == "flakes" and self.form is not None:
                 hint = self._flake_create_hint()
                 if hint:
                     widgets.append(Static(hint, classes="field-hint", id="flake-create-hint"))
-                    widgets.append(Horizontal(Button(DE["flake.create"], id="flake-create-btn"),
+                    widgets.append(Horizontal(Button(T["flake.create"], id="flake-create-btn"),
                                               classes="list-buttons", id="flake-create-row"))
             if key == "auto_upgrade_nopass":
                 widgets.append(Static("", classes="field-hint", id="auto-upgrade-missing"))
             if key == "tmp_clean_on_boot":
-                widgets.append(Static(DE["field.tmpCleanOnBootTmpfs"], classes="field-hint",
+                widgets.append(Static(T["field.tmpCleanOnBootTmpfs"], classes="field-hint",
                                       id="tmp-clean-hint"))
             if key == "boot_kernel" and locked:
-                widgets.append(Static(DE["field.kernelInBrick"], classes="field-hint"))
+                widgets.append(Static(T["field.kernelInBrick"], classes="field-hint"))
             if key == "boot_kernel_manual" and self.form is not None:
-                widgets.append(Static(DE["field.kernelManualError"], classes="field-hint",
+                widgets.append(Static(T["field.kernelManualError"], classes="field-hint",
                                       id="kernel-manual-error"))
             if key == "state_version" and self.form is not None:
                 hint = self._state_version_hint()
@@ -8052,8 +7972,6 @@ class NicoTerminal(App):
         self._sync_rows()
         self._sync_snapper_errors()
         self._sync_users()
-        if self.client is None:
-            self.current_file = "configuration.nix"
         self.editing = True
         self._go("fields")
 
@@ -8083,14 +8001,14 @@ class NicoTerminal(App):
                 rows.append(Horizontal(
                     Label(f"{pkg.get('pname') or pkg['attr']}  [$text-muted]"
                           f"{pkg.get('description') or pkg['attr']}[/]"),
-                    Switch(value=on, id=f"pkg-on-{i}", tooltip=DE[
+                    Switch(value=on, id=f"pkg-on-{i}", tooltip=T[
                         "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
-                    Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
+                    Button("✕", id=f"pkg-del-{i}", tooltip=T["pkg.removeTitle"]),
                     classes="list-row" + ("" if on else " off")))
         elif key == "flf_hosts":
             hosts = self.values.get("flf_hosts") or []
             if not hosts:
-                rows.append(Static(DE["fl.hosts.none"], classes="field-hint"))
+                rows.append(Static(T["fl.hosts.none"], classes="field-hint"))
             for i, h in enumerate(hosts):
                 rows.append(Horizontal(Static(h, classes="list-line"),
                                        Button("✕", id=f"fh-del-{i}", classes="list-del"),
@@ -8119,7 +8037,7 @@ class NicoTerminal(App):
         else:
             for i, r in enumerate(self.values.get("flatpak_remotes") or []):
                 rows.append(Horizontal(
-                    Input(r.get("name", ""), placeholder=DE["field.flatpakRemoteName"],
+                    Input(r.get("name", ""), placeholder=T["field.flatpakRemoteName"],
                           id=f"fp-name-{i}"),
                     Input(r.get("url", ""), placeholder="https://...", id=f"fp-url-{i}"),
                     Button("✕", id=f"fp-del-{i}"),
@@ -8128,29 +8046,29 @@ class NicoTerminal(App):
 
     @staticmethod
     def _snapper_title(c: dict) -> str:
-        return c.get("name") or c.get("mountpoint") or DE["field.snapperNewConfigUnnamed"]
+        return c.get("name") or c.get("mountpoint") or T["field.snapperNewConfigUnnamed"]
 
     def _snapper_card(self, i: int, c: dict, open_: bool = False):
         """form.js _snapperCard: name, mountpoint, timeline; ✕ removes."""
         timeline = Horizontal(*[Vertical(
-            Label(DE["field.snapper" + f.capitalize()]),
+            Label(T["field.snapper" + f.capitalize()]),
             Input(str(c.get(f, SN_DEFAULTS[f])), type="integer", id=f"sn-{f}-{i}"),
             classes="sn-cell") for f in SN_TIMELINE], classes="sn-grid")
         body = [
-            Label(DE["field.snapperConfigName"]),
-            Static(DE["field.snapperConfigNameHint"], classes="sn-hint"),
-            Input(c.get("name", ""), placeholder=DE["field.snapperConfigNamePlaceholder"],
+            Label(T["field.snapperConfigName"]),
+            Static(T["field.snapperConfigNameHint"], classes="sn-hint"),
+            Input(c.get("name", ""), placeholder=T["field.snapperConfigNamePlaceholder"],
                   id=f"sn-name-{i}"),
-            Static(DE["field.snapperConfigNameError"], classes="field-hint sn-err",
+            Static(T["field.snapperConfigNameError"], classes="field-hint sn-err",
                    id=f"sn-name-err-{i}"),
-            Label(DE["field.snapperMountpoint"]),
-            Static(DE["field.snapperMountpointHint"], classes="sn-hint"),
-            Input(c.get("mountpoint", ""), placeholder=DE["field.snapperMountpointPlaceholder"],
+            Label(T["field.snapperMountpoint"]),
+            Static(T["field.snapperMountpointHint"], classes="sn-hint"),
+            Input(c.get("mountpoint", ""), placeholder=T["field.snapperMountpointPlaceholder"],
                   id=f"sn-mountpoint-{i}"),
-            Static(DE["field.snapperMountpointError"], classes="field-hint sn-err",
+            Static(T["field.snapperMountpointError"], classes="field-hint sn-err",
                    id=f"sn-mountpoint-err-{i}"),
-            Collapsible(timeline, title=DE["field.snapperTimeline"], collapsed=False),
-            Horizontal(Button("✕ " + DE["field.snapperRemove"], id=f"sn-del-{i}"),
+            Collapsible(timeline, title=T["field.snapperTimeline"], collapsed=False),
+            Horizontal(Button("✕ " + T["field.snapperRemove"], id=f"sn-del-{i}"),
                        classes="list-buttons"),
         ]
         return Collapsible(*body, title=self._snapper_title(c), collapsed=not open_,
@@ -8171,32 +8089,32 @@ class NicoTerminal(App):
 
     def _user_card(self, i: int, u: dict, only: bool, open_: bool):
         """users.js _userCard: one user; ✕ is locked on the last one."""
-        hint = lambda k: Static(DE[k], classes="sn-hint")
+        hint = lambda k: Static(T[k], classes="sn-hint")
         shell = u.get("shell") or "bash"
         body = [
-            Label(DE["field.username"]),
+            Label(T["field.username"]),
             Input(u.get("username", ""), placeholder="benutzer", id=f"us-username-{i}"),
-            Label(DE["field.userDesc"]), hint("field.userDescHint"),
+            Label(T["field.userDesc"]), hint("field.userDescHint"),
             Input(u.get("description", ""), placeholder="Max Mustermann", id=f"us-description-{i}"),
-            Horizontal(Label(DE["field.userPass"], classes="field-label"),
+            Horizontal(Label(T["field.userPass"], classes="field-label"),
                        Switch(value=bool(u.get("_has_pw")), id=f"us-haspw-{i}"), classes="field-row"),
             hint("field.userPassHint"),
             Input(u.get("initial_password", ""), password=True,
-                  placeholder=DE["field.userPassPlaceholder"], id=f"us-initial_password-{i}"),
-            Label(DE["field.uid"]), hint("field.uidHint"),
+                  placeholder=T["field.userPassPlaceholder"], id=f"us-initial_password-{i}"),
+            Label(T["field.uid"]), hint("field.uidHint"),
             Input(str(u.get("uid", "")), placeholder="1000", id=f"us-uid-{i}"),
-            Label(DE["field.groups"]), hint("field.groupsExtraHint"),
+            Label(T["field.groups"]), hint("field.groupsExtraHint"),
             Input(" ".join(u.get("groups") or []), placeholder="wheel networkmanager",
                   id=f"us-groups-{i}"),
-            Label(DE["field.shell"]),
+            Label(T["field.shell"]),
             Select([(x, x) for x in USER_SHELLS], value=shell if shell in USER_SHELLS else "bash",
                    allow_blank=False, id=f"us-shell-{i}"),
-            Label(DE["field.userExtraNix"]),
+            Label(T["field.userExtraNix"]),
             TextArea(u.get("extra_nix", ""), id=f"us-extra_nix-{i}"),
-            Horizontal(Button("✕ " + DE["field.lastUser" if only else "field.removeUser"],
+            Horizontal(Button("✕ " + T["field.lastUser" if only else "field.removeUser"],
                               id=f"us-del-{i}", disabled=only), classes="list-buttons"),
         ]
-        return Collapsible(*body, title=u.get("username") or DE["field.newUser"],
+        return Collapsible(*body, title=u.get("username") or T["field.newUser"],
                            collapsed=not open_, id=f"us-card-{i}")
 
     def _sync_users(self) -> None:
@@ -8205,7 +8123,7 @@ class NicoTerminal(App):
         box = self.m("#fields")
         for i, u in enumerate(self.values.get("users") or []):
             for w in box.query(f"#us-card-{i}"):
-                w.title = u.get("username") or DE["field.newUser"]
+                w.title = u.get("username") or T["field.newUser"]
             for w in box.query(f"#us-initial_password-{i}"):
                 w.display = bool(u.get("_has_pw"))
 
@@ -8223,27 +8141,27 @@ class NicoTerminal(App):
 
     def _list_buttons(self, key: str):
         if key == "flf_hosts":
-            inline = Horizontal(Input(placeholder=DE["fl.hosts.addPlaceholder"], max_length=40,
+            inline = Horizontal(Input(placeholder=T["fl.hosts.addPlaceholder"], max_length=40,
                                       id="fh-add-input"),
                                 Button("✓", id="fh-add-confirm"), Button("✕", id="fh-add-cancel"),
                                 id="fh-add-inline", classes="list-row")
             inline.display = False
-            return Vertical(Horizontal(Button(DE["fl.hosts.addTitle"], id="fh-add-btn"),
+            return Vertical(Horizontal(Button(T["fl.hosts.addTitle"], id="fh-add-btn"),
                                        classes="list-buttons"), inline)
         if key == "hmf_args":
-            return Horizontal(Button("+ " + DE["hm.addArg"], id="ha-add"), classes="list-buttons")
+            return Horizontal(Button("+ " + T["hm.addArg"], id="ha-add"), classes="list-buttons")
         if key == "hm_files":
-            return Horizontal(Button(DE["hm.createFile"], id="hm-create-btn"),
+            return Horizontal(Button(T["hm.createFile"], id="hm-create-btn"),
                               classes="list-buttons")
         if key == "users":
-            return Horizontal(Button(DE["field.addUser"], id="us-add"), classes="list-buttons")
+            return Horizontal(Button(T["field.addUser"], id="us-add"), classes="list-buttons")
         if key == "snapper_configs":
-            return Horizontal(Button(DE["field.snapperAddConfig"], id="sn-add"),
+            return Horizontal(Button(T["field.snapperAddConfig"], id="sn-add"),
                               classes="list-buttons")
         if key == "packages":
-            return Horizontal(Button(DE["btn.addPackage"], id="pkg-add"), classes="list-buttons")
-        return Horizontal(Button(DE["btn.flatpakAddFlathub"], id="fp-flathub"),
-                          Button(DE["btn.flatpakAddRemote"], id="fp-add"), classes="list-buttons")
+            return Horizontal(Button(T["btn.addPackage"], id="pkg-add"), classes="list-buttons")
+        return Horizontal(Button(T["btn.flatpakAddFlathub"], id="fp-flathub"),
+                          Button(T["btn.flatpakAddRemote"], id="fp-add"), classes="list-buttons")
 
     def _sorted_packages(self) -> list:
         return sorted(self.values.get("packages") or [], key=lambda p: p["attr"])
@@ -8286,7 +8204,7 @@ class NicoTerminal(App):
         except ApiError as err:
             data = {"error": err.code}
         if data.get("error"):
-            self.notify(DE["hm.errorFileExists" if data["error"] == "ERR_FILE_EXISTS"
+            self.notify(T["hm.errorFileExists" if data["error"] == "ERR_FILE_EXISTS"
                            else "hm.errorCreate"], severity="error")
             return
         self._load_files()
@@ -8317,12 +8235,12 @@ class NicoTerminal(App):
         if not data.get("success"):
             self.notify(t_err(data.get("error")), severity="error")
             return
-        self.notify(DE["flake.createDone"])
+        self.notify(T["flake.createDone"])
         if data.get("hardware") == "kept":
-            self.notify(DE["flake.createHwKept"].replace("{0}", data.get("host_dir", "")),
+            self.notify(T["flake.createHwKept"].replace("{0}", data.get("host_dir", "")),
                         severity="warning")
         if data.get("hardware") == "missing":
-            self.notify(DE["flake.createHwMissing"], severity="warning")
+            self.notify(T["flake.createHwMissing"], severity="warning")
         self._load_files()
         self._open_file(self.current_file)
         await self._clear_fields()
@@ -8343,9 +8261,6 @@ class NicoTerminal(App):
 
     async def _list_button(self, bid: str) -> None:
         if bid == "pkg-add":
-            if self.client is None:
-                self.notify("Die Paketsuche braucht den NiCo-Server.", severity="warning")
-                return
             self.push_screen(PackageSearch(self.client,
                                            [p["attr"] for p in self.values.get("packages") or []],
                                            self.add_package))
@@ -8392,7 +8307,7 @@ class NicoTerminal(App):
             await self._set_list("hmf_args", cur)
             self._hm_changed()
         elif bid == "hm-create-btn":
-            self.push_screen(Prompt(DE["hm.promptUsername"]),
+            self.push_screen(Prompt(T["hm.promptUsername"]),
                              lambda name: self.run_worker(self._create_hm(name)) if name else None)
         elif bid == "us-add":
             cur = self.values.get("users") or []
@@ -8609,6 +8524,7 @@ class NicoTerminal(App):
         if choice is None:
             return
         actions = {"keys": self._show_keys, "validate": self._validate,
+                   "lang": lambda: self.run_worker(self._choose_lang()),
                    "rebuild": self._rebuild, "reload": self._reload_file,
                    "settype": lambda: self.push_screen(SetType(), self._set_type),
                    "brixinsert": lambda: self.run_worker(self._brick_insert()),
@@ -8640,8 +8556,6 @@ class NicoTerminal(App):
         remote; without a remote the greyed line saying so; the diff from
         two checkpoints on."""
         items = MENUS["nixos"]
-        if self.client is None:
-            return [(o, l) for o, l in items if o in ("validate", "rebuild")]
         if self.status.get("own_config") is False:
             items = [("!rebuild", l) if o == "rebuild" else (o, l) for o, l in items]
         try:
@@ -8661,9 +8575,6 @@ class NicoTerminal(App):
         return [(o, l) for o, l in items if o not in drop]
 
     def _f4(self, flow) -> None:
-        if self.client is None:
-            self.notify("Entwurf: kein Server.")
-            return
         self.run_worker(flow())
 
     # ── F4: checkpoint, dry run, logs, upload, fetch, diff
@@ -8695,12 +8606,12 @@ class NicoTerminal(App):
                 dlg.dry_running()
                 dd = await self._dry_result({"_host": host})
                 if not dd:
-                    dlg.dry_result(DE["dryrun.networkError"], False)
+                    dlg.dry_result(T["dryrun.networkError"], False)
                     dlg.ready()
                     return
                 text = (t_err(dd["output"]) if dd.get("output") else
-                        ("✓ OK" if dd.get("ok") else DE["dryrun.failed"])) + \
-                    ("\n" + DE["dryrun.changedDuring"] if dd.get("changed_during") else "")
+                        ("✓ OK" if dd.get("ok") else T["dryrun.failed"])) + \
+                    ("\n" + T["dryrun.changedDuring"] if dd.get("changed_during") else "")
                 dlg.dry_result(ANSI_RE.sub("", text), bool(dd.get("ok")))
                 if not dd.get("ok"):
                     dlg.ready()
@@ -8715,17 +8626,17 @@ class NicoTerminal(App):
                 dlg.ready()
             raise
         if not d.get("success"):
-            self.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            self.notify(t_err(d.get("error")) or T["toast.error"], severity="error")
             return
         if d.get("unchanged"):
             u = d["unchanged"]
-            await self._ask(Dialog(DE["write.title"], escape_markup(tr(
+            await self._ask(Dialog(T["write.title"], escape_markup(tr(
                 "write.unchanged", u.get("hash", ""), str(u.get("date") or "")[:16],
                 u.get("message") or "")), cancel=None))
             if push:
                 await self._git_push()
         elif d.get("pushed"):
-            self.notify(DE["git.pushAutoSuccess"])
+            self.notify(T["git.pushAutoSuccess"])
         elif d.get("push_error"):
             self.notify(tr("write.success", ", ".join(d.get("written") or [])))
             await self._push_failed(d["push_error"], d.get("push_error_code"))
@@ -8773,9 +8684,9 @@ class NicoTerminal(App):
         body: dict = {}
         if info.get("flake_mode"):
             if not info["hosts"]:
-                self.notify(DE["flake.noHosts"], severity="error")
+                self.notify(T["flake.noHosts"], severity="error")
                 return
-            choice = await self._ask(HostPicker(info["hosts"], DE["dryrun.title"], allow_all=True))
+            choice = await self._ask(HostPicker(info["hosts"], T["dryrun.title"], allow_all=True))
             if choice is None:
                 return
             body = {"all_hosts": choice == "__all__"}
@@ -8787,7 +8698,7 @@ class NicoTerminal(App):
             if info.get("flake_mode") else []
         if not await self._validation_gate(gate, "dryrun"):
             return
-        header = f"Host: {DE['flake.allHosts']}\n\n" if body.get("all_hosts") else \
+        header = f"Host: {T['flake.allHosts']}\n\n" if body.get("all_hosts") else \
             f"Host: {body['hostname']}\n\n" if body.get("hostname") else ""
         d = self.client.request("POST", "/api/dry-run", body)
         win = DryRunWindow(header)
@@ -8825,16 +8736,16 @@ class NicoTerminal(App):
     async def _logs(self) -> None:
         d = self.client.request("GET", "/api/rebuild/logs")
         if not isinstance(d.get("logs"), list):
-            self.notify(DE["toast.error"], severity="error")
+            self.notify(T["toast.error"], severity="error")
             return
         await self._ask(RebuildLogs(self.client, d))
 
     async def _push_failed(self, msg: str, code: str | None) -> None:
         """_showGitPushErrorModal; after "Zusammenführen und hochladen" what
         came in, then the files again."""
-        err = PushError(self.client, msg or DE["toast.error"], code)
+        err = PushError(self.client, msg or T["toast.error"], code)
         if await self._ask(err) == "merged":
-            self.notify(DE["rebuild.pushDone"])
+            self.notify(T["rebuild.pushDone"])
             await self._after_pull(err.info)
 
     async def _git_push(self) -> None:
@@ -8846,7 +8757,7 @@ class NicoTerminal(App):
         if (d.get("info") or {}).get("commits"):
             await self._ask(TransferInfo("push", d["info"]))
         else:
-            self.notify(DE["git.pushNothing"])
+            self.notify(T["git.pushNothing"])
 
     async def _git_pull(self) -> None:
         """ui.js gitPullManual."""
@@ -8857,7 +8768,7 @@ class NicoTerminal(App):
         if (d.get("info") or {}).get("commits"):
             await self._after_pull(d["info"])
         else:
-            self.notify(DE["git.pullNothing"])
+            self.notify(T["git.pullNothing"])
 
     async def _diff_last(self) -> None:
         """openDiff('HEAD~1', 'HEAD', diff.lastCommitTitle)."""
@@ -8865,15 +8776,13 @@ class NicoTerminal(App):
         if d.get("error"):
             self.notify(t_err(d["error"]), severity="error")
             return
-        await self._ask(MarkupViewer(DE["diff.lastCommitTitle"], diff_text(d, DE["diff.noChanges"])))
+        await self._ask(MarkupViewer(T["diff.lastCommitTitle"], diff_text(d, T["diff.noChanges"])))
 
     def _tools_items(self) -> list:
         """sidebar.js _setRawModeUI: in text mode of a panel file (and for a
         file NiCo cannot represent) no file type and no Nix-Brick; the
         brick list stands for the ⋮ menus, which only the panel preview has."""
         items = MENUS["tools"]
-        if self.client is None:
-            return items
         panel_text = self.text_reason is not None and (
             self.file_type in ("co", "fl", "hm") or self.unmappable)
         drop = set()
@@ -8893,7 +8802,7 @@ class NicoTerminal(App):
             self.values = dict(self.saved)
         self._open_file(self.current_file)
         self.run_worker(self._clear_fields())
-        self.notify(DE["tools.reloaded"])
+        self.notify(T["tools.reloaded"])
 
     def _set_type(self, code: str | None) -> None:
         """sidebar.js _applyFileType."""
@@ -8907,7 +8816,7 @@ class NicoTerminal(App):
         if d.get("error"):
             self.notify(t_err(d["error"]), severity="error")
             return
-        self.notify(DE["setType.saved"])
+        self.notify(T["setType.saved"])
         self.m("#raw-editor", TextArea)._nico_path = None
         self.run_worker(self._clear_fields())
         self._open_file(self.current_file)
@@ -8938,15 +8847,15 @@ class NicoTerminal(App):
             except ApiError:
                 self.sec_names = {}
         if code.startswith(self.sec_host_prefix):
-            return DE["sec.host"].replace("{0}", code[len(self.sec_host_prefix):])
+            return T["sec.host"].replace("{0}", code[len(self.sec_host_prefix):])
         key = self.sec_names.get(code)
-        return DE.get(key, code) if key else code
+        return T.get(key, code) if key else code
 
     def _brick_answer(self, data: dict) -> bool:
         """brix.js _handleNestedResponse + _brickErrText: True when the write
         happened."""
         if data.get("error") == "ERR_BRICK_NESTED":
-            self.push_screen(Dialog(DE["brix.nested.title.refused"],
+            self.push_screen(Dialog(T["brix.nested.title.refused"],
                                     nested_text(data.get("nested"), "refused"), cancel=None))
             return False
         if data.get("error"):
@@ -8955,7 +8864,7 @@ class NicoTerminal(App):
         key = ",".join(f"{n.get('file')}|{n.get('inner')}" for n in data.get("nested") or [])
         if key and key not in self.nested_reported:
             self.nested_reported.add(key)
-            self.push_screen(Dialog(DE["brix.nested.title.existing"],
+            self.push_screen(Dialog(T["brix.nested.title.existing"],
                                     nested_text(data["nested"], "existing"), cancel=None))
         return True
 
@@ -9007,7 +8916,7 @@ class NicoTerminal(App):
         name = await self._ask(BrickInsert(secs, submit))
         if not name:
             return
-        self.notify(DE["brix.inserted"].replace("{0}", self.last_brick))
+        self.notify(T["brix.inserted"].replace("{0}", self.last_brick))
         self._brick_refresh()
         blocks = self._blocks() or {}
         if self.last_brick in blocks:
@@ -9018,14 +8927,14 @@ class NicoTerminal(App):
         if blocks is None:
             return
         if not blocks:
-            self.notify(DE["brix.noBlocks"], severity="error")
+            self.notify(T["brix.noBlocks"], severity="error")
             return
         rows = []
         for name, b in sorted(blocks.items(), key=lambda kv: (
                 self._brick_sections().index(kv[1].get("section"))
                 if kv[1].get("section") in self._brick_sections() else 99, kv[1].get("order", 0))):
-            tag = (f" · {DE['brix.inactiveTag']}" if b.get("inactive") else "") + \
-                (f" · {DE['brix.reservedTag']}" if name == RESERVED_BRICK else "")
+            tag = (f" · {T['brix.inactiveTag']}" if b.get("inactive") else "") + \
+                (f" · {T['brix.reservedTag']}" if name == RESERVED_BRICK else "")
             rows.append((name, f"{self._sec_label(b.get('section', ''))} / #{b.get('order')}"
                                f" · {name}{tag}"))
         name = await self._ask(PickList("Nix-Brix", rows))
@@ -9036,18 +8945,18 @@ class NicoTerminal(App):
     async def _brick_actions(self, name: str, b: dict) -> None:
         """preview.js menuItems: what the ⋮ menu of this brick offers."""
         if name == RESERVED_BRICK:
-            items = [("delete", DE["brix.menuDelete"])]
+            items = [("delete", T["brix.menuDelete"])]
         else:
             # Bearbeiten stands for the web's click on the brick body
             items = [("edit", "Bearbeiten"),
-                     ("rename", DE["brix.menuRename"]), ("move", DE["brix.menuMove"]),
-                     ("split", DE["brix.menuSplit"])]
+                     ("rename", T["brix.menuRename"]), ("move", T["brix.menuMove"]),
+                     ("split", T["brix.menuSplit"])]
             if self.form is not None and not b.get("inactive"):
-                items.append(("adopt", DE["brix.menuAdopt"]))
-            items += [("toggle", DE["brix.menuActivate" if b.get("inactive")
+                items.append(("adopt", T["brix.menuAdopt"]))
+            items += [("toggle", T["brix.menuActivate" if b.get("inactive")
                                      else "brix.menuDeactivate"]),
-                      ("delete", DE["brix.menuDelete"])]
-        what = await self._ask(PickList(f"{DE['brix.menuTitle']}: {name}", items))
+                      ("delete", T["brix.menuDelete"])]
+        what = await self._ask(PickList(f"{T['brix.menuTitle']}: {name}", items))
         if what == "edit":
             await self._brick_edit(name, b)
         elif what == "rename":
@@ -9062,7 +8971,7 @@ class NicoTerminal(App):
             if d.get("error"):
                 self.notify(brick_err_text(d), severity="error")
                 return
-            self.notify(DE["brix.adopted"].replace("{0}", name))
+            self.notify(T["brix.adopted"].replace("{0}", name))
             self.values = dict(self.saved)
             self._load_form()
             await self._clear_fields()
@@ -9072,19 +8981,19 @@ class NicoTerminal(App):
             d = self.client.request("PATCH", f"/api/brick/{urllib.parse.quote(name)}",
                                     {"file": self.current_file, "inactive": inactive})
             if self._brick_answer(d):
-                self.notify(DE["brix.deactivated" if inactive else "brix.activated"]
+                self.notify(T["brix.deactivated" if inactive else "brix.activated"]
                             .replace("{0}", name))
                 self._brick_refresh()
         elif what == "delete":
-            if not await self._ask(Dialog(DE["brix.deleteTitle"],
-                                          DE["brix.confirmDelete"].replace("{0}", name),
-                                          ok=DE["brix.deleteConfirmBtn"])):
+            if not await self._ask(Dialog(T["brix.deleteTitle"],
+                                          T["brix.confirmDelete"].replace("{0}", name),
+                                          ok=T["brix.deleteConfirmBtn"])):
                 return
             d = self.client.request("DELETE", f"/api/brick/{urllib.parse.quote(name)}"
                                               f"?file={urllib.parse.quote(self.current_file)}")
             if not self._brick_answer(d):
                 return
-            self.notify(DE["brix.deleted"].replace("{0}", name))
+            self.notify(T["brix.deleted"].replace("{0}", name))
             if name == RESERVED_BRICK and self.form is not None:
                 # preview.js: deleting it drops the deactivated packages
                 keep = [x for x in self.values.get("packages") or []
@@ -9107,7 +9016,7 @@ class NicoTerminal(App):
                 return False
             if not self._brick_answer(d):
                 return False
-            self.notify(DE["brix.editSaved"])
+            self.notify(T["brix.editSaved"])
             return True
         if await self._ask(BrickEdit(name, inner, save)):
             self._brick_refresh()
@@ -9124,16 +9033,16 @@ class NicoTerminal(App):
             self._brick_answer(d)
             self.last_brick = d.get("new_name") or new
             return None
-        if await self._ask(BrickName(DE["brix.renameTitle"], DE["brix.renameInfo"],
-                                     DE["brix.renameLabel"], name, DE["brix.renameBtn"],
+        if await self._ask(BrickName(T["brix.renameTitle"], T["brix.renameInfo"],
+                                     T["brix.renameLabel"], name, T["brix.renameBtn"],
                                      submit)):
-            self.notify(DE["brix.renamed"].replace("{0}", self.last_brick))
+            self.notify(T["brix.renamed"].replace("{0}", self.last_brick))
             self._brick_refresh()
 
     async def _brick_split(self, name: str) -> None:
         def submit(line: str) -> str | None:
             if not line.strip().isdigit() or int(line) < 1:
-                return DE["brix.errSplitLine"]
+                return T["brix.errSplitLine"]
             d = self.client.request("POST", "/api/brick/split", {
                 "name": name, "split_line": int(line), "new_name": f"{name}-2",
                 "file": self.current_file})
@@ -9145,10 +9054,10 @@ class NicoTerminal(App):
             self._brick_answer(d)
             self.last_brick = d.get("new_name") or f"{name}-2"
             return None
-        if await self._ask(BrickName(DE["brix.splitTitle"], DE["brix.splitInfo"],
-                                     DE["brix.splitLineLabel"], "1", DE["brix.splitBtn"],
+        if await self._ask(BrickName(T["brix.splitTitle"], T["brix.splitInfo"],
+                                     T["brix.splitLineLabel"], "1", T["brix.splitBtn"],
                                      submit, check_name=False)):
-            self.notify(DE["brix.split"].replace("{0}", self.last_brick))
+            self.notify(T["brix.split"].replace("{0}", self.last_brick))
             self._brick_refresh()
 
     async def _brick_move(self, name: str, b: dict) -> None:
@@ -9156,7 +9065,7 @@ class NicoTerminal(App):
 
         def submit(section: str, order: str) -> str | None:
             if not section or not order.strip().isdigit() or int(order) < 1:
-                return DE["brix.movePosError"]
+                return T["brix.movePosError"]
             d = self.client.request("POST", "/api/brick/move", {
                 "name": name, "section": section, "order": int(order),
                 "file": self.current_file})
@@ -9171,7 +9080,7 @@ class NicoTerminal(App):
         src = f"{b.get('section', '?')} #{b.get('order', '?')} · {name}"
         if await self._ask(BrickMove(src, secs, b.get("section") or "TAIL",
                                      str(b.get("order") or 1), submit)):
-            self.notify(DE["brix.moved"].replace("{0}", name))
+            self.notify(T["brix.moved"].replace("{0}", name))
             self._brick_refresh()
 
     def action_help(self) -> None:
@@ -9186,6 +9095,24 @@ class NicoTerminal(App):
     def action_settings(self) -> None:
         if self._on_main():
             self.run_worker(self._open_settings())
+
+    async def _choose_lang(self) -> None:
+        """core.js chooseLang: the header's language list, English first.
+        The open file is saved first - the terminal builds itself anew in
+        the new language (__main__), where the web swaps its texts."""
+        rows = [(c, ("● " if c == LANG else "  ") + f"{_lang.FLAGS.get(c, '')} {c.upper()}")
+                for c in _lang.available()]
+        code = await self._ask(PickList(LANG_TITLE, rows))
+        await self._set_lang(code)
+
+    async def _set_lang(self, code: str | None) -> None:
+        if not code or code == LANG:
+            return
+        if not await self._save_all_open():
+            return
+        if self.client is not None:
+            self.client.request("PATCH", "/api/app/settings", {"language": code})
+        self.exit(("relang", self.current_file))
 
     async def _open_settings(self) -> None:
         """admin.js openAdmin: what is open is saved first."""
@@ -9207,11 +9134,8 @@ class NicoTerminal(App):
             self._go("right")
 
     def _changes(self) -> str:
-        real = self.form is not None
         return "\n".join(
-            f"  {'◆ ' if real and k in REAL_FIELDS else ''}{FIELDS[k][1]}: "
-            f"{self._describe(k, self.saved[k], v)}"
-            + ("" if real and k in REAL_FIELDS else "   (Beispiel)")
+            f"  {FIELDS[k][1]}: {self._describe(k, self.saved[k], v)}"
             for k, v in self.values.items() if v != self.saved[k])
 
     @staticmethod
@@ -9239,25 +9163,7 @@ class NicoTerminal(App):
     def action_save(self) -> None:
         if not self._on_main():
             return
-        if self.client is not None:
-            self.run_worker(self._save_active())
-            return
-        changes = self._changes()
-        if not changes:
-            self.notify("Nichts zu speichern.")
-            return
-
-        def done(ok: bool) -> None:
-            if not ok:
-                return
-            if self.form is not None and self._real_changes():
-                self.run_worker(self._write_form())
-                return
-            self.saved = dict(self.values)
-            self._refresh_title()
-            self.notify("Gespeichert (Beispiele: nichts geschrieben).")
-        self.push_screen(Dialog("Speichern?", "Diese Änderungen werden geschrieben:\n"
-                                + changes, ok="Speichern"), done)
+        self.run_worker(self._save_active())
 
     async def _save_active(self) -> bool:
         """sidebar.js saveActive (disk button, Ctrl+S): no question first.
@@ -9280,7 +9186,7 @@ class NicoTerminal(App):
         elif self._real_changes() or self.file_type == "co":
             ok = await self._write_form()
         if ok:
-            self.notify(DE["toast.saved"])
+            self.notify(T["toast.saved"])
         return ok
 
     async def _ask(self, screen):
@@ -9307,7 +9213,7 @@ class NicoTerminal(App):
                     self._load_form()
                     await self._clear_fields()
                     self._go("chapters")
-                    self.notify(DE["outside.reloaded"])
+                    self.notify(T["outside.reloaded"])
                 return False
             self.notify(f"Nicht gespeichert: {t_err(err.code)}", severity="error")
             return False
@@ -9324,7 +9230,7 @@ class NicoTerminal(App):
         path = raw["path"]
         if path.split("/")[-1] == "hardware-configuration.nix" and not (overwrite or force):
             if not await self._ask(Dialog("hardware-configuration.nix",
-                                          DE["sidebar.hwSaveConfirm"], ok=DE["dialog.ok"])):
+                                          T["sidebar.hwSaveConfirm"], ok=T["dialog.ok"])):
                 return False
         content = raw["header"] + "\n" + body if raw["header"] else body
         data = self.client.write_file(path, content, raw["base"], overwrite=overwrite,
@@ -9336,16 +9242,16 @@ class NicoTerminal(App):
             if choice == "discard":
                 self.m("#raw-editor", TextArea)._nico_path = None
                 self._open_file(path)
-                self.notify(DE["outside.discarded"])
+                self.notify(T["outside.discarded"])
                 return False
             if choice != "overwrite":
                 return False
             return await self._save_raw(overwrite=True, force=force)
         if err == "ERR_BRICK_NESTED" and not force:
-            if not await self._ask(Dialog(DE["brix.nested.title.confirm"],
+            if not await self._ask(Dialog(T["brix.nested.title.confirm"],
                                           nested_text(data.get("nested"), "confirm"),
-                                          ok=DE["brix.nested.saveAnyway"],
-                                          cancel=DE["brix.nested.back"])):
+                                          ok=T["brix.nested.saveAnyway"],
+                                          cancel=T["brix.nested.back"])):
                 return False
             return await self._save_raw(overwrite=overwrite, force=True)
         if not data.get("success"):
@@ -9354,12 +9260,12 @@ class NicoTerminal(App):
         key = ",".join(f"{n.get('file')}|{n.get('inner')}" for n in data.get("nested") or [])
         if key and key not in self.nested_reported:     # ui.js reportNestedBricks: once
             self.nested_reported.add(key)
-            self.push_screen(Dialog(DE["brix.nested.title.existing"],
+            self.push_screen(Dialog(T["brix.nested.title.existing"],
                                     nested_text(data["nested"], "existing"), cancel=None))
         raw["base"] = (data.get("bases") or {}).get(path, raw["base"])
         raw["orig"] = body
         self.m("#raw-editor", TextArea)._nico_fill = body
-        self.notify(DE["git.pushAutoSuccess"] if data.get("pushed") else DE["sidebar.rawSaveOk"])
+        self.notify(T["git.pushAutoSuccess"] if data.get("pushed") else T["sidebar.rawSaveOk"])
         if data.get("push_error"):
             self.notify(t_err(data.get("push_error_code")) or str(data["push_error"]),
                         severity="error")
@@ -9447,8 +9353,7 @@ class NicoTerminal(App):
         async def done(ok: bool) -> None:
             if ok:
                 self.values = dict(self.saved)
-                if self.client is not None:
-                    self._load_form()     # the state on disk, also from outside
+                self._load_form()         # the state on disk, also from outside
                 await self._clear_fields()
                 self._go("chapters")
                 self._refresh_title()
@@ -9456,10 +9361,6 @@ class NicoTerminal(App):
         self.push_screen(Dialog("Änderungen verwerfen?", changes, ok="Verwerfen"), done)
 
     def _validate(self) -> None:
-        if self.client is None:
-            self.push_screen(Dialog("Prüfen (Validator)", "Entwurf: kein Server.",
-                                    ok="OK", cancel=None))
-            return
         self.run_worker(self._run_validation())
 
     def _sec_params(self, params) -> list:
@@ -9525,8 +9426,8 @@ class NicoTerminal(App):
                 host = info["hosts"][0]
         d = self.client.request("POST", "/api/validate", {"host": host})
         if not isinstance(d.get("findings"), list):
-            await self._ask(Dialog(DE["admin.validation.resultsTitle"],
-                                   DE["validator.checkFailed"].replace(
+            await self._ask(Dialog(T["admin.validation.resultsTitle"],
+                                   T["validator.checkFailed"].replace(
                                        "{0}", t_err(d.get("error")) or "HTTP"),
                                    ok="OK", cancel=None))
             return
@@ -9534,9 +9435,6 @@ class NicoTerminal(App):
                                            open_settings=self.action_settings))
 
     def _rebuild(self) -> None:
-        if self.client is None:
-            self.push_screen(RebuildDialog())
-            return
         self.run_worker(self._open_rebuild("switch"))
 
     # ── Rebuild (rebuild.js openRebuild / _rebuildFlow)
@@ -9546,10 +9444,10 @@ class NicoTerminal(App):
         except ApiError:
             own = True
         if not own:
-            await self._ask(Dialog(DE["rebuild.title"], t_err("ERR_NOT_OWN_CONFIG"), cancel=None))
+            await self._ask(Dialog(T["rebuild.title"], t_err("ERR_NOT_OWN_CONFIG"), cancel=None))
             return
         if self.rebuild_flow:
-            self.notify(DE["rebuild.preparing.busy"], severity="error")
+            self.notify(T["rebuild.preparing.busy"], severity="error")
             return
         self.rebuild_flow = True
         self.prep = Preparing()
@@ -9582,7 +9480,7 @@ class NicoTerminal(App):
             self.notify(t_err("ERR_BUSY_DRYRUN"), severity="error")
             return
         if job.get("running"):
-            self.notify(DE["rebuild.alreadyRunning"], severity="error")
+            self.notify(T["rebuild.alreadyRunning"], severity="error")
             self._prep_hide()
             await self._attach_rebuild()
             return
@@ -9592,14 +9490,14 @@ class NicoTerminal(App):
         hostname = None
         if info.get("flake_mode"):
             if not info["hosts"]:
-                self.notify(DE["flake.noHosts"], severity="error")
+                self.notify(T["flake.noHosts"], severity="error")
                 return
             if len(info["hosts"]) == 1:
                 hostname = info["hosts"][0]
             else:
                 dh = c.request("GET", "/api/rebuild/default-host").get("default_host")
                 self._prep_hide()
-                hostname = await self._ask(HostPicker(info["hosts"], DE["rebuild.title"],
+                hostname = await self._ask(HostPicker(info["hosts"], T["rebuild.title"],
                                                       default=dh))
                 if hostname is None:
                     return
@@ -9629,10 +9527,10 @@ class NicoTerminal(App):
                 "shutdown_after": opts["shutdownAfter"],
                 "push_shutdown_after": opts["pushShutdownAfter"]})
             if d.get("error"):
-                self.notify(DE["rebuild.terminalError"] if d["error"] == "ERR_NO_TERMINAL"
+                self.notify(T["rebuild.terminalError"] if d["error"] == "ERR_NO_TERMINAL"
                             else t_err(d["error"]), severity="error")
             else:
-                self.notify(DE["rebuild.terminalLaunched"])
+                self.notify(T["rebuild.terminalLaunched"])
             return
         pw = await self._ask(SudoPrompt())
         if pw is None:
@@ -9649,7 +9547,7 @@ class NicoTerminal(App):
         if not d.get("success"):
             if await self._handle_busy(d.get("error")):
                 return
-            self.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            self.notify(t_err(d.get("error")) or T["toast.error"], severity="error")
             return
         await self._attach_rebuild()
 
@@ -9676,8 +9574,8 @@ class NicoTerminal(App):
         if not st.get("marked"):
             return True
         self._prep_hide()
-        if not await self._ask(Dialog(DE["rebuild.title"], DE["git.indexMarked"],
-                                      ok=DE["git.indexMarkedGo"])):
+        if not await self._ask(Dialog(T["rebuild.title"], T["git.indexMarked"],
+                                      ok=T["git.indexMarkedGo"])):
             return False
         return not self.client.request("POST", "/api/git/index-accept").get("error")
 
@@ -9702,9 +9600,9 @@ class NicoTerminal(App):
                 findings.append(f)
         if failures and not findings and len(targets) == 1:
             self._prep_hide()
-            return bool(await self._ask(Dialog(DE["rebuild.title"],
+            return bool(await self._ask(Dialog(T["rebuild.title"],
                                                tr("validator.gateFailed", failures[0][1]),
-                                               ok=DE["validator.gateFailedGo"])))
+                                               ok=T["validator.gateFailedGo"])))
         for host, reason in failures:
             findings.append({"severity": "error", "rule_id": "validator_unavailable",
                              "message": tr("validator.gateHostFailed",

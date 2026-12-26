@@ -9,7 +9,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import subprocess
 from terminal_env import check, client, finish, cfg as CFG  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Input  # noqa: E402
 
 print("7i. Zeitmaschine (F6)")
@@ -60,9 +60,9 @@ async def run():
         await p.pause(0.8)
         await p.press("f6"); await p.pause(0.6)
         scr = app.screen
-        TM = DE["admin.tab.zeitmaschine"]
-        await scr._open_rubric(TM, DE["tm.sideSystem"]); await p.pause(0.6)
-        check("System: ohne Freigabe der Hinweis", DE["generations.off"] in texts(scr, "#set-fields Static"))
+        TM = T["admin.tab.zeitmaschine"]
+        await scr._open_rubric(TM, T["tm.sideSystem"]); await p.pause(0.6)
+        check("System: ohne Freigabe der Hinweis", T["generations.off"] in texts(scr, "#set-fields Static"))
         GENS.update({"allowed": True, "generations": [
             {"number": 42, "running": True, "default": False, "date": "2026-12-26 10:00",
              "nixos_version": "25.11", "kernel": "6.18"},
@@ -73,10 +73,10 @@ async def run():
         box = texts(scr, "#set-fields Label") + texts(scr, "#set-fields Static")
         check("Zeilen mit Nummer, Version, Datum", "#42" in box and "NixOS 25.11" in box and "2026-12-24" in box)
         check("je Zeile ein Zustand", bool(scr.query("#a-generations-back42"))
-              and DE["generations.stateNext"] in box and bool(scr.query("#a-generations-use40")))
+              and T["generations.stateNext"] in box and bool(scr.query("#a-generations-use40")))
         await p.click("#a-generations-use40"); await p.pause(0.5)
         check("verwenden: jetzt / ab nächstem Start", name(app) == "Choice"
-              and DE["generations.modeBoot"] in texts(app.screen, "Button"))
+              and T["generations.modeBoot"] in texts(app.screen, "Button"))
         await p.click("#ch-boot"); await p.pause(0.4)
         check("sudo", name(app) == "SudoPrompt", name(app))
         app.screen.query_one(Input).value = "pw"
@@ -86,10 +86,10 @@ async def run():
                                                        "activate_only": False}], sent.get("/api/generations/switch"))
         check("Rebuild-Fenster lief", attached == [1])
         check("zurück in der Zeitmaschine, Seite System", name(app) == "SettingsScreen"
-              and app.screen.rubric == (TM, DE["tm.sideSystem"]), (name(app), getattr(app.screen, "rubric", None)))
+              and app.screen.rubric == (TM, T["tm.sideSystem"]), (name(app), getattr(app.screen, "rubric", None)))
 
         scr = app.screen
-        await scr._open_rubric(TM, DE["tm.sideConfig"]); await p.pause(0.8)
+        await scr._open_rubric(TM, T["tm.sideConfig"]); await p.pause(0.8)
         box = texts(scr, "#set-fields Label")
         check("Sicherungspunkte gelistet", "Stand zwei" in box and "Stand eins" in box, box[:200])
         check("Vergleich: Von / Bis", bool(scr.query("#tm-from")) and bool(scr.query("#tm-to")))

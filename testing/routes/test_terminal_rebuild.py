@@ -11,7 +11,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import asyncio, time, sys  # noqa: F401
 from terminal_env import CO, check, client, finish, cfg as CFG  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Switch  # noqa: E402
 
 print("7b. Rebuild")
@@ -111,14 +111,14 @@ async def run():
         await p.pause(2.5)
         scr = app.screen
         check("Ergebnisfenster", type(scr).__name__ == "RebuildResult", type(scr).__name__)
-        check("Erfolg", DE["rebuild.success"] in str(scr.query_one("#rs-line").render()))
+        check("Erfolg", T["rebuild.success"] in str(scr.query_one("#rs-line").render()))
         check("Log öffnen sichtbar", scr.query_one("#log").display)
         check("Sicherungspunkt-Knopf (Git mit Remote)", scr.query_one("#push").display
-              and str(scr.query_one("#push").label) == DE["rebuild.commitPush"])
+              and str(scr.query_one("#push").label) == T["rebuild.commitPush"])
         # copying the log: Ctrl+A, Ctrl+C reaches the desktop clipboard
-        import nico.terminal.app as T
+        import nico.terminal.app as appmod
         copied = []
-        T.system_clipboard = lambda text: copied.append(text) or True
+        appmod.system_clipboard = lambda text: copied.append(text) or True
         orig_text = client.text
         client.text = lambda path: (200, "zeile eins\nerror: zwei\n")
         await p.click("#log"); await p.pause(0.5)
@@ -139,7 +139,7 @@ async def run():
         check("abgelehnt: Fenster mit Zusammenführen und hochladen",
               type(app.screen).__name__ == "PushError" and bool(app.screen.query("#merge")),
               type(app.screen).__name__)
-        check("… Text aus der Sprachdatei", DE["git.pushErr.NOT_FAST_FORWARD"] in texts(app.screen))
+        check("… Text aus der Sprachdatei", T["git.pushErr.NOT_FAST_FORWARD"] in texts(app.screen))
         await p.click("#merge"); await p.pause(0.8)
         check("zusammengeführt mit push", sent.get("/api/git/merge-remote") == {"push": True})
         check("Zusammenfassung", type(app.screen).__name__ == "RebuildSummary",
@@ -171,8 +171,8 @@ async def run():
         check("Fehlschlag: Ergebnisfenster", type(scr).__name__ == "RebuildResult",
               type(scr).__name__)
         allt = texts(scr)
-        check("Fehlschlag mit erster Fehlerzeile", DE["rebuild.failed"] in allt and "undefined variable" in allt)
-        check("„Was ist passiert?“", DE["nixerr.title"] in allt)
+        check("Fehlschlag mit erster Fehlerzeile", T["rebuild.failed"] in allt and "undefined variable" in allt)
+        check("„Was ist passiert?“", T["nixerr.title"] in allt)
         check("Fehlerzeilen", "Fehlerzeilen dieses Durchlaufs: 1" in allt)
         check("gescheiterte Dienste", "x.service" in allt)
         check("Validator-Knopf", bool(scr.query("#validate")))
@@ -185,7 +185,7 @@ async def run():
 async def small():
     """Buttons stay whole in a small window (Martin 2026-12-26: the
     summary's Schließen was cut)."""
-    import nico.terminal.app as T
+    import nico.terminal.app as appmod
     summ = dict(FAKE["/api/rebuild/summary"])
     summ["versions"] = {"system": [], "rest": [],
                         "mine": [{"name": f"p{i}", "before": "1", "after": "2"}
@@ -193,8 +193,8 @@ async def small():
     app = NicoTerminal(client)
     async with app.run_test(size=(120, 26)) as p:
         await p.pause(0.5)
-        for scr in (T.RebuildSummary(client, summ),
-                    T.RebuildResult(app, {"type": "done", "success": False,
+        for scr in (appmod.RebuildSummary(client, summ),
+                    appmod.RebuildResult(app, {"type": "done", "success": False,
                                           "error_lines": [f"error: {i}" for i in range(40)]})):
             app.push_screen(scr); await p.pause(0.6)
             btn = scr.query_one("#close")

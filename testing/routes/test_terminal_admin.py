@@ -8,7 +8,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 import pathlib, zipfile  # noqa: E401
 from terminal_env import check, client, finish, cfg as CFG, tmp, SETTINGS, stored  # noqa: F401
 from nico import config_manager, generator  # noqa: E402
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Input, OptionList  # noqa: E402
 
 print("7h. Administration (F6)")
@@ -64,7 +64,7 @@ async def run():
                 yield n
                 for c in n.children:
                     yield from walk(c)
-            node = next(n for n in walk(tree.root) if n.data == (DE["admin.tab.administration"], DE[key]))
+            node = next(n for n in walk(tree.root) if n.data == (T["admin.tab.administration"], T[key]))
             tree.select_node(node); await p.pause(0.6)
 
         await rubric("admin.adm.transferTitle")
@@ -89,7 +89,7 @@ async def run():
         app.screen.query_one("#di-path", Input).value = str(tmp / "gibtsnicht")
         await p.click("#ok"); await p.pause(0.8)
         await p.click("#m-r"); await p.pause(1.0)
-        if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+        if name(app) == "Dialog" and T["import.backupYes"] in texts(app.screen, "Button"):
             await p.click("#ok"); await p.pause(1.0)
         check("falscher Pfad: zurück mit Meldung", name(app) == "DirImport"
               and "gibtsnicht" in app.screen.query_one("#di-path", Input).value
@@ -98,7 +98,7 @@ async def run():
         await p.click("#ok"); await p.pause(0.8)
         check("Bearbeitungsart", name(app) == "ImportMode", name(app))
         await p.click("#m-p"); await p.pause(1.5)
-        if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+        if name(app) == "Dialog" and T["import.backupYes"] in texts(app.screen, "Button"):
             await p.click("#ok"); await p.pause(1.5)
         check("importiert, Einstellungen bleiben offen", "vomstick" in (CFG / "configuration.nix").read_text()
               and app.screen is scr, name(app))
@@ -121,7 +121,7 @@ async def run():
               and not any(i.endswith(".zip") for i in ids), ids)
         ol.highlighted = next(i for i, x in enumerate(ids) if x.endswith(".json")); ol.action_select()
         await p.pause(0.5)
-        check("übernehmen?", name(app) == "Dialog" and DE["admin.settingsImportYes"] in texts(app.screen, "Button"))
+        check("übernehmen?", name(app) == "Dialog" and T["admin.settingsImportYes"] in texts(app.screen, "Button"))
         await p.click("#ok"); await p.pause(1.5)
         check("übernommen", stored(SETTINGS).get("hidden_sections") == ["FONT", "VIRT"],
               stored(SETTINGS).get("hidden_sections"))
@@ -139,9 +139,9 @@ async def run():
         await p.click("#ok"); await p.pause(0.4)
         check("Rückfrage", name(app) == "Dialog" and str(target) in texts(app.screen))
         await p.click("#ok"); await p.pause(2.5)
-        if name(app) == "Choice" and DE["leftOut.proceed"] in texts(app.screen, "Button"):
+        if name(app) == "Choice" and T["leftOut.proceed"] in texts(app.screen, "Button"):
             await p.click("#ch-ok"); await p.pause(2.5)
-        check("danach: welche Config?", name(app) == "Choice" and DE["admin.adm.moveUseNew"]
+        check("danach: welche Config?", name(app) == "Choice" and T["admin.adm.moveUseNew"]
               in texts(app.screen, "Button"), name(app))
         await p.click("#ch-new"); await p.pause(2.0)
         check("neuer Ort aktiv", config_manager.get_nixos_config_dir() == str(target)
@@ -156,7 +156,7 @@ async def run():
         await p.click("#a-detach"); await p.pause(0.4)
         check("Rückfrage", name(app) == "Dialog")
         await p.click("#ok"); await p.pause(2.5)
-        if name(app) == "Choice" and DE["leftOut.proceed"] in texts(app.screen, "Button"):
+        if name(app) == "Choice" and T["leftOut.proceed"] in texts(app.screen, "Button"):
             await p.click("#ch-ok"); await p.pause(2.5)
         check("gelöst: Startassistent", name(app) == "Setup", name(app))
         check("kein Config-Pfad mehr", not config_manager.get_nixos_config_dir())

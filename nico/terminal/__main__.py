@@ -45,11 +45,21 @@ def main() -> int:
             print(_WHY.get(err, "Im Browser-NiCo läuft gerade ein Vorgang (etwa ein "
                                 "Rebuild) – warten, dann noch einmal. (%s)" % err))
             return 1
-    from .app import NicoTerminal
+    import importlib
+    from . import app
     from .client import Client
     server = runtime.Server().start()
     try:
-        NicoTerminal(Client(server.port, server.token)).run()
+        client, resume = Client(server.port, server.token), None
+        while True:
+            result = app.NicoTerminal(client, resume=resume).run()
+            if not (isinstance(result, tuple) and result[0] == "relang"):
+                break
+            # Another language: the texts are read at import (app.T, the
+            # chapters, the menus) - the module is read anew, the server
+            # and its state stay.
+            resume = result[1]
+            app = importlib.reload(app)
     finally:
         server.stop()
     return 0

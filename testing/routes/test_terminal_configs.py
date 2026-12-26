@@ -8,7 +8,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 import subprocess  # noqa: F401
 from terminal_env import CO, check, client, finish, cfg as CFG, tmp  # noqa: F401
 from nico import config_manager, generator  # noqa: E402
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 
 print("7e. Config-Verwaltung")
 
@@ -57,13 +57,13 @@ async def run():
     app = NicoTerminal(client)
     async with app.run_test(size=(150, 50)) as p:
         await p.pause(0.8)
-        check("im Tools-Menü", ("configs", DE["header.cfgMgr"]) in app._tools_items())
+        check("im Tools-Menü", ("configs", T["header.cfgMgr"]) in app._tools_items())
         app._menu_choice("configs"); await p.pause(0.6)
         scr = app.screen
         check("Fenster", name(app) == "ConfigManager", name(app))
         t = texts(scr)
-        check("eigene oben, offen", DE["cfgmgr.ownHead"] in t and DE["cfgmgr.isOpen"] in t)
-        check("fremde darunter, fehlendes Verzeichnis markiert", "raspi" in t and DE["cfgmgr.missing"] in t)
+        check("eigene oben, offen", T["cfgmgr.ownHead"] in t and T["cfgmgr.isOpen"] in t)
+        check("fremde darunter, fehlendes Verzeichnis markiert", "raspi" in t and T["cfgmgr.missing"] in t)
         btn = {b.id: str(b.label) for b in scr.query("Button")}
         i_r = next(int(k.split("-")[1]) for k, v in btn.items() if k.startswith("open-"))
         check("raspi: Öffnen und Entfernen, weg: nur Entfernen",
@@ -86,8 +86,8 @@ async def run():
         check("offen: raspi", config_manager.get_nixos_config_dir() == str(other))
         check("Hauptfenster mit raspi geladen", app.screen is app.screen_stack[0]
               and app.values.get("hostname") == "raspi", (name(app), app.values.get("hostname")))
-        check("Abzeichen „fremde Config“", DE["cfgmgr.otherBadge"] in str(app.m("#title").render()))
-        check("Rebuild ausgegraut", ("!rebuild", DE["header.nixosRebuild"]) in app._nixos_items())
+        check("Abzeichen „fremde Config“", T["cfgmgr.otherBadge"] in str(app.m("#title").render()))
+        check("Rebuild ausgegraut", ("!rebuild", T["header.nixosRebuild"]) in app._nixos_items())
 
         print("Als eigene festlegen")
         FAKE["/api/hardware/check"] = {"allowed": True, "blocking": False}
@@ -100,7 +100,7 @@ async def run():
         check("Rückfrage", name(app) == "Dialog" and "raspi" in texts(app.screen))
         await p.click("#ok"); await p.pause(0.8)
         check("Hardware als eigene geprüft, festgelegt", "/api/configs/make-own" in sent)
-        check("Meldung", name(app) == "Dialog" and DE["cfgmgr.madeOwn"] in texts(app.screen), name(app))
+        check("Meldung", name(app) == "Dialog" and T["cfgmgr.madeOwn"] in texts(app.screen), name(app))
         await p.click("#ok"); await p.pause(1.0)
         del FAKE["/api/configs/make-own"]
 
@@ -113,7 +113,7 @@ async def run():
             await p.click(f"#{bid}"); await p.pause(0.4)
             await p.click("#ok"); await p.pause(0.5)
             check("Lesen nicht freigegeben: Frage", name(app) == "Choice"
-                  and DE["cfgmgr.askHardware"] in texts(app.screen), name(app))
+                  and T["cfgmgr.askHardware"] in texts(app.screen), name(app))
             await p.click("#ch-cancel"); await p.pause(0.5)
             check("abgebrochen: zurück in der Liste", name(app) == "ConfigManager", name(app))
         else:
@@ -123,7 +123,7 @@ async def run():
         bid = next(b.id for b in app.screen.query("Button") if (b.id or "").startswith("open-"))
         await p.click(f"#{bid}"); await p.pause(2.0)
         check("eigene wieder offen, ohne Abzeichen", config_manager.get_nixos_config_dir() == str(CFG)
-              and DE["cfgmgr.otherBadge"] not in str(app.m("#title").render())
+              and T["cfgmgr.otherBadge"] not in str(app.m("#title").render())
               and app.values.get("hostname") == "vorher", app.values.get("hostname"))
 
 

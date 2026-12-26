@@ -10,7 +10,7 @@ Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import subprocess, time  # noqa: F401
 from terminal_env import CO, check, client, finish, cfg as CFG, tmp  # noqa: F401
-from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from nico.terminal.app import NicoTerminal, T  # noqa: E402
 from textual.widgets import Select  # noqa: E402
 
 print("7d. Start: Startwächter, Pflege, Hardware, Hinweise")
@@ -79,7 +79,7 @@ async def run():
         await p.pause(1.0)
         check("Startwächter vor dem Laden", name(app) == "GitStartGuard", name(app))
         scr = app.screen
-        check("Titel auseinander", DE["git.startGuardDivergedTitle"] in texts(scr, "Label"))
+        check("Titel auseinander", T["git.startGuardDivergedTitle"] in texts(scr, "Label"))
         check("zeigt, was im Remote neu ist", "milet: neu" in texts(scr))
         check("Karten: zusammenführen, holen, erzwungen hochladen",
               all(scr.query(f"#card-{c}") for c in ("merge", "fetch", "send")))
@@ -100,7 +100,7 @@ async def run():
         await p.pause(1.0)
         scr = app.screen
         check("Startwächter ungesichert", name(app) == "GitStartGuard"
-              and DE["git.startGuardDirtyTitle"] in texts(scr, "Label"), name(app))
+              and T["git.startGuardDirtyTitle"] in texts(scr, "Label"), name(app))
         check("… Datei in der Liste", "modules/desk.nix" in texts(scr))
         check("Karten: verwerfen, behalten, hochladen",
               all(scr.query(f"#card-{c}") for c in ("discard", "commit", "send")))
@@ -127,7 +127,7 @@ async def run():
     async with app.run_test(size=(150, 50)) as p:
         await p.pause(1.2)
         check("Pflege-Fenster nach dem Laden", name(app) == "Hygiene" and app.form is not None, name(app))
-        check("… mit Zeile", DE["git.hygiene.gitignoreMissing"] in texts(app.screen))
+        check("… mit Zeile", T["git.hygiene.gitignoreMissing"] in texts(app.screen))
         await p.click("#fix"); await p.pause(0.8)
         check("behoben: .gitignore da", gi.exists())
         check("danach Hauptfenster", app.screen is app.screen_stack[0], name(app))
@@ -150,7 +150,7 @@ async def run():
         await p.pause(1.2)
         scr = app.screen
         check("Hardware-Fenster", name(app) == "HardwareCheck", name(app))
-        check("… Einleitung mit Rechnername", "desk" in texts(scr) and DE["hw.gMismatch"] in texts(scr))
+        check("… Einleitung mit Rechnername", "desk" in texts(scr) and T["hw.gMismatch"] in texts(scr))
         check("… nichts vorausgewählt, Knopf aus", scr.query_one("#apply").disabled)
         scr.query_one("#hw-host", Select).value = "t0"
         scr.query_one("#hw-source", Select).value = "x"
