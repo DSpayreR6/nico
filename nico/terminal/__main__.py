@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import sys
 
-from .. import config_manager
 from . import runtime
 
 _WHY = {
@@ -46,11 +45,6 @@ def main() -> int:
             print(_WHY.get(err, "Im Browser-NiCo läuft gerade ein Vorgang (etwa ein "
                                 "Rebuild) – warten, dann noch einmal. (%s)" % err))
             return 1
-    if not config_manager.get_nixos_config_dir() and not config_manager.own_config_dir():
-        print("NiCo ist noch nicht eingerichtet. Bitte zuerst `nico` starten und im "
-              "Browser einrichten.")
-        return 1
-
     from .app import NicoTerminal
     from .client import Client
     server = runtime.Server().start()

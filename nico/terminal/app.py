@@ -2968,6 +2968,280 @@ class ConfigManager(ModalScreen[tuple | None]):
         self.dismiss(None)
 
 
+LEFT_KINDS = ("link_out", "link_breaks", "nix_path", "path_breaks", "hardlink")
+
+
+def left_out_text(left: list) -> str:
+    """core.js leftOutNode: the intro, then one block per kind."""
+    out = [escape_markup(DE["leftOut.intro"])]
+    for kind in LEFT_KINDS:
+        rows = [x for x in left if x.get("kind") == kind]
+        if not rows:
+            continue
+        out.append("\n" + escape_markup(DE[f"leftOut.kind.{kind}"]))
+        for x in rows:
+            line = escape_markup(x.get("file") or "")
+            if x.get("line"):
+                line += f" [$text-muted]· {escape_markup(tr('leftOut.line', x['line']))}[/]"
+            if x.get("target"):
+                line += f" [$text-muted]→ {escape_markup(x['target'])}[/]"
+            out.append("  " + line)
+    return "\n".join(out)
+
+
+class DirBrowser(ModalScreen[str | None]):
+    """setup.js openDirBrowser: the folders of a directory, .. upwards,
+    Auswählen takes the one shown."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, client, start: str, new_hint: bool = False, title: str = "",
+                 ok: str = "") -> None:
+        super().__init__()
+        self.client, self.start, self.new_hint = client, start, new_hint
+        self.t, self.ok = title or DE["dirbrowser.title"], ok or DE["dirbrowser.select"]
+        self.path = ""
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(self.t, classes="dialog-title")
+            yield Static("", id="db-path")
+            yield OptionList(id="db-list")
+            if self.new_hint:
+                yield Static(f"[$text-muted]{escape_markup(DE['dirbrowser.newHint'])}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dirbrowser.cancel"], id="cancel")
+                yield Button(self.ok, id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self._load(self.start)
+        self.query_one("#db-list").focus()
+
+    def _load(self, path: str) -> None:
+        d = self.client.request("GET", "/api/fs/ls?path=" + urllib.parse.quote(path))
+        if d.get("error"):
+            return
+        self.path = d["path"]
+        self.query_one("#db-path", Static).update(f"[b]{escape_markup(self.path)}[/b]")
+        ol = self.query_one("#db-list", OptionList)
+        ol.clear_options()
+        opts = ([Option("..", id="..")] if d.get("parent") else []) + \
+            [Option(n + "/", id="d:" + n) for n in d.get("dirs") or []]
+        self.parent_path = d.get("parent")
+        ol.add_options(opts)
+        if opts:
+            ol.highlighted = 0
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        oid = event.option.id or ""
+        if oid == "..":
+            self._load(self.parent_path)
+        else:
+            self._load(self.path.rstrip("/") + "/" + oid[2:])
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(self.path if event.button.id == "ok" else None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class Setup(Screen):
+    """The setup overlay (index.html #setup-overlay, setup.js
+    handleSetup): where the config lives; created when missing (asked).
+    For "Neue Config einrichten" with the hint and Abbrechen. The app runs
+    the steps after Einrichten (_setup_run)."""
+    BINDINGS = [Binding("ctrl+q", "quit_app", show=False)]
+
+    def __init__(self, add_other: bool = False, as_own: bool = False) -> None:
+        super().__init__()
+        self.add_other, self.as_own = add_other, as_own
+        self.running = False
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="su-box"):
+            yield Static(f"[b {LOGO}]NiCo[/]", id="su-logo")
+            yield Label(DE["setup.title"], classes="dialog-title")
+            yield Static(html_text(DE["setup.intro"]), classes="dialog-body")
+            yield Static(escape_markup(DE["setup.dirLabel"]))
+            with Horizontal(id="su-row"):
+                yield Input(value="" if self.add_other else str(pathlib.Path.home() / "nixos-config"),
+                            id="su-dir")
+                yield Button("…", id="browse", classes="small")
+            yield Static(f"[$text-muted]{escape_markup(DE['setup.dirHint'])}[/]")
+            if self.add_other:
+                yield Static(f"[$accent]{escape_markup(DE['cfgmgr.addHintOwn' if self.as_own else 'cfgmgr.addHint'])}[/]")
+            yield Static("", id="su-err")
+            with Horizontal(classes="dialog-buttons"):
+                if self.add_other:
+                    yield Button(DE["dialog.cancel"], id="cancel")
+                else:
+                    yield Button("F10 Beenden", id="quit")
+                yield Button(DE["setup.btn"], id="go", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#su-err").display = False
+        self.query_one("#su-dir", Input).focus()
+
+    def error(self, text: str) -> None:
+        w = self.query_one("#su-err", Static)
+        w.update(f"[$error]{escape_markup(text)}[/]")
+        w.display = True
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._go()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "browse":
+            cur = self.query_one("#su-dir", Input).value.strip()
+
+            def took(path):
+                if path:
+                    self.query_one("#su-dir", Input).value = path
+            self.app.push_screen(DirBrowser(self.app.client, cur or "~", new_hint=True), took)
+        elif bid == "go":
+            self._go()
+        elif bid == "cancel":
+            # Nothing changed on the server until Einrichten (configs.js).
+            self.app.run_worker(self.app._reload_session())
+        elif bid == "quit":
+            self.app.exit()
+
+    def _go(self) -> None:
+        if self.running:
+            return
+        self.running = True
+        self.query_one("#su-err").display = False
+        self.app.run_worker(self.app._setup_run(self))
+
+    def action_quit_app(self) -> None:
+        self.app.exit()
+
+
+class ImportMode(ModalScreen[str | None]):
+    """save.js askImportEditMode: three answers one below the other, text
+    mode / panel optional preselected."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["importMode.title"], classes="dialog-title")
+            with VerticalScroll(id="im-body"):
+                yield Static(escape_markup(DE["importMode.info"]), classes="dialog-body")
+            with Vertical(id="im-buttons"):
+                yield Button(DE["importMode.panel"], id="m-p")
+                yield Button(DE["importMode.raw"], id="m-r", variant="primary")
+                yield Button(DE["importMode.pro"], id="m-x")
+                yield Button(DE["unsaved.cancel"], id="m-")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#im-body")
+        self.query_one("#m-r", Button).focus()
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#im-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id[2:] or None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ImportSources(ModalScreen[str | None]):
+    """The import overlay (setup.js showImportOverlay): where the config
+    comes from, one row per way. /etc/nixos is read only after the click
+    on „In /etc/nixos nachsehen“. Answers etc / dir / zip / git / skip."""
+
+    def __init__(self, client, own: bool, git_ok: bool) -> None:
+        super().__init__()
+        self.client, self.own, self.git_ok = client, own, git_ok
+
+    def compose(self) -> ComposeResult:
+        rows = []
+        if self.own:
+            rows.append(("etc", "import.srcEtc", "import.srcEtcInfo", "import.lookEtc"))
+        rows += [("dir", "import.srcDir", "import.srcDirInfo", "import.manualBtn"),
+                 ("zip", "import.srcZip", "import.srcZipInfo", "admin.zipImport"),
+                 ("git", "import.srcGit", "import.srcGitInfo", "import.gitBtn")]
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["import.title"], classes="dialog-title")
+            with VerticalScroll(id="is-body"):
+                yield Static(escape_markup(DE["import.introAsk"]), id="is-intro", classes="dialog-body")
+                yield Static("", id="is-details", classes="vr-card")
+                for rid, lab, info, btn in rows:
+                    with Horizontal(classes="lg-row"):
+                        yield Static(f"[b]{escape_markup(DE[lab])}[/b]\n[$text-muted]ⓘ {escape_markup(DE[info])}[/]",
+                                     classes="lg-what")
+                        if rid == "etc":
+                            yield Button(DE["import.apply"], id="src-etc-apply", classes="small",
+                                         variant="primary")
+                        yield Button(DE[btn], id=f"src-{rid}", classes="small",
+                                     variant="primary" if rid == "etc" else "default",
+                                     disabled=rid == "git" and not self.git_ok)
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["import.skip"], id="skip")
+
+    def on_mount(self) -> None:
+        self.query_one("#is-details").display = False
+        if self.query("#src-etc-apply"):
+            self.query_one("#src-etc-apply").display = False
+        if not self.git_ok:
+            self.query_one("#src-git").tooltip = t_err("ERR_GIT_NOT_FOUND")
+        fit_scroll(self, "#is-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#is-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid == "skip":
+            self.dismiss("skip")
+        elif bid == "src-etc":
+            self._look()
+        elif bid == "src-etc-apply":
+            self.dismiss("etc")
+        elif bid.startswith("src-"):
+            self.dismiss(bid[4:])
+
+    def _look(self) -> None:
+        """setup.js _lookIntoEtcNixos."""
+        c = self.client
+        chk = c.request("GET", "/api/import/check")
+        avail = bool(chk.get("available"))
+        self.query_one("#src-etc").display = False
+        apply = self.query_one("#src-etc-apply")
+        apply.display = avail
+        intro = self.query_one("#is-intro", Static)
+        if avail:
+            pv = c.request("POST", "/api/import/preview")
+            parts = []
+            if not pv.get("error"):
+                rec = pv.get("recognized") or {}
+                if rec:
+                    parts.append(f"[b]{len(rec)}[/b] {escape_markup(DE['import.recognizedCount'])}")
+                if pv.get("has_hardware"):
+                    parts.append(html_text(DE["import.hwInfo"]))
+            if chk.get("config_path"):
+                intro.update(escape_markup(tr("import.introWithPath", chk["config_path"])))
+            d = c.request("GET", "/api/import/source-left?path=" + urllib.parse.quote("/etc/nixos"))
+            left = d.get("left") if isinstance(d.get("left"), list) else None
+            if left is None:
+                parts.append(f"[$error]{escape_markup(DE['leftOut.fetchFailed'])}[/]")
+                apply.display = False
+            elif left:
+                parts.append(left_out_text(left))
+            if parts:
+                det = self.query_one("#is-details", Static)
+                det.update("\n".join(parts))
+                det.display = True
+        elif chk.get("status") == "unreadable":
+            intro.update(escape_markup(tr("import.etcUnreadable", chk.get("target") or "/etc/nixos")))
+        else:
+            intro.update(escape_markup(DE["import.introNoSource"]))
+        fit_scroll(self, "#is-body")
+
+
 class ViewerText(TextArea):
     """Read-only text where Ctrl+A selects everything (TextArea's own
     Ctrl+A goes to the line start, F7 is taken by the app)."""
@@ -4343,7 +4617,15 @@ class NicoTerminal(App):
     #gg-body, #hy-body, #lf-body, #hw-body { height: auto; }
     #hw-new-row { height: auto; }
     Aborted { align: center middle; }
-    #cm-body { height: auto; }
+    #cm-body, #is-body, #im-body { height: auto; }
+    Setup { align: center middle; }
+    #su-box { width: 90; height: auto; border: round $panel-lighten-2; padding: 1 2; }
+    #su-logo { text-style: bold; }
+    #su-row { height: 3; }
+    #su-dir { width: 1fr; }
+    #im-buttons { height: auto; }
+    #im-buttons Button { width: 100%; margin: 0 0 1 0; }
+    #db-list { height: 16; }
     .cm-own { padding: 0 1; }
     .cm-active .lg-what { text-style: bold; }
     #ab-box { width: 80; height: auto; border: round $panel-lighten-2; padding: 1 2; }
@@ -4447,6 +4729,7 @@ class NicoTerminal(App):
         self.status: dict = {}           # /api/status of the start
         self.owns_tree = False           # a rebuild owns the working tree
         self.make_own_after: str | None = None   # configs.js _MAKE_OWN_KEY
+        self.import_asked = False        # the assistant asked already
 
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
@@ -4548,6 +4831,7 @@ class NicoTerminal(App):
             if guard.get("state") not in GUARD_STATES:
                 guard = None
         if guard is None and st.get("setup_complete", True) and not st.get("needs_import"):
+            self.import_asked = False
             self._load_config()
             self.run_worker(self._after_load())
         else:
@@ -4567,9 +4851,7 @@ class NicoTerminal(App):
     async def _boot_flow(self, guard: dict | None) -> None:
         st = self.status
         if not st.get("setup_complete", True):
-            self.notify("Noch keine Config eingerichtet – der Startassistent kommt im "
-                        "Terminal als Nächstes. Bis dahin bitte im Browser einrichten.",
-                        severity="warning", timeout=20)
+            self.push_screen(Setup())
             return
         while guard is not None:
             res = await self._ask(GitStartGuard(self.client, guard, st.get("nixos_config_dir") or ""))
@@ -4582,10 +4864,12 @@ class NicoTerminal(App):
             guard = self._start_check()
             if guard.get("state") not in GUARD_STATES:
                 guard = None
-        if st.get("needs_import"):
-            self.notify("Im Config-Verzeichnis gibt es noch keine configuration.nix – der "
-                        "Import kommt mit dem Startassistenten.", severity="warning", timeout=20)
-            return
+        if st.get("needs_import") and not self.import_asked:
+            # Directory there, no configuration.nix / flake.nix yet: the
+            # import window over the (empty) config, as in the web.
+            await self._import_sources(own=st.get("own_config") is not False)
+            self.client.request("POST", "/api/categorize")
+        self.import_asked = False
         self._load_config()
         await self._clear_fields()
         await self._after_load()
@@ -4689,11 +4973,224 @@ class NicoTerminal(App):
         self.client.read_once.clear()
         for which in ("git-warning", "git-remote"):
             self.m(f"#banner-{which}").display = False
-        while isinstance(self.screen, (Aborted,)) or len(self.screen_stack) > 1:
+        while len(self.screen_stack) > 1:
             self.pop_screen()
         self.values = dict(self.saved)
         self._go("chapters")
         self._boot()
+
+    # ── Start assistant (setup.js handleSetup, showImportOverlay)
+    async def _setup_run(self, scr: "Setup") -> None:
+        try:
+            await self._setup_steps(scr)
+        finally:
+            scr.running = False
+
+    async def _setup_steps(self, scr: "Setup") -> None:
+        c = self.client
+        d_in = scr.query_one("#su-dir", Input).value.strip()
+        if not d_in:
+            scr.error(DE["setup.errNoDir"])
+            return
+        body = {"nixos_config_dir": d_in, "create_if_missing": False, "add_other": scr.add_other}
+        d = c.request("POST", "/api/setup", body)
+        if d.get("needs_confirmation"):
+            if not await self._ask(Dialog(DE["setup.title"],
+                                          f"{escape_markup(DE['setup.confirmPrefix'])} [b]"
+                                          f"{escape_markup(d.get('path') or '')}[/b] "
+                                          f"{escape_markup(DE['setup.confirmSuffix'])}",
+                                          ok=DE["setup.confirmYes"], cancel=DE["setup.confirmNo"])):
+                return
+            body["create_if_missing"] = True
+            d = c.request("POST", "/api/setup", body)
+        if d.get("error") or not d.get("success"):
+            scr.error(t_err(d.get("error")) if d.get("error") else DE["setup.errUnknown"])
+            return
+        if scr.add_other:
+            # The import window comes with the start of the new config
+            # (_boot_flow), as after the web's reload.
+            if scr.as_own:
+                self.make_own_after = d.get("nixos_config_dir")
+            await self._reload_session()
+            return
+        is_etc = d_in.rstrip("/") == "/etc/nixos"
+        if d.get("dir_created") and not is_etc:
+            await self._import_sources(own=True)
+            await self._symlink_step(scr)
+        else:
+            st = c.request("GET", "/api/status")
+            if st.get("needs_import"):
+                await self._import_sources(own=True)
+        self.import_asked = True        # asked here: not again at the start
+        c.request("POST", "/api/categorize")
+        if d.get("hw_copied"):
+            self.notify(DE["setup.hwCopied"])
+        elif d.get("hw_present"):
+            self.notify(DE["setup.hwPresent"])
+        await self._reload_session()
+
+    async def _symlink_step(self, scr: "Setup") -> None:
+        """setup.js showSymlinkStep / doSetupSymlink."""
+        c = self.client
+        while True:
+            v = await self._ask(Choice(DE["setup.title"],
+                                       html_text(DE["setup.symlinkQuestion"]) + "\n\n" +
+                                       f"[$text-muted]{escape_markup(DE['setup.symlinkHint'])}[/]",
+                                       [("no", DE["setup.symlinkNo"]), ("yes", DE["setup.symlinkYes"])]))
+            if v != "yes":
+                return
+            st = c.request("GET", "/api/symlink/status")
+            if st.get("status") == "symlink" and not st.get("points_to_nico"):
+                if not await self._ask(Dialog(DE["setup.title"], escape_markup(tr(
+                        "symlink.retargetConfirm", st.get("target") or "", st.get("nico_dir") or "")),
+                        ok=DE["admin.symlinkRetarget"])):
+                    continue
+                nonce = await self._sudo_nonce()
+                if nonce is None:
+                    continue
+                r = c.request("POST", "/api/symlink/retarget", {"sudo_nonce": nonce})
+                if r.get("error"):
+                    await self._ask(Dialog(DE["setup.title"], escape_markup(t_err(r["error"])), cancel=None))
+                    continue
+                self.notify(tr("symlink.retargeted", r.get("target") or st.get("nico_dir") or ""))
+                return
+            if not await self._confirm_left_out("/api/config/left-out?all=1&move=0"):
+                continue
+            nonce = await self._sudo_nonce()
+            if nonce is None:
+                continue
+            r = c.request("POST", "/api/symlink/create", {"copy_files": True, "sudo_nonce": nonce})
+            if r.get("error"):
+                await self._ask(Dialog(DE["setup.title"], escape_markup(t_err(r["error"]) or DE["setup.errUnknown"]),
+                                       cancel=None))
+                continue
+            return
+
+    async def _sudo_nonce(self) -> str | None:
+        """rebuild.js acquireSudoNonce: None when cancelled."""
+        pw = await self._ask(SudoPrompt())
+        if pw is None:
+            return None
+        return self.client.request("POST", "/api/sudo/acquire", {"password": pw}).get("nonce") or ""
+
+    async def _left_list(self, url: str) -> list | None:
+        """core.js _leftListOrRetry: the list, or None when given up."""
+        while True:
+            d = self.client.request("GET", url)
+            if isinstance(d.get("left"), list):
+                return d["left"]
+            if await self._ask(Choice(DE["leftOut.title"], escape_markup(DE["leftOut.fetchFailed"]),
+                                      [("cancel", DE["dialog.cancel"]),
+                                       ("retry", DE["leftOut.retry"])])) != "retry":
+                return None
+
+    async def _confirm_left_out(self, url: str) -> bool:
+        """core.js confirmLeftOut."""
+        left = await self._left_list(url)
+        if left is None:
+            return False
+        if not left:
+            return True
+        return await self._ask(Choice(DE["leftOut.title"], left_out_text(left),
+                                      [("cancel", DE["dialog.cancel"]),
+                                       ("ok", DE["leftOut.proceed"])])) == "ok"
+
+    async def _import_sources(self, own: bool) -> None:
+        """The import overlay: back to it until a way succeeded or Skip."""
+        g = self.client.request("GET", "/api/git/status")
+        while True:
+            v = await self._ask(ImportSources(self.client, own, g.get("git_installed") is not False))
+            if v in (None, "skip"):
+                return
+            done = False
+            if v == "etc":
+                done = await self._import_etc()
+            elif v == "dir":
+                done = await self._import_dir()
+            elif v in ("zip", "git"):
+                await self._ask(Dialog(DE["import.title"], "ZIP-Sicherung und Repository kommen "
+                                       "im Terminal als Nächstes. Bis dahin bitte im Browser.",
+                                       cancel=None))
+            if done:
+                return
+
+    async def _import_backup_ok(self, zip_name: str) -> bool:
+        """The backup question of an import, with what the ZIP leaves out."""
+        left = await self._left_list("/api/config/left-out?all=1&move=0")
+        if left is None:
+            return False
+        text = escape_markup(tr("import.backupConfirm", zip_name))
+        if left:
+            text += "\n\n" + left_out_text(left)
+        return bool(await self._ask(Dialog(DE["import.title"], text, ok=DE["import.backupYes"],
+                                           cancel=DE["import.backupCancel"])))
+
+    async def _import_etc(self) -> bool:
+        """setup.js applyImport."""
+        mode = await self._ask(ImportMode())
+        if mode is None:
+            return False
+        body = {"edit_mode": mode}
+        d = self.client.request("POST", "/api/import/apply", body, timeout=300)
+        if d.get("needs_backup_confirmation"):
+            if not await self._import_backup_ok(d.get("zip_name") or ""):
+                return False
+            d = self.client.request("POST", "/api/import/apply", {"confirmed": True, "edit_mode": mode},
+                                    timeout=300)
+        return await self._import_done(d)
+
+    async def _import_dir(self) -> bool:
+        """setup.js initImportManual: browse, check, confirm, import."""
+        start = "/"
+        while True:
+            path = await self._ask(DirBrowser(self.client, start, title=DE["import.manualTitle"],
+                                              ok=DE["import.apply"]))
+            if path is None:
+                return False
+            start = path
+            ex = self.client.request("GET", "/api/import/exists?path=" + urllib.parse.quote(path))
+            if not ex.get("exists"):
+                await self._ask(Dialog(DE["import.manualTitle"], escape_markup(
+                    DE["import.notFound"].replace("{dir}", path)), ok=None, cancel=DE["import.manualBack"]))
+                continue
+            left = await self._left_list("/api/import/source-left?path=" + urllib.parse.quote(path))
+            text = escape_markup(DE["import.foundConfirm"].replace("{path}", ex.get("config_path") or ""))
+            if left is None:
+                await self._ask(Dialog(DE["import.manualTitle"], text + "\n\n[$error]" +
+                                       escape_markup(DE["leftOut.fetchFailed"]) + "[/]",
+                                       ok=None, cancel=DE["import.manualBack"]))
+                continue
+            if left:
+                text += "\n\n" + left_out_text(left)
+            if not await self._ask(Dialog(DE["import.manualTitle"], text, ok=DE["import.doImport"],
+                                          cancel=DE["import.manualBack"])):
+                continue
+            mode = await self._ask(ImportMode())
+            if mode is None:
+                continue
+            body = {"config_path": ex["config_path"], "edit_mode": mode}
+            d = self.client.request("POST", "/api/import/run", body, timeout=300)
+            if d.get("needs_backup_confirmation"):
+                if not await self._import_backup_ok(d.get("zip_name") or ""):
+                    continue
+                body["confirmed"] = True
+                d = self.client.request("POST", "/api/import/run", body, timeout=300)
+            if d.get("error"):
+                await self._ask(Dialog(DE["import.manualTitle"], escape_markup(t_err(d["error"])),
+                                       cancel=None))
+                continue
+            return await self._import_done(d)
+
+    async def _import_done(self, d: dict) -> bool:
+        """save.js refreshAfterImport, then the hardware question, then
+        the message."""
+        if not d.get("success"):
+            self.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            return False
+        self.client.request("POST", "/api/categorize")
+        await self._hardware(d.get("hardware"))
+        self.notify(DE["import.success"])
+        return True
 
     async def _config_manager(self) -> None:
         """configs.js openConfigManager."""
@@ -4714,12 +5211,9 @@ class NicoTerminal(App):
                     ("other", DE["cfgmgr.addForOther"])]))
                 if kind in (None, "cancel"):
                     continue
-                # Vorläufig: the assistant is the next step in the terminal.
-                await self._ask(Dialog(DE["cfgmgr.title"],
-                                       "Der Einrichtungs-Assistent kommt im Terminal als "
-                                       "Nächstes. Bis dahin bitte im Browser einrichten.",
-                                       cancel=None))
-                continue
+                # configs.js startAddOtherConfig: the assistant once more.
+                self.push_screen(Setup(add_other=True, as_own=kind == "own"))
+                return
             if act == "open":
                 if await self._switch_config(e["path"], bool(e.get("own"))):
                     return
