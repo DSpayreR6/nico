@@ -2075,5 +2075,12 @@
   "cfgmgr.addAsk": "Wofür ist die neue Config?",
   "cfgmgr.addForOther": "Für einen anderen Rechner (fremde Config)",
   "cfgmgr.addForOwn": "Als neue eigene Config dieses Rechners",
-  "cfgmgr.addHintOwn": "Neue eigene Config dieses Rechners: Nach dem Einrichten prüft NiCo, ob sie zur Hardware dieses Rechners passt, und legt sie erst dann als eigene fest. Die bisherige wird zur fremden Config."
+  "cfgmgr.addHintOwn": "Neue eigene Config dieses Rechners: Nach dem Einrichten prüft NiCo, ob sie zur Hardware dieses Rechners passt, und legt sie erst dann als eigene fest. Die bisherige wird zur fremden Config.",
+  "brix.nested.line": "Zeile {0}",
+  "hm.argPlaceholder": "Argument (z.B. lib, osConfig)",
+  "users.namePlaceholder": "benutzer",
+  "users.descPlaceholder": "Max Mustermann",
+  "field.kernelParamsPlaceholder": "z.B. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "z.B. \"breeze\"",
+  "field.fontsExtraPlaceholder": "z.B. cascadia-code"
 }

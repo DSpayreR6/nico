@@ -377,7 +377,7 @@
                 <p id="boot-kernel-manual-error" class="raw-panel-hint hidden" data-i18n="field.kernelManualError" style="margin-top:4px;color:var(--red)">Unbekannte Schreibweise – wird nicht geschrieben.</p>
               </div>
               <label for="boot_kernel_params" data-i18n="field.kernelParams">Kernel-Parameter</label>
-              <input type="text" id="boot_kernel_params" name="boot_kernel_params" placeholder='z.B. "quiet" "splash"' spellcheck="false">
+              <input type="text" id="boot_kernel_params" name="boot_kernel_params" data-i18n-placeholder="field.kernelParamsPlaceholder" placeholder='z.B. "quiet" "splash"' spellcheck="false">
               <label class="toggle-row" style="margin-top:10px">
                 <span>
                   <span data-i18n="field.plymouth">Plymouth (Bootsplash)</span>
@@ -393,7 +393,7 @@
                   <span data-i18n="field.plymouthTheme">Theme</span>
                   <a href="https://search.nixos.org/options?query=boot.plymouth" target="_blank" rel="noopener" class="hint" title="NixOS Plymouth-Optionen" data-i18n-title="field.plymouthThemeLink">(?)</a>
                 </label>
-                <input type="text" id="plymouth_theme" name="plymouth_theme" placeholder='z.B. "breeze"' spellcheck="false">
+                <input type="text" id="plymouth_theme" name="plymouth_theme" data-i18n-placeholder="field.plymouthThemePlaceholder" placeholder='z.B. "breeze"' spellcheck="false">
               </div>
             </div>
           </section>
@@ -932,7 +932,7 @@
                 <span class="hint" data-i18n="field.fontsExtraHint">(ein Nix-Attr pro Zeile)</span>
               </label>
               <textarea id="fonts_extra" name="fonts_extra" rows="2"
-                        placeholder="z.B. cascadia-code"></textarea>
+                        data-i18n-placeholder="field.fontsExtraPlaceholder" placeholder="z.B. cascadia-code"></textarea>
             </div>
           </section>
 
@@ -1289,9 +1289,10 @@
 
           <div class="section-controls">
             <button type="button" id="flake-collapse-all-btn"
-                    data-i18n="sections.collapseAll"
+                    data-i18n-title="sections.collapseAllTitle"
                     title="Alle Sektionen einklappen"><span class="ni-icon ni-icon-chevron-up" aria-hidden="true"></span> <span data-i18n="sections.collapseAll">Einklappen</span></button>
             <button type="button" id="flake-expand-all-btn"
+                    data-i18n-title="sections.expandAllTitle"
                     title="Alle Sektionen aufklappen"><span class="ni-icon ni-icon-chevron-down" aria-hidden="true"></span> <span data-i18n="sections.expandAll">Aufklappen</span></button>
           </div>
 
@@ -1624,7 +1625,7 @@
     <div class="modal modal-wide">
       <div class="modal-header">
         <h2 data-i18n="pkg.modalTitle">Paket suchen</h2>
-        <button id="pkg-close-btn" class="btn-icon" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
+        <button id="pkg-close-btn" class="btn-icon" data-i18n-title="dialog.close" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
       </div>
       <input type="text" id="pkg-search-input"
              data-i18n-placeholder="pkg.searchPlaceholder"
@@ -2767,7 +2768,7 @@
     <div class="admin-panel list-dialog" style="max-width:540px">
       <div class="admin-panel-header">
         <span class="admin-panel-title" data-i18n="admin.sections.settingsTitle">Sektionen anpassen</span>
-        <button id="sections-settings-close" class="btn-icon" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
+        <button id="sections-settings-close" class="btn-icon" data-i18n-title="dialog.close" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
       </div>
       <div style="padding:16px 20px 20px">
         <p class="raw-panel-hint" style="margin-bottom:20px" data-i18n="admin.sections.settingsHint">Sektionen, die im Panel angezeigt werden sollen:</p>
@@ -2788,7 +2789,7 @@
     <div class="admin-panel list-dialog" style="max-width:540px">
       <div class="admin-panel-header">
         <span class="admin-panel-title" data-i18n="admin.validation.settingsTitle">Validierung anpassen</span>
-        <button id="validation-settings-close" class="btn-icon" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
+        <button id="validation-settings-close" class="btn-icon" data-i18n-title="dialog.close" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
       </div>
       <div style="padding:16px 20px 20px">
         <p class="raw-panel-hint" style="margin-bottom:20px" data-i18n="admin.validation.settingsHint">Aktive Regeln prüft der Validator bei jedem Lauf:</p>
@@ -2816,7 +2817,7 @@
     <div class="admin-panel" style="max-width:580px">
       <div class="admin-panel-header">
         <span class="admin-panel-title" data-i18n="admin.validation.resultsTitle">Validierungsergebnis</span>
-        <button id="validation-results-close" class="btn-icon" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
+        <button id="validation-results-close" class="btn-icon" data-i18n-title="dialog.close" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
       </div>
       <div id="validation-results-body"
            style="padding:16px 20px 20px;overflow-y:auto;flex:1;min-height:0"></div>

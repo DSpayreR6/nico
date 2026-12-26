@@ -2007,5 +2007,12 @@
   "cfgmgr.addAsk": "新しい設定の用途は？",
   "cfgmgr.addForOther": "別のマシン用（他の設定）",
   "cfgmgr.addForOwn": "このマシンの新しい自分の設定として",
-  "cfgmgr.addHintOwn": "このマシンの新しい自分の設定です。セットアップ後、NiCo がこのマシンのハードウェアに合うかを確認し、そのうえで自分の設定にします。これまでの設定は他の設定になります。"
+  "cfgmgr.addHintOwn": "このマシンの新しい自分の設定です。セットアップ後、NiCo がこのマシンのハードウェアに合うかを確認し、そのうえで自分の設定にします。これまでの設定は他の設定になります。",
+  "brix.nested.line": "{0} 行目",
+  "hm.argPlaceholder": "引数（例：lib、osConfig）",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "山田 太郎",
+  "field.kernelParamsPlaceholder": "例：\"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "例：\"breeze\"",
+  "field.fontsExtraPlaceholder": "例：cascadia-code"
 }

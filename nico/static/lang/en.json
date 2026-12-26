@@ -2007,5 +2007,12 @@
   "cfgmgr.addAsk": "What is the new config for?",
   "cfgmgr.addForOther": "For another machine (other config)",
   "cfgmgr.addForOwn": "As this machine's new own config",
-  "cfgmgr.addHintOwn": "New own config of this machine: after setting it up NiCo checks whether it fits this machine's hardware and only then makes it the own config. The previous one becomes another config."
+  "cfgmgr.addHintOwn": "New own config of this machine: after setting it up NiCo checks whether it fits this machine's hardware and only then makes it the own config. The previous one becomes another config.",
+  "brix.nested.line": "Line {0}",
+  "hm.argPlaceholder": "Argument (e.g. lib, osConfig)",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "Jane Doe",
+  "field.kernelParamsPlaceholder": "e.g. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "e.g. \"breeze\"",
+  "field.fontsExtraPlaceholder": "e.g. cascadia-code"
 }

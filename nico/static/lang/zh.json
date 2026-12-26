@@ -2007,5 +2007,12 @@
   "cfgmgr.addAsk": "新配置用于什么？",
   "cfgmgr.addForOther": "用于另一台电脑（其他配置）",
   "cfgmgr.addForOwn": "作为这台电脑新的本机配置",
-  "cfgmgr.addHintOwn": "这台电脑新的本机配置：设置完成后，NiCo 会检查它是否适合这台电脑的硬件，然后才设为本机配置。原来的配置会变成其他配置。"
+  "cfgmgr.addHintOwn": "这台电脑新的本机配置：设置完成后，NiCo 会检查它是否适合这台电脑的硬件，然后才设为本机配置。原来的配置会变成其他配置。",
+  "brix.nested.line": "第 {0} 行",
+  "hm.argPlaceholder": "参数（例如 lib、osConfig）",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "张三",
+  "field.kernelParamsPlaceholder": "例如 \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "例如 \"breeze\"",
+  "field.fontsExtraPlaceholder": "例如 cascadia-code"
 }

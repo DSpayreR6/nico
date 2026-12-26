@@ -2007,5 +2007,12 @@
   "cfgmgr.addAsk": "Для чего новая конфигурация?",
   "cfgmgr.addForOther": "Для другого компьютера (другая конфигурация)",
   "cfgmgr.addForOwn": "Как новая собственная конфигурация этого компьютера",
-  "cfgmgr.addHintOwn": "Новая собственная конфигурация этого компьютера: после настройки NiCo проверит, подходит ли она к его оборудованию, и только тогда сделает её собственной. Прежняя станет другой конфигурацией."
+  "cfgmgr.addHintOwn": "Новая собственная конфигурация этого компьютера: после настройки NiCo проверит, подходит ли она к его оборудованию, и только тогда сделает её собственной. Прежняя станет другой конфигурацией.",
+  "brix.nested.line": "Строка {0}",
+  "hm.argPlaceholder": "Аргумент (напр. lib, osConfig)",
+  "users.namePlaceholder": "user",
+  "users.descPlaceholder": "Иван Иванов",
+  "field.kernelParamsPlaceholder": "напр. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "напр. \"breeze\"",
+  "field.fontsExtraPlaceholder": "напр. cascadia-code"
 }

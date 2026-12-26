@@ -2007,5 +2007,12 @@
   "cfgmgr.addAsk": "¿Para qué es la configuración nueva?",
   "cfgmgr.addForOther": "Para otro equipo (otra configuración)",
   "cfgmgr.addForOwn": "Como nueva configuración propia de este equipo",
-  "cfgmgr.addHintOwn": "Nueva configuración propia de este equipo: tras configurarla, NiCo comprueba si encaja con el hardware de este equipo y solo entonces la hace propia. La anterior pasa a ser otra configuración."
+  "cfgmgr.addHintOwn": "Nueva configuración propia de este equipo: tras configurarla, NiCo comprueba si encaja con el hardware de este equipo y solo entonces la hace propia. La anterior pasa a ser otra configuración.",
+  "brix.nested.line": "Línea {0}",
+  "hm.argPlaceholder": "Argumento (p. ej. lib, osConfig)",
+  "users.namePlaceholder": "usuario",
+  "users.descPlaceholder": "Juan Pérez",
+  "field.kernelParamsPlaceholder": "p. ej. \"quiet\" \"splash\"",
+  "field.plymouthThemePlaceholder": "p. ej. \"breeze\"",
+  "field.fontsExtraPlaceholder": "p. ej. cascadia-code"
 }
