@@ -957,6 +957,74 @@ class FlakeCreate(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class Restructure(ModalScreen[str]):
+    """save.js _askRestructure: Umbauen / Unterschiede ansehen / Im
+    Textmodus öffnen. No cancel: until there is an answer the panel must
+    not write the file."""
+
+    def __init__(self, path: str, client, switching: bool = False) -> None:
+        super().__init__()
+        self.path, self.client, self.switching = path, client, switching
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["restructure.title"], classes="dialog-title")
+            yield Static(self.path, classes="dialog-body")
+            yield Static(f"[b]{DE['restructure.outsideNote']}[/]", classes="dialog-body")
+            yield Static(DE["restructure.info"], classes="dialog-body")
+            with VerticalScroll(id="rs-diff") as v:
+                v.display = False
+                yield Static("", id="rs-diff-text")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["restructure.okBtn"], id="ok", variant="primary")
+                yield Button(DE["outside.diffBtn"], id="diff")
+                yield Button(DE["restructure.rawStayBtn" if self.switching
+                                else "restructure.rawBtn"], id="raw")
+
+    def on_mount(self) -> None:
+        self.query_one("#ok", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "diff":
+            box = self.query_one("#rs-diff")
+            if box.display:
+                box.display = False
+                return
+            try:
+                data = self.client.restructure_diff(self.path)
+                text = diff_text(data, DE["diff.restructureNone"]) if not data.get("error") \
+                    else t_err(data["error"])
+            except ApiError as err:
+                text = t_err(err.code)
+            self.query_one("#rs-diff-text", Static).update(text)
+            box.display = True
+            return
+        self.dismiss("restructure" if bid == "ok" else "raw")
+
+
+def diff_text(data: dict, empty: str) -> str:
+    """ui.js _renderDiff as terminal text: per file its name, then the added
+    and removed lines."""
+    from rich.markup import escape
+    out = []
+    for f in data.get("files") or []:
+        if f.get("lock_updated"):
+            out += [f"[b]~ {escape(f.get('filename', ''))}[/]", DE["diff.lockUpdated"]]
+            continue
+        rel = [h for h in f.get("hunks") or [] if h.get("type") in ("added", "removed")]
+        if not rel:
+            continue
+        icon = {"added": "+", "deleted": "−"}.get(f.get("status"), "~")
+        out.append(f"[b]{icon} {escape(f.get('filename', ''))}[/]")
+        for h in rel:
+            col, pre = ("green", "+") if h["type"] == "added" else ("red", "−")
+            out.append(f"[{col}]{pre} {escape(h.get('content', ''))}[/]")
+    if not data.get("files"):
+        return empty
+    return "\n".join(out) if out else DE["diff.noChanges"]
+
+
 class OutsideText(ModalScreen[str | None]):
     """save.js askChangedOutside with textMode: Abbrechen, Meine Fassung
     verwerfen (asked again), Überschreiben."""
@@ -1570,6 +1638,7 @@ class NicoTerminal(App):
     FileLine:focus { background: $primary 40%; text-style: bold; }
     FilePicker { height: 14; display: none; background: $surface; }
     #codebox { height: 1fr; }
+    #rs-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
     #rawbox { height: 1fr; border: round $panel-lighten-2; }
     #rawbox:focus-within { border: round $accent; }
     #raw-header { color: $text-muted; padding: 0 1; height: auto; }
@@ -1763,11 +1832,26 @@ class NicoTerminal(App):
         self.text_reason = (data.get("unmappable_reason") or "unmappable") \
             if data.get("unmappable") else ("text" if text_only else None)
         self.raw = None
+        panel_type = data.get("file_type") in ("co", "fl", "hm")
+        if data.get("outside") and self.client is not None:
+            if not text_only:
+                # save.js resolveOutside (Fall A): nothing is shown in a
+                # form - and so nothing saved from one - before the answer.
+                self.code_text = data.get("content", "")
+                self.text_reason = "outside"
+                self.push_screen(Restructure(path, self.client),
+                                 lambda c: self._restructure_answer(path, c))
+                self._refresh_code()
+                self._refresh_title()
+                self.call_after_refresh(self._show_text_hint)
+                return
+            # showOutsideNotice: text mode, each time it opens (as the web)
+            self.push_screen(Dialog(DE["outside.title"],
+                                    f"{path}\n\n{DE['restructure.rawNotice']}", cancel=None))
         if self._has_form(path) and not text_only:
             self._load_form()
         else:
             self.code_text = data.get("content", "")
-            panel_type = data.get("file_type") in ("co", "fl", "hm")
             if "error" not in data and data.get("content") is not None and \
                     (text_only or not panel_type):
                 header, body = split_nico_header(self.code_text)
@@ -1795,10 +1879,34 @@ class NicoTerminal(App):
             await box.remove_children()
             await box.mount(Static(self._text_hint(), classes="placeholder"))
 
+    def _restructure_answer(self, path: str, choice: str | None) -> None:
+        """save.js _askRestructure after the answer: rebuilt for the panel
+        (with checkpoint or ZIP), or kept as it is in text mode."""
+        try:
+            if choice == "restructure":
+                d = self.client.post("/api/file/restructure", {"path": path})
+                if not d.get("success"):
+                    raise ApiError(d.get("error") or "ERR_UNKNOWN")
+                if d.get("backup") == "zip":
+                    self.notify(DE["restructure.doneZip"].replace("{0}", str(d.get("zip"))))
+                elif d.get("backup") == "git":
+                    self.notify(DE["restructure.doneGit"])
+            else:
+                d = self.client.post("/api/file/panel-mode", {"path": path, "mode": "r"})
+                if not d.get("ok"):
+                    raise ApiError(d.get("error") or "ERR_UNKNOWN")
+        except ApiError as err:
+            self.notify(t_err(err.code), severity="error")
+            return
+        if self.current_file == path:
+            self._open_file(path)
+
     def _text_hint(self) -> str:
         """sidebar.js _showLeftPanel / _setUnmappableText: why only the text
         is shown, in the web's words."""
         r = self.text_reason
+        if r == "outside":
+            return DE["restructure.outsideNote"]
         if r is None:
             if self.raw is None:
                 return NO_FORM

@@ -91,6 +91,14 @@ class Client:
         except (OSError, urllib.error.URLError):
             return {"error": "ERR_NO_SERVER"}
 
+    def post(self, path: str, body: dict) -> dict:
+        """A plain POST to one of the web's routes."""
+        return self._call("POST", path, body)
+
+    def restructure_diff(self, path: str) -> dict:
+        """/api/file/restructure-diff: what the panel would change."""
+        return self._call("GET", f"/api/file/restructure-diff?path={urllib.parse.quote(path)}")
+
     def hm_patch(self, body: dict) -> dict:
         """/api/hm/patch: write the fields of the HM panel into the file."""
         return self._call("POST", "/api/hm/patch", body)
