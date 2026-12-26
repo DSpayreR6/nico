@@ -167,6 +167,9 @@ function _showGitPushErrorModal(msg, errorCode) {
         ${errorCode === 'FILE_TOO_LARGE'
           ? `<button type="button" id="_push-err-clean" class="action-btn btn-yellow">${escHtml(t('git.large.btn'))}</button>`
           : ''}
+        ${errorCode === 'NOT_FAST_FORWARD'
+          ? `<button type="button" id="_push-err-merge" class="action-btn btn-green">${escHtml(t('git.pushMergeBtn'))}</button>`
+          : ''}
         <button type="button" id="_push-err-ok" class="action-btn btn-red">OK</button>
       </div>
     </div>`;
@@ -179,6 +182,34 @@ function _showGitPushErrorModal(msg, errorCode) {
   overlay.querySelector('#_push-err-clean')?.addEventListener('click', () => {
     overlay.remove();
     openLargeFileCleanup();
+  });
+  // Rejected because the remote moved on (another machine uploaded): join
+  // both and upload in one step (merge_with_remote, Martin 2026-12-26). The
+  // same modal serves every upload path, so this covers all of them.
+  overlay.querySelector('#_push-err-merge')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '…';
+    let d = null;
+    try {
+      const r = await csrfFetch('/api/git/merge-remote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ push: true }),
+      });
+      d = await r.json();
+    } catch (err) {
+      d = { success: false, message: String(err) };
+    }
+    overlay.remove();
+    if (!d.success) {
+      _showGitPushErrorModal(d.message || t('toast.error'), d.error_code);
+      return;
+    }
+    showToast(t('rebuild.pushDone'), 'success');
+    // What came in changed files under the open form: show it, then reload,
+    // as "Holen" does.
+    if (await _showTransferModal('pull', d.info)) location.reload();
   });
 }
 

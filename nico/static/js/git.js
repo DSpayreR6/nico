@@ -155,7 +155,26 @@ function showGitStartGuard(check, configDir) {
           </div>
           <button type="button" data-card="fetch" class="action-btn ${hasAhead ? 'btn-red' : 'btn-green'}">${escHtml(t('git.guard.s2.fetchBtn'))}</button>
         </div>`;
-      cardsHtml = `${fetchCard}
+      // Both sides moved: join them when no file changed on both
+      // (merge_with_remote, Martin 2026-12-26 – a second machine had
+      // uploaded meanwhile, and the only ways out lost one side).
+      const mergeCard = check.state !== 'diverged' ? ''
+        : check.can_merge ? `
+        <div class="git-guard-card">
+          <div class="git-guard-card-info">
+            <div class="git-guard-card-title">${escHtml(t('git.guard.s2.mergeTitle'))}</div>
+            <div class="git-guard-card-desc">${escHtml(t('git.guard.s2.mergeDesc'))}</div>
+          </div>
+          <button type="button" data-card="merge" class="action-btn btn-green">${escHtml(t('git.guard.s2.mergeBtn'))}</button>
+        </div>`
+        : `
+        <div class="git-guard-card git-guard-card--warn">
+          <div class="git-guard-card-info">
+            <div class="git-guard-card-title">${escHtml(t('git.guard.s2.mergeTitle'))}</div>
+            <div class="git-guard-card-desc">${escHtml(t('git.guard.s2.mergeBlocked', (check.merge_overlap || []).join(', ')))}</div>
+          </div>
+        </div>`;
+      cardsHtml = `${mergeCard}${fetchCard}
         <div class="git-guard-card git-guard-card--warn">
           <div class="git-guard-card-info">
             <div class="git-guard-card-title">${escHtml(t('git.guard.s2.sendTitle'))}</div>
@@ -302,11 +321,30 @@ function showGitStartGuard(check, configDir) {
             send:  '/api/git/commit-push-force',
           };
           const errKeyMap = {
+            merge:   'git.guard.s2.mergeError',
             fetch:   'git.guard.s2.fetchError',
             send:    'git.guard.s2.sendError',
             discard: 'git.guard.s2.discardError',
             commit:  'git.guard.s2.commitError',
           };
+          // merge: unsaved changes become a checkpoint, then both are joined
+          if (cardId === 'merge') {
+            const r = await csrfFetch('/api/git/merge-remote', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ commit: true }),
+            });
+            const d = await r.json();
+            if (!d.success) {
+              errEl.textContent   = t(errKeyMap.merge, tErr(d.message));
+              errEl.style.display = '';
+              btn.disabled        = false;
+              btn.textContent     = origText;
+              return;
+            }
+            location.reload();
+            return;
+          }
           if (cardId === 'commit') {
             const r = await csrfFetch('/api/git/commit', { method: 'POST' });
             const d = await r.json();
