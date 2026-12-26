@@ -34,7 +34,7 @@ from textual.screen import ModalScreen, Screen
 from textual.theme import Theme
 from textual.widgets import (
     Button, Input, Label, OptionList, RichLog, Select,
-    Static, Switch, TextArea, Tree,
+    Collapsible, Static, Switch, TextArea, Tree,
 )
 from textual.widgets.option_list import Option
 
@@ -244,8 +244,9 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
             ("btrfs_balance_musage", "Metadaten-Schwellwert (musage, %)", "number", 30,
              "Dasselbe für Metadaten (0–100).", None),
             ("snapper_enable", "Snapper aktivieren", "switch", False,
-             "Snapshots mit Snapper. Die Subvolumes dazu legst du vorerst im "
-             "Web an; ohne Subvolume schreibt NiCo nichts.", None),
+             "Snapshots mit Snapper (services.snapper) – je Subvolume ein Eintrag.", None),
+            ("snapper_configs", "Subvolumes", "snapper", [],
+             "Snapper-Konfiguration je BTRFS-Subvolume: Name, Mountpoint, Zeitplan.", None),
         ],
     },
 }
@@ -315,7 +316,13 @@ for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
         (_key, _DE_LABELS[_lk], _kind, _default, _info, _opts))
 PLAIN_PARENT = {row[1]: row[7] for row in PLAIN if row[7]}
 PLAIN_PARENT.update(appimage_libs="appimage", firefox_lang_packs="firefox",
-                    firefox_prefs="firefox", flatpak_remotes="flatpak_enable")
+                    firefox_prefs="firefox", flatpak_remotes="flatpak_enable",
+                    snapper_configs="snapper_enable")
+# form.js SN_DEFAULTS and SNAPPPER_NAME_RE
+SN_DEFAULTS = {"name": "", "mountpoint": "", "hourly": 5, "daily": 7, "weekly": 0,
+               "monthly": 1, "yearly": 0}
+SN_TIMELINE = ("hourly", "daily", "weekly", "monthly", "yearly")
+SN_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 FLATHUB = {"name": "flathub", "url": "https://flathub.org/repo/flathub.flatpakrepo"}
 GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
@@ -402,7 +409,7 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass",
                "allowUnfree", "steam", "appimage", "appimage_libs", "firefox",
                "firefox_lang_packs", "firefox_prefs", "flatpak_enable", "flatpak_remotes",
-               "packages")
+               "packages", "snapper_configs")
 # "Mehrere …": one switch per desktop, de_<name> here, the list
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
@@ -507,6 +514,7 @@ FIELD_CODE = {
     "firefox": "programs.firefox", "firefox_lang_packs": "languagePacks",
     "firefox_prefs": "preferences", "flatpak_enable": "flatpak",
     "flatpak_remotes": "flatpak", "packages": "systemPackages",
+    "snapper_configs": "snapper.configs",
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
     "networkmanager": "networkmanager.enable", "ssh": "openssh.enable",
@@ -704,7 +712,7 @@ class PackageSearch(ModalScreen[None]):
         hits = self.query_one("#ps-hits", OptionList)
         status = self.query_one("#ps-status", Static)
         if data.get("error"):
-            status.update(DE["pkg.error"].replace("{0}", str(data["error"])))
+            status.update(DE["pkg.error"].replace("{0}", t_err(data["error"])))
             return
         self.hits = data.get("results") or []
         if not self.hits:
@@ -749,6 +757,52 @@ class PackageSearch(ModalScreen[None]):
             self.dismiss(None)
 
     def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class FlakeCreate(ModalScreen[str | None]):
+    """save.js _confirmFlakeCreate: the host name, the steps that follow
+    it, Anlegen only with a valid name. Closed by a button or Esc."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    HOST_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")      # /api/flake/create
+
+    def __init__(self, start: str, hosts_dir: str) -> None:
+        super().__init__()
+        self.start, self.hosts_dir = start, hosts_dir
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["flake.createTitle"], classes="dialog-title")
+            yield Label(DE["flake.createHostLabel"])
+            yield Input(self.start, id="fc-host")
+            yield Static(DE["flake.createHostHint"], classes="dialog-body")
+            yield Static(t_err("ERR_INVALID_NAME"), id="fc-error")
+            yield Static("", id="fc-body", classes="dialog-body")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["unsaved.cancel"], id="cancel")
+                yield Button(DE["flake.createOk"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self._sync(self.start)
+
+    def _sync(self, value: str) -> None:
+        host = value.strip()
+        valid = bool(self.HOST_RE.match(host))
+        self.query_one("#fc-body", Static).update(DE["flake.createBody"].replace(
+            "{0}", f"{self.hosts_dir}/{host or '…'}").replace("{1}", host or "…"))
+        self.query_one("#fc-error").display = bool(host) and not valid
+        self.query_one("#ok", Button).disabled = not valid
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self._sync(event.value)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok":
+            self.dismiss(self.query_one("#fc-host", Input).value.strip())
+        else:
+            self.dismiss(None)
+
+    def action_cancel(self) -> None:
         self.dismiss(None)
 
 
@@ -873,6 +927,22 @@ from .. import settings_spec  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
+
+
+def t_err(code) -> str:
+    """An error code as the web says it (core.js tErr): the text from the
+    language file, data behind the unit separator filled into {0}, {1}."""
+    from rich.markup import escape
+    if not code:
+        return DE["toast.error"]
+    code = str(code)
+    if not code.startswith("ERR_"):
+        return escape(code)
+    name, *params = code.split("\x1f")
+    text = DE.get(f"errors.{name}", name)
+    for i, value in enumerate(params):
+        text = text.replace("{%d}" % i, value)
+    return escape(text)
 GROUPS = {"nico": "NiCo (dieser Rechner)", "config": "Config (wandert mit)"}
 
 
@@ -1093,7 +1163,7 @@ class SettingsScreen(Screen):
                 if e["key"] in stores[e["store"]]:
                     self.values[e["key"]] = stores[e["store"]][e["key"]]
         except ApiError as err:
-            self._say(f"[$error]✗ Werte nicht gelesen:[/] {err.code}")
+            self._say(f"[$error]✗ Werte nicht gelesen:[/] {t_err(err.code)}")
 
     def _say(self, text: str) -> None:
         self.query_one("#info", Static).update("ⓘ " + text)
@@ -1134,11 +1204,11 @@ class SettingsScreen(Screen):
                 ok, code = self.client.check(spec["before_on"])
                 if not ok:
                     self.app.call_from_thread(self._revert, wid, e,
-                                              f"Prüfung fehlgeschlagen: {code or '?'}")
+                                              f"Prüfung fehlgeschlagen: {t_err(code)}")
                     return
             self.client.save_setting(e["store"], e["key"], value)
         except ApiError as err:
-            self.app.call_from_thread(self._revert, wid, e, err.code)
+            self.app.call_from_thread(self._revert, wid, e, t_err(err.code))
             return
         self.values[e["key"]] = value
         self.app.call_from_thread(self._saved, e, value)
@@ -1271,6 +1341,9 @@ class NicoTerminal(App):
     .list-buttons { height: auto; }
     #fields TextArea { height: 6; }
     #ps-hits { height: 12; }
+    .sn-grid { height: auto; }
+    .sn-cell { width: 1fr; height: auto; }
+    .sn-hint { color: $text-muted; }
     #ps-manual { width: 1fr; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
     Switch > .switch--slider { color: $error; background: $error 15%; }
@@ -1404,7 +1477,7 @@ class NicoTerminal(App):
             res = self.client.files()
             self.hosts_dir = self.client.settings("config").get("hosts_dir") or "hosts"
         except ApiError as err:
-            self._info(f"[$error]✗ Dateien nicht gelesen:[/] {err.code}")
+            self._info(f"[$error]✗ Dateien nicht gelesen:[/] {t_err(err.code)}")
             return
         home = str(pathlib.Path.home())
         root = res.get("root", "")
@@ -1449,7 +1522,7 @@ class NicoTerminal(App):
         try:
             form = self.client.parse_form(path)
         except ApiError as err:
-            self._info(f"[$error]✗ {path} nicht gelesen:[/] {err.code}")
+            self._info(f"[$error]✗ {path} nicht gelesen:[/] {t_err(err.code)}")
             return
         if form.get("error"):
             self._info(f"[$error]✗ {path}:[/] {form['error']}")
@@ -1666,7 +1739,7 @@ class NicoTerminal(App):
         try:
             self.code_text = self.client.preview(form, self.current_file)
         except ApiError as err:
-            self._info(f"[$error]✗ Vorschau:[/] {err.code}")
+            self._info(f"[$error]✗ Vorschau:[/] {t_err(err.code)}")
             return
         self._refresh_code()
 
@@ -1864,7 +1937,7 @@ class NicoTerminal(App):
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
                       and self.form.get("boot_kernel_in_brick"))
-            if kind in ("packages", "remotes"):
+            if kind in ("packages", "remotes", "snapper"):
                 lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
                 box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
                                        classes="list-title"),
@@ -1900,6 +1973,8 @@ class NicoTerminal(App):
                 hint = self._flake_create_hint()
                 if hint:
                     widgets.append(Static(hint, classes="field-hint", id="flake-create-hint"))
+                    widgets.append(Horizontal(Button(DE["flake.create"], id="flake-create-btn"),
+                                              classes="list-buttons", id="flake-create-row"))
             if key == "auto_upgrade_nopass":
                 widgets.append(Static("", classes="field-hint", id="auto-upgrade-missing"))
             if key == "tmp_clean_on_boot":
@@ -1917,6 +1992,7 @@ class NicoTerminal(App):
         await box.mount_all(widgets)
         self._sync_kernel_hint()
         self._sync_rows()
+        self._sync_snapper_errors()
         if self.client is None:
             self.current_file = "configuration.nix"
         self.editing = True
@@ -1949,6 +2025,9 @@ class NicoTerminal(App):
                         "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
                     Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
                     classes="list-row" + ("" if on else " off")))
+        elif key == "snapper_configs":
+            for i, c in enumerate(self.values.get("snapper_configs") or []):
+                rows.append(self._snapper_card(i, c, open_=i in getattr(self, "sn_open", ())))
         else:
             for i, r in enumerate(self.values.get("flatpak_remotes") or []):
                 rows.append(Horizontal(
@@ -1959,7 +2038,53 @@ class NicoTerminal(App):
                     classes="list-row"))
         return rows
 
+    @staticmethod
+    def _snapper_title(c: dict) -> str:
+        return c.get("name") or c.get("mountpoint") or DE["field.snapperNewConfigUnnamed"]
+
+    def _snapper_card(self, i: int, c: dict, open_: bool = False):
+        """form.js _snapperCard: name, mountpoint, timeline; ✕ removes."""
+        timeline = Horizontal(*[Vertical(
+            Label(DE["field.snapper" + f.capitalize()]),
+            Input(str(c.get(f, SN_DEFAULTS[f])), type="integer", id=f"sn-{f}-{i}"),
+            classes="sn-cell") for f in SN_TIMELINE], classes="sn-grid")
+        body = [
+            Label(DE["field.snapperConfigName"]),
+            Static(DE["field.snapperConfigNameHint"], classes="sn-hint"),
+            Input(c.get("name", ""), placeholder=DE["field.snapperConfigNamePlaceholder"],
+                  id=f"sn-name-{i}"),
+            Static(DE["field.snapperConfigNameError"], classes="field-hint sn-err",
+                   id=f"sn-name-err-{i}"),
+            Label(DE["field.snapperMountpoint"]),
+            Static(DE["field.snapperMountpointHint"], classes="sn-hint"),
+            Input(c.get("mountpoint", ""), placeholder=DE["field.snapperMountpointPlaceholder"],
+                  id=f"sn-mountpoint-{i}"),
+            Static(DE["field.snapperMountpointError"], classes="field-hint sn-err",
+                   id=f"sn-mountpoint-err-{i}"),
+            Collapsible(timeline, title=DE["field.snapperTimeline"], collapsed=False),
+            Horizontal(Button("✕ " + DE["field.snapperRemove"], id=f"sn-del-{i}"),
+                       classes="list-buttons"),
+        ]
+        return Collapsible(*body, title=self._snapper_title(c), collapsed=not open_,
+                           id=f"sn-card-{i}")
+
+    def _sync_snapper_errors(self) -> None:
+        """form.js _snapperValidateCard: the name pattern, the mountpoint
+        starts with / and has no spaces."""
+        box = self.m("#fields")
+        for i, c in enumerate(self.values.get("snapper_configs") or []):
+            name, mount = c.get("name", ""), c.get("mountpoint", "")
+            for w in box.query(f"#sn-name-err-{i}"):
+                w.display = bool(name) and not SN_NAME_RE.match(name)
+            for w in box.query(f"#sn-mountpoint-err-{i}"):
+                w.display = bool(mount) and (not mount.startswith("/") or bool(re.search(r"\s", mount)))
+            for w in box.query(f"#sn-card-{i}"):
+                w.title = self._snapper_title(c)
+
     def _list_buttons(self, key: str):
+        if key == "snapper_configs":
+            return Horizontal(Button(DE["field.snapperAddConfig"], id="sn-add"),
+                              classes="list-buttons")
         if key == "packages":
             return Horizontal(Button(DE["btn.addPackage"], id="pkg-add"), classes="list-buttons")
         return Horizontal(Button(DE["btn.flatpakAddFlathub"], id="fp-flathub"),
@@ -1986,6 +2111,40 @@ class NicoTerminal(App):
         for box in self.m("#fields").query(f"#list-{key}"):
             await box.remove_children()
             await box.mount_all(self._list_rows(key))
+        self._sync_snapper_errors()
+
+    async def _create_flake(self, host: str) -> None:
+        """save.js createFlake: the name goes into the hostname field, the
+        form is written (the route reads the files), then /api/flake/create;
+        afterwards everything is read again."""
+        self.values["hostname"] = host
+        if self._real_changes():
+            try:
+                self.client.save_form(self._form_out(), self.current_file,
+                                      host=self._host_of(self.current_file))
+            except ApiError as err:
+                self.notify(t_err(err.code), severity="error")
+                return
+            self.saved = dict(self.values)
+        try:
+            data = self.client.create_flake()
+        except ApiError as err:
+            self.notify(t_err(err.code), severity="error")
+            return
+        if not data.get("success"):
+            self.notify(t_err(data.get("error")), severity="error")
+            return
+        self.notify(DE["flake.createDone"])
+        if data.get("hardware") == "kept":
+            self.notify(DE["flake.createHwKept"].replace("{0}", data.get("host_dir", "")),
+                        severity="warning")
+        if data.get("hardware") == "missing":
+            self.notify(DE["flake.createHwMissing"], severity="warning")
+        self._load_files()
+        self._open_file(self.current_file)
+        await self._clear_fields()
+        self._go("chapters")
+        self._refresh_title()
 
     def add_package(self, pkg: dict) -> bool:
         """preview.js addPackage: once per attr, switched on."""
@@ -2022,6 +2181,19 @@ class NicoTerminal(App):
             cur = list(self.values.get("flatpak_remotes") or [])
             del cur[int(bid[7:])]
             await self._set_list("flatpak_remotes", cur)
+        elif bid == "sn-add":
+            cur = self.values.get("snapper_configs") or []
+            self.sn_open = {len(cur)}          # the new card opens, as in the web
+            await self._set_list("snapper_configs", cur + [dict(SN_DEFAULTS)])
+        elif bid.startswith("sn-del-"):
+            cur = list(self.values.get("snapper_configs") or [])
+            del cur[int(bid[7:])]
+            self.sn_open = set()
+            await self._set_list("snapper_configs", cur)
+        elif bid == "flake-create-btn":
+            start = str(self.values.get("hostname") or "").strip() or "nixos"
+            self.push_screen(FlakeCreate(start, self.hosts_dir),
+                             lambda host: self.run_worker(self._create_flake(host)) if host else None)
         elif bid == "gnome-ind-btn":
             self.gnome_added = True
             self.add_package({"attr": GNOME_INDICATOR_PKG, "pname": GNOME_INDICATOR_PKG,
@@ -2060,6 +2232,24 @@ class NicoTerminal(App):
 
     def on_input_changed(self, event: Input.Changed) -> None:
         iid = event.input.id or ""
+        if iid.startswith("sn-"):
+            # form.js getAllSnapperConfigs: text trimmed, numbers as
+            # parseInt(value || default)
+            field, i = iid[3:].rsplit("-", 1)
+            i = int(i)
+            cur = [dict(c) for c in self.values.get("snapper_configs") or []]
+            if i >= len(cur):
+                return
+            if field in SN_TIMELINE:
+                raw = event.value.strip()
+                value = int(raw) if raw.lstrip("-").isdigit() else SN_DEFAULTS[field]
+            else:
+                value = event.value.strip()
+            if cur[i].get(field) != value:
+                cur[i][field] = value
+                self._apply_list("snapper_configs", cur)
+                self._sync_snapper_errors()
+            return
         if iid.startswith(("fp-name-", "fp-url-")):
             # form.js getAllFlatpakRemotes: names and addresses trimmed
             part, i = ("name", int(iid[8:])) if iid.startswith("fp-name-") else ("url", int(iid[7:]))
@@ -2250,7 +2440,7 @@ class NicoTerminal(App):
                     "der Platte neu.", ok="Überschreiben"),
                     lambda yes: self._write_form(overwrite=True) if yes else None)
                 return
-            self.notify(f"Nicht gespeichert: {err.code}", severity="error")
+            self.notify(f"Nicht gespeichert: {t_err(err.code)}", severity="error")
             return
         self.saved = dict(self.values)
         self._load_form()      # fresh form and base: the file as written

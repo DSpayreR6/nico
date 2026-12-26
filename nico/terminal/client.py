@@ -112,6 +112,10 @@ class Client:
         return self._call("GET", "/api/gnome-indicator-context?"
                           + urllib.parse.urlencode({"host": host, "file": file}))
 
+    def create_flake(self) -> dict:
+        """/api/flake/create: turn the classic config into a flake."""
+        return self._call("POST", "/api/flake/create", {})
+
     def flake_hosts(self) -> dict:
         """/api/flake/hosts: flake_mode False = no flake.nix."""
         return self._call("GET", "/api/flake/hosts")
