@@ -371,6 +371,80 @@ GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 SECTIONS = {k: SECTIONS[k] for k in (
     "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
     "Benutzer", "Programme", "Schriftarten", "Nix & System", "Home Manager", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
+
+# The panel of a Home Manager file (sidebar.js _populateHmPanel, 2026-12-26):
+# its own chapters, read from the file by the same patterns as the web, and
+# saved by /api/hm/patch 0.8 s after the last change - as the web does.
+def hm_sections(shell: str | None) -> dict:
+    out = {
+        DE["hm.argsSection"]: {DE["hm.argsSection"]: [
+            ("hmf_args", DE["hm.argsSection"], "hmargs", [],
+             "Weitere Argumente im Kopf der Datei; config, pkgs, lib, ... sind immer dabei.",
+             None)]},
+        DE["hm.userSection"]: {DE["hm.userSection"]: [
+            ("hmf_username", DE["hm.username"], "text", "", "home.username", None),
+            ("hmf_home_dir", DE["hm.homeDir"], "text", "", "home.homeDirectory", None),
+            ("hmf_state_version", DE["hm.stateVersion"], "text", "", "home.stateVersion", None),
+            ("hmf_enable", DE["hm.hmEnable"], "switch", False,
+             "programs.home-manager.enable", None)]},
+    }
+    if shell:
+        title = f"{DE['hm.shell']} ({shell})"
+        out[title] = {title: [
+            ("hmf_init_extra", DE["hm.shellInitExtra"], "textarea", "",
+             DE["hm.shellInitExtraHint"], None)]}
+    out[DE["hm.packages"]] = {DE["hm.packages"]: [
+        ("hmf_packages", DE["hm.packages"], "textarea", "",
+         "home.packages " + DE["hm.packagesHint"], None)]}
+    return out
+
+
+def _nix_get_str(content: str, key: str):
+    m = re.search(re.escape(key) + r'\s*=\s*"([^"]*)"', content, re.M)
+    return m.group(1) if m else None
+
+
+def _nix_get_bool(content: str, key: str):
+    m = re.search(re.escape(key) + r"\s*=\s*(true|false)", content, re.M)
+    return (m.group(1) == "true") if m else None
+
+
+def hm_read(content: str) -> dict:
+    """sidebar.js _nixGetHmArgs, _nixGetStr, _hmGetShell, _hmGetInitExtra,
+    _hmGetPackages: the HM panel's values from the file text."""
+    m = re.search(r"^\s*\{([^}]*)\}\s*:", content, re.M)
+    args = [a.strip() for a in m.group(1).split(",")] if m else []
+    shell = next((sh for sh in ("bash", "zsh", "fish")
+                  if re.search(rf"programs\.{sh}\s*=\s*\{{", content)), None)
+    init = ""
+    if shell:
+        mi = re.search(r"(?:initExtra|shellInit)\s*=\s*''([\s\S]*?)''", content, re.M)
+        raw = re.sub(r"^\n", "", mi.group(1)).rstrip() if mi else ""
+        if raw:
+            lines = raw.split("\n")
+            ind = min(len(l) - len(l.lstrip()) for l in lines if l.strip())
+            init = "\n".join(l[ind:] for l in lines).rstrip()
+    pkgs: list[str] = []
+    mp = re.search(r"home\.packages\s*=(?:\s*with\s+pkgs\s*;)?\s*\[([\s\S]*?)\]", content, re.M)
+    if mp:
+        pkgs = re.findall(r"pkgs\.([\w_-]+)", mp.group(1)) or [
+            x for x in mp.group(1).split() if not x.startswith("#") and re.fullmatch(r"[\w_-]+", x)]
+    return {"hmf_args": [a for a in args if a and a != "..."],
+            "hmf_username": _nix_get_str(content, "home.username") or "",
+            "hmf_home_dir": _nix_get_str(content, "home.homeDirectory") or "",
+            "hmf_state_version": _nix_get_str(content, "home.stateVersion") or "",
+            "hmf_enable": bool(_nix_get_bool(content, "programs.home-manager.enable")),
+            "hmf_init_extra": init, "hmf_packages": "\n".join(pkgs), "_shell": shell}
+
+
+def panel_mode(content: str, default: str) -> str:
+    """sidebar.js _effectivePanelMode: 'r' (text) or 'p' (panel)."""
+    if default == "x":
+        return "r"
+    m = re.search(r"^# nico-version: (?:[a-z]+#)?[0-9a-f]{8}#([pr])", content, re.M)
+    return m.group(1) if m else ("p" if default == "p" else "r")
+
+
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
@@ -1007,6 +1081,8 @@ from .. import settings_spec  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 DE = json.loads((ROOT / "nico/static/lang/de.json").read_text(encoding="utf-8"))  # outside-config
+FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
+               for fields in sub.values() for f in fields})
 
 
 def t_err(code) -> str:
@@ -1471,6 +1547,11 @@ class NicoTerminal(App):
         self.client = client      # None: samples only (tests of the layout)
         self.saved = {k: f[3] for k, f in FIELDS.items()}
         self.values = dict(self.saved)
+        self.sections = SECTIONS
+        self.hm = None                       # the open HM file: {path, shell}
+        self.hm_timer = self.hm_pending = None
+        self.hm_failed = False
+        self.panel_default = "p"
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
         self.last_single = self.values["desktop_environment"]
         self.dm_touched = False
@@ -1498,10 +1579,7 @@ class NicoTerminal(App):
             tree: Tree[str] = Tree("Panel", id="chapters")
             tree.show_root = False
             tree.border_title = "Kapitel"
-            for chapter, subs in SECTIONS.items():
-                node = tree.root.add(chapter, data=None)
-                for sub in subs:
-                    node.add_leaf(sub, data=f"{chapter}/{sub}")
+            self._fill_chapters(tree, SECTIONS)
             yield tree
             box = FieldBox(Static(FIELDS_EMPTY, classes="placeholder"), id="fields")
             box.border_title = "Felder"
@@ -1555,7 +1633,9 @@ class NicoTerminal(App):
         """The file tree of the config, as the web shows it (/api/files)."""
         try:
             res = self.client.files()
-            self.hosts_dir = self.client.settings("config").get("hosts_dir") or "hosts"
+            conf = self.client.settings("config")
+            self.hosts_dir = conf.get("hosts_dir") or "hosts"
+            self.panel_default = conf.get("panel_default") or "p"
         except ApiError as err:
             self._info(f"[$error]✗ Dateien nicht gelesen:[/] {t_err(err.code)}")
             return
@@ -1582,18 +1662,92 @@ class NicoTerminal(App):
     def _has_form(self, path: str) -> bool:
         return path == REAL_FILE or self._host_of(path) is not None
 
+    def _fill_chapters(self, tree: Tree, sections: dict) -> None:
+        self.sections = sections
+        tree.clear()
+        for chapter, subs in sections.items():
+            node = tree.root.add(chapter, data=None)
+            for sub in subs:
+                node.add_leaf(sub, data=f"{chapter}/{sub}")
+
     def _open_file(self, path: str) -> None:
         """Open a file: with panel fields its form, otherwise its content."""
+        self._hm_flush()
         self.current_file = path
         self.form = None
+        self.hm = None
+        sections = SECTIONS
         if self._has_form(path):
             self._load_form()
         else:
             try:
-                self.code_text = self.client.read_file(path)
+                data = self.client.file(path)
             except ApiError as err:
-                self.code_text = f"# {path}: {err.code}\n"
+                data = {"content": f"# {path}: {err.code}\n"}
+            self.code_text = data.get("content", "")
+            if data.get("file_type") == "hm" and not data.get("unmappable") and \
+                    panel_mode(self.code_text, self.panel_default) != "r":
+                vals = hm_read(self.code_text)
+                self.hm = {"path": path, "shell": vals.pop("_shell")}
+                self.values.update(vals)
+                self.saved.update(vals)
+                sections = hm_sections(self.hm["shell"])
+        if sections is not self.sections:
+            self._fill_chapters(self.m("#chapters", Tree), sections)
+            self.m("#chapters", Tree).cursor_line = 0
         self._refresh_code()
+        self._refresh_title()
+
+    # ── Home Manager file panel: autosave as sidebar.js (_doHmSave)
+    def _hm_payload(self) -> dict:
+        v = self.values
+        body = {"path": self.hm["path"],
+                "args": [a.strip() for a in v["hmf_args"] if a.strip()],
+                "username": v["hmf_username"], "home_dir": v["hmf_home_dir"],
+                "state_version": v["hmf_state_version"], "hm_enable": bool(v["hmf_enable"]),
+                "packages": v["hmf_packages"].split()}
+        if self.hm["shell"]:
+            body["shell_init_extra"] = v["hmf_init_extra"]
+        return body
+
+    def _hm_changed(self) -> None:
+        """A change in the HM panel: save 0.8 s after the last one."""
+        if self.hm_timer is not None:
+            self.hm_timer.stop()
+        self.hm_pending = (self._hm_payload(),
+                           {k: copy.deepcopy(v) for k, v in self.values.items()
+                            if k.startswith("hmf_")})
+        self.hm_timer = self.set_timer(0.8, self._hm_save)
+        self._refresh_title()
+
+    def _hm_flush(self) -> None:
+        """sidebar.js _hmFlushPendingSave: a pending save of the open file
+        runs now, before another file is shown (incident 2026-07-12)."""
+        if self.hm_timer is not None:
+            self.hm_timer.stop()
+            self._hm_save()
+
+    def _hm_save(self) -> None:
+        self.hm_timer = None
+        pending, self.hm_pending = self.hm_pending, None
+        if pending is None:
+            return
+        body, snap = pending
+        try:
+            data = self.client.hm_patch(body)
+        except ApiError as err:
+            data = {"error": err.code}
+        if data.get("success"):
+            if self.hm is not None and self.hm["path"] == body["path"]:
+                self.code_text = data.get("content", self.code_text)
+                self._refresh_code()
+            self.saved.update(snap)          # what went to disk; later typing stays dirty
+            self.hm_failed = False
+            self.notify(DE["hm.saved"])
+        else:
+            self.hm_failed = True
+            self.hm_pending = pending          # still unsaved: F2 or the next change retries
+            self.notify(t_err(data.get("error")), severity="error")
         self._refresh_title()
 
     def _load_form(self) -> None:
@@ -1977,8 +2131,11 @@ class NicoTerminal(App):
         if pane == "chapters":
             self.m("#chapters", Tree).focus()
         elif pane == "fields":
-            first = self.screen_stack[0].query(
-                "#fields Input, #fields Select, #fields Switch").first(None)
+            # first(None) raises NoMatches in Textual 8 - a list instead
+            found = list(self.screen_stack[0].query(
+                "#fields Input, #fields Select, #fields Switch, #fields TextArea, "
+                "#fields Button"))
+            first = next((w for w in found if w.focusable), None)
             if first is not None:
                 first.focus()
             else:
@@ -2049,7 +2206,7 @@ class NicoTerminal(App):
         chapter, sub = event.node.data.split("/", 1)
         box = self.m("#fields", FieldBox)
         await box.remove_children()
-        if self.client is not None and self.form is None:
+        if self.client is not None and self.form is None and self.hm is None:
             await box.mount(Static(NO_FORM, classes="placeholder"))
             return
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
@@ -2057,11 +2214,11 @@ class NicoTerminal(App):
             hint = self._fs_hint()
             if hint:
                 widgets.append(Static(hint, classes="field-hint", id="fs-nonbtrfs-hint"))
-        for key, label, kind, _default, _info, options in SECTIONS[chapter][sub]:
+        for key, label, kind, _default, _info, options in self.sections[chapter][sub]:
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
                       and self.form.get("boot_kernel_in_brick"))
-            if kind in ("packages", "remotes", "snapper", "users", "hmfiles"):
+            if kind in ("packages", "remotes", "snapper", "users", "hmfiles", "hmargs"):
                 lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
                 box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
                                        classes="list-title"),
@@ -2150,6 +2307,11 @@ class NicoTerminal(App):
                         "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
                     Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
                     classes="list-row" + ("" if on else " off")))
+        elif key == "hmf_args":
+            for i, a in enumerate(self.values.get("hmf_args") or []):
+                rows.append(Horizontal(
+                    Input(a, placeholder="Argument (z.B. lib, osConfig)", id=f"ha-{i}"),
+                    Button("✕", id=f"ha-del-{i}", classes="list-del"), classes="list-row"))
         elif key == "hm_files":
             # form.js loadHmFileList: one line per file, read at each opening
             try:
@@ -2272,6 +2434,8 @@ class NicoTerminal(App):
             self._sync_users()
 
     def _list_buttons(self, key: str):
+        if key == "hmf_args":
+            return Horizontal(Button("+ " + DE["hm.addArg"], id="ha-add"), classes="list-buttons")
         if key == "hm_files":
             return Horizontal(Button(DE["hm.createFile"], id="hm-create-btn"),
                               classes="list-buttons")
@@ -2411,6 +2575,16 @@ class NicoTerminal(App):
             cur = list(self.values.get("flatpak_remotes") or [])
             del cur[int(bid[7:])]
             await self._set_list("flatpak_remotes", cur)
+        elif bid == "ha-add":
+            n = len(self.values.get("hmf_args") or [])
+            await self._set_list("hmf_args", list(self.values.get("hmf_args") or []) + [""])
+            for w in self.m("#fields").query(f"#ha-{n}"):
+                w.focus()
+        elif bid.startswith("ha-del-"):
+            cur = list(self.values.get("hmf_args") or [])
+            del cur[int(bid[7:])]
+            await self._set_list("hmf_args", cur)
+            self._hm_changed()
         elif bid == "hm-create-btn":
             self.push_screen(Prompt(DE["hm.promptUsername"]),
                              lambda name: self.run_worker(self._create_hm(name)) if name else None)
@@ -2465,6 +2639,10 @@ class NicoTerminal(App):
             value = int(value) if str(value).strip().lstrip("-").isdigit() else FIELDS[key][3]
         if self.values.get(key) != value:
             self.values[key] = value
+            if key.startswith("hmf_"):
+                if self.hm is not None:
+                    self._hm_changed()
+                return
             self._side_effects(key)
             self._sync_rows()
             self._refresh_title()
@@ -2477,6 +2655,14 @@ class NicoTerminal(App):
 
     def on_input_changed(self, event: Input.Changed) -> None:
         iid = event.input.id or ""
+        if iid.startswith("ha-"):
+            cur = list(self.values.get("hmf_args") or [])
+            i = int(iid[3:])
+            if i < len(cur) and cur[i] != event.value:
+                cur[i] = event.value
+                self.values["hmf_args"] = cur
+                self._hm_changed()
+            return
         if iid.startswith("us-"):
             field, i = iid[3:].rsplit("-", 1)
             self._user_field(int(i), field, event.value)
@@ -2668,6 +2854,15 @@ class NicoTerminal(App):
     def action_save(self) -> None:
         if not self._on_main():
             return
+        if self.hm is not None:
+            # The HM panel saves itself (sidebar.js); F2 saves it now.
+            if self.hm_timer is not None:
+                self._hm_flush()
+            elif self.hm_pending is not None:
+                self._hm_save()
+            else:
+                self.notify("Nichts zu speichern.")
+            return
         changes = self._changes()
         if not changes:
             self.notify("Nichts zu speichern.")
@@ -2745,6 +2940,7 @@ class NicoTerminal(App):
     def action_quit_app(self) -> None:
         if not self._on_main():
             return
+        self._hm_flush()
         if self.values == self.saved:
             self.exit()
             return

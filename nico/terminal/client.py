@@ -67,6 +67,14 @@ class Client:
         """{tree: [{name, type: dir|file, path, children|file_type}], root}"""
         return self._call("GET", "/api/files")
 
+    def file(self, path: str) -> dict:
+        """/api/file: content, file_type, panel flags of one file."""
+        return self._call("GET", f"/api/file?path={urllib.parse.quote(path)}")
+
+    def hm_patch(self, body: dict) -> dict:
+        """/api/hm/patch: write the fields of the HM panel into the file."""
+        return self._call("POST", "/api/hm/patch", body)
+
     def read_file(self, path: str) -> str:
         return self._call("GET", f"/api/file?path={urllib.parse.quote(path)}").get("content", "")
 
