@@ -492,6 +492,41 @@ def nested_text(nested, mode: str) -> str:
                   + "\n\n" + DE["brix.nested.fix"])
 
 
+def system_clipboard(text: str) -> bool:
+    """Hand text to the desktop's clipboard. Textual copies with OSC 52,
+    which Konsole and many other terminals ignore (Martin 2026-12-26: the
+    rebuild log could not be copied). Tries the usual tools, then KDE's
+    Klipper over D-Bus; on the text console there is no clipboard."""
+    import shutil
+    import subprocess
+    cmds = []
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+        cmds.append(["wl-copy"])
+    if os.environ.get("DISPLAY"):
+        if shutil.which("xclip"):
+            cmds.append(["xclip", "-selection", "clipboard"])
+        if shutil.which("xsel"):
+            cmds.append(["xsel", "--clipboard", "--input"])
+    for cmd in cmds:
+        try:
+            subprocess.run(cmd, input=text.encode("utf-8"), timeout=5, check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            continue
+    qdbus = shutil.which("qdbus") or shutil.which("qdbus6")
+    if qdbus and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        try:
+            subprocess.run([qdbus, "org.kde.klipper", "/klipper",
+                            "org.kde.klipper.klipper.setClipboardContents", text],
+                           timeout=5, check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return False
+
+
 RESERVED_BRICK = "nico-inactive-packages"      # preview.js
 
 
@@ -1783,8 +1818,15 @@ class RebuildResult(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class ViewerText(TextArea):
+    """Read-only text where Ctrl+A selects everything (TextArea's own
+    Ctrl+A goes to the line start, F7 is taken by the app)."""
+    BINDINGS = [Binding("ctrl+a", "select_all", show=False)]
+
+
 class TextViewer(ModalScreen[None]):
-    """openViewer: a text to read, Schließen."""
+    """openViewer: a text to read, Schließen. Ctrl+A selects all of it,
+    Ctrl+C copies the selection (as a browser page allows)."""
     BINDINGS = [Binding("escape", "close", "Schließen")]
 
     def __init__(self, title: str, text: str) -> None:
@@ -1794,9 +1836,12 @@ class TextViewer(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide viewer"):
             yield Label(self.t, classes="dialog-title")
-            yield TextArea(self.text, read_only=True, id="tv-text", soft_wrap=True)
+            yield ViewerText(self.text, read_only=True, id="tv-text", soft_wrap=True)
             with Horizontal(classes="dialog-buttons"):
                 yield Button(DE["dialog.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#tv-text", TextArea).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(None)
@@ -4903,6 +4948,13 @@ class NicoTerminal(App):
         else:
             label = next(l for items in MENUS.values() for oid, l in items if oid == choice)
             self.notify(f"{label}: im Entwurf nicht belegt.")
+
+    def copy_to_clipboard(self, text: str) -> None:
+        """Every copy (Ctrl+C on a selection, the copy buttons) also goes
+        to the desktop's clipboard - see system_clipboard."""
+        super().copy_to_clipboard(text)
+        if text:
+            system_clipboard(text)
 
     def _tools_items(self) -> list:
         """sidebar.js _setRawModeUI: in text mode of a panel file (and for a

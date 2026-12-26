@@ -115,6 +115,19 @@ async def run():
         check("Log öffnen sichtbar", scr.query_one("#log").display)
         check("Sicherungspunkt-Knopf (Git mit Remote)", scr.query_one("#push").display
               and str(scr.query_one("#push").label) == DE["rebuild.commitPush"])
+        # copying the log: Ctrl+A, Ctrl+C reaches the desktop clipboard
+        import nico.terminal.app as T
+        copied = []
+        T.system_clipboard = lambda text: copied.append(text) or True
+        orig_text = client.text
+        client.text = lambda path: (200, "zeile eins\nerror: zwei\n")
+        await p.click("#log"); await p.pause(0.5)
+        check("Log öffnen: Text", type(app.screen).__name__ == "TextViewer")
+        await p.press("ctrl+a"); await p.press("ctrl+c"); await p.pause(0.3)
+        check("Log kopiert (Zwischenablage des Desktops)", copied == ["zeile eins\nerror: zwei\n"],
+              copied)
+        await p.press("escape"); await p.pause(0.3)
+        client.text = orig_text
         await p.click("#close"); await p.pause(0.6)
         check("Zusammenfassung", type(app.screen).__name__ == "RebuildSummary",
               type(app.screen).__name__)
