@@ -314,6 +314,16 @@ _DE_LABELS = json.loads((pathlib.Path(__file__).resolve().parents[2]
 for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
     SECTIONS.setdefault(_ch, {}).setdefault(_ch, []).append(
         (_key, _DE_LABELS[_lk], _kind, _default, _info, _opts))
+# Real (2026-12-26): the web section FONT - its checkboxes, read from the
+# template (value and label), one switch each; the list "fonts" in the form.
+FONTS = re.findall(r'class="font-check" value="([^"]+)">\s*<span>([^<]+)</span>',
+                   (pathlib.Path(__file__).resolve().parents[2]
+                    / "nico/templates/index.html").read_text(encoding="utf-8"))  # outside-config
+SECTIONS["Schriftarten"] = {"Schriftarten": [
+    (f"font_{value}", label, "switch", False, f"fonts.packages: pkgs.{value}", None)
+    for value, label in FONTS] + [
+    ("fonts_extra", "Weitere", "textarea", "",
+     "Ein Nix-Attr pro Zeile, z. B. cascadia-code (fonts.packages).", None)]}
 PLAIN_PARENT = {row[1]: row[7] for row in PLAIN if row[7]}
 PLAIN_PARENT.update(appimage_libs="appimage", firefox_lang_packs="firefox",
                     firefox_prefs="firefox", flatpak_remotes="flatpak_enable",
@@ -328,7 +338,7 @@ GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
 SECTIONS = {k: SECTIONS[k] for k in (
     "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
-    "Programme", "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
+    "Programme", "Schriftarten", "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
@@ -409,12 +419,13 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass",
                "allowUnfree", "steam", "appimage", "appimage_libs", "firefox",
                "firefox_lang_packs", "firefox_prefs", "flatpak_enable", "flatpak_remotes",
-               "packages", "snapper_configs")
+               "packages", "snapper_configs", "fonts_extra")
 # "Mehrere …": one switch per desktop, de_<name> here, the list
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
 REAL_FIELDS += tuple(f"de_{d}" for d in DE_KEYS)
 REAL_FIELDS += tuple(row[1] for row in PLAIN)
+REAL_FIELDS += tuple(f"font_{value}" for value, _label in FONTS)
 # form.js DE_DEFAULT_DM and DE_CONFLICTS (validator.DESKTOP_CONFLICTS).
 DE_DEFAULT_DM = {"gnome": "gdm", "kde": "sddm", "xfce": "lightdm",
                  "cinnamon": "lightdm", "cosmic": "cosmic"}
@@ -447,6 +458,7 @@ REAL_LABELS = {**{row[1]: row[2] for row in PLAIN},"hostname": "field.hostname",
                "btrfs_balance_dusage": "field.btrfsBalanceDusage",
                "btrfs_balance_musage": "field.btrfsBalanceMusage",
                "snapper_enable": "field.snapperEnable", "flakes": "field.flakes",
+               "fonts_extra": "field.fontsExtra",
                "nix_optimize_store": "field.optimizeStore", "nix_gc": "field.gc",
                "nix_gc_frequency": "field.gcFrequency", "nix_gc_age": "field.gcAge",
                "auto_upgrade": "field.autoUpgrade",
@@ -514,7 +526,8 @@ FIELD_CODE = {
     "firefox": "programs.firefox", "firefox_lang_packs": "languagePacks",
     "firefox_prefs": "preferences", "flatpak_enable": "flatpak",
     "flatpak_remotes": "flatpak", "packages": "systemPackages",
-    "snapper_configs": "snapper.configs",
+    "snapper_configs": "snapper.configs", "fonts_extra": "fonts.packages",
+    **{f"font_{value}": value for value, _label in FONTS},
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
     "networkmanager": "networkmanager.enable", "ssh": "openssh.enable",
@@ -1533,11 +1546,20 @@ class NicoTerminal(App):
         for key in REAL_FIELDS:
             if key.startswith("de_"):
                 value = multi and key[3:] in chosen
+            elif key.startswith("font_"):
+                value = key[5:] in (form.get("fonts") or [])
             else:
                 value = form.get(key, "")
                 if isinstance(value, (list, dict)):
                     value = copy.deepcopy(value)
             self.saved[key] = self.values[key] = value
+        # As form.js populateFormFromData: a font without a switch goes to
+        # "Weitere" (otherwise the next save drops it, fixed 2026-12-26).
+        known = {value for value, _label in FONTS}
+        lines = [l.strip() for l in str(self.values.get("fonts_extra") or "").splitlines()
+                 if l.strip()]
+        lines += [f for f in form.get("fonts") or [] if f not in known and f not in lines]
+        self.saved["fonts_extra"] = self.values["fonts_extra"] = "\n".join(lines)
         # As form.js setDesktopData: a stored login screen counts as chosen.
         self.dm_touched = multi
         self.last_single = "none" if multi else form.get("desktop_environment", "none")
@@ -1567,7 +1589,9 @@ class NicoTerminal(App):
         """The form as the web sends it (form.js getFormData): the open
         file's form with the real fields; the desktop switches as a list."""
         form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS
-                                if not k.startswith("de_")}}
+                                if not k.startswith(("de_", "font_"))}}
+        # form.js: the ticked checkboxes, in their order on the page
+        form["fonts"] = [value for value, _label in FONTS if self.values[f"font_{value}"]]
         # form.js getFormData sends these only with their switch on
         if not form.get("appimage"):
             form["appimage_libs"] = ""

@@ -87,4 +87,39 @@ async def plain():
               app._real_changes())
 asyncio.run(plain())
 
+print("\n6p. Panel: Kapitel Schriftarten echt")
+from nico.terminal.app import FONTS  # noqa: E402
+
+async def fonts():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 50)) as p:
+        await p.pause(0.5)
+        tree = app.query_one("#chapters")
+        node = next(n for n in tree.root.children if str(n.label) == "Schriftarten")
+        node.expand(); await p.pause(0.2)
+        tree.select_node(node.children[0]); await p.pause(0.5)
+        check("alle Häkchen des Webs als Schalter",
+              [w.id for w in app.query("#fields Switch")] == [f"f-font_{v}" for v, _l in FONTS])
+        app.query_one("#f-font_fira-code").value = True
+        app.query_one("#f-font_noto-fonts").value = True
+        app.query_one("#f-fonts_extra").text = "cascadia-code"; await p.pause(0.4)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.8)
+        text = CO.read_text(encoding="utf-8")
+        check("geschrieben: Noto, Fira Code, cascadia-code",
+              all(f in text for f in ("noto-fonts", "fira-code", "cascadia-code")))
+        # Read again (after F2): the font without a switch is under "Weitere",
+        # as in the web (populateFormFromData, fixed 2026-12-26).
+        check("frisch gelesen: cascadia-code unter „Weitere“",
+              app.values["fonts_extra"] == "cascadia-code" and app.values["font_fira-code"],
+              app.values["fonts_extra"])
+        check("Terminal danach ohne ungespeicherte Änderungen", not app._real_changes(),
+              app._real_changes())
+        app.query_one("#f-font_hack-font").value = True; await p.pause(0.4)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.8)
+        check("zweites Speichern behält cascadia-code",
+              "cascadia-code" in CO.read_text(encoding="utf-8"))
+asyncio.run(fonts())
+
 finish()
