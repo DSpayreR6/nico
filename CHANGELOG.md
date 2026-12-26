@@ -5,6 +5,7 @@
 ### Bug Fixes
 
 - Validator: "Host … cannot be checked here" appears once per run instead of once per check that reads this machine
+- Fonts: a font entered under *Additional* (one without a checkbox, e.g. cascadia-code) was shown nowhere after the file was read again, and the next save dropped it from the file. It now appears under *Additional* again
 
 ## 0.34.0 (2026-12-26)
 
