@@ -128,12 +128,28 @@ async def run():
               copied)
         await p.press("escape"); await p.pause(0.3)
         client.text = orig_text
-        await p.click("#close"); await p.pause(0.6)
+        # upload refused (another machine uploaded): combine and upload
+        FAKE["/api/git/commit-push"] = {"success": False, "error_code": "NOT_FAST_FORWARD",
+                                        "message": "! [rejected] main -> main (fetch first)"}
+        FAKE["/api/git/merge-remote"] = {"success": True, "info": {
+            "remote": "origin/main", "files": ["hosts/milet.nix"],
+            "commits": [{"hash": "abc1234", "message": "milet: thales",
+                         "date": "2026-12-26 15:50", "author": "m"}]}}
+        await p.click("#push"); await p.pause(0.6)
+        check("abgelehnt: Fenster mit Zusammenführen und hochladen",
+              type(app.screen).__name__ == "PushError" and bool(app.screen.query("#merge")),
+              type(app.screen).__name__)
+        check("… Text aus der Sprachdatei", DE["git.pushErr.NOT_FAST_FORWARD"] in texts(app.screen))
+        await p.click("#merge"); await p.pause(0.8)
+        check("zusammengeführt mit push", sent.get("/api/git/merge-remote") == {"push": True})
         check("Zusammenfassung", type(app.screen).__name__ == "RebuildSummary",
               type(app.screen).__name__)
         check("… mit Programm und Dauer", "firefox" in texts(app.screen)
               and "1 min 15 s" in texts(app.screen))
-        await p.click("#close"); await p.pause(0.3)
+        await p.click("#close"); await p.pause(0.6)
+        check("danach: was hereinkam", type(app.screen).__name__ == "TransferInfo"
+              and "milet: thales" in texts(app.screen), type(app.screen).__name__)
+        await p.click("#ok"); await p.pause(0.6)
         check("danach Hauptfenster", type(app.screen).__name__ == "Screen"
               or app.screen is app.screen_stack[0])
 

@@ -1593,6 +1593,99 @@ class RebuildRunning(ModalScreen[dict]):
             self._toggle("/api/rebuild/poweroff-after", {"on": 1}, "poweroff")
 
 
+PUSH_ERR_MSGS = {                                # ui.js _PUSH_ERR_MSGS
+    c: f"git.pushErr.{c}" for c in ("NO_KEY", "NO_WRITE", "NOT_FOUND", "BAD_REPO_NAME",
+                                     "NO_NETWORK", "NOT_FAST_FORWARD", "REMOTE_CHANGED",
+                                     "AUTH_FAILED", "FILE_TOO_LARGE", "TIMEOUT", "UNKNOWN")}
+PUSH_ERR_MSGS.update({c: f"errors.{c}" for c in ("ERR_NO_GIT_REPO", "ERR_NO_REMOTE",
+                                                  "ERR_GIT_NOT_FOUND")})
+
+
+class TransferInfo(ModalScreen[None]):
+    """ui.js _showTransferModal: what an upload or a fetch moved."""
+    BINDINGS = [Binding("escape", "close", "OK")]
+
+    def __init__(self, kind: str, info: dict) -> None:
+        super().__init__()
+        self.kind, self.info = kind, info
+
+    def compose(self) -> ComposeResult:
+        info, push = self.info, self.kind == "push"
+        commits = info.get("commits") or []
+        rows = "\n".join(f"[b]{escape_markup(c.get('hash', ''))}[/b] {escape_markup(c.get('message', ''))}\n"
+                         f"  [$text-muted]{escape_markup(c.get('date', ''))} · {escape_markup(c.get('author', ''))}[/]"
+                         for c in commits)
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.transfer.pushTitle" if push else "git.transfer.pullTitle"],
+                        classes="dialog-title")
+            yield Static(tr("git.transfer.pushBody" if push else "git.transfer.pullBody",
+                            len(commits), info.get("remote") or "?"), classes="dialog-body")
+            if info.get("url"):
+                yield Static(f"[$text-muted]{escape_markup(info['url'])}[/]")
+            with VerticalScroll(id="tr-body"):
+                yield Static(rows)
+                if info.get("files"):
+                    yield Static(tr("git.transfer.files", len(info["files"])) + "\n"
+                                 + escape_markup("\n".join(info["files"])), classes="hint")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button("OK", id="ok", variant="success")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#tr-body")
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#tr-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class PushError(ModalScreen[str | None]):
+    """ui.js _showGitPushErrorModal: the readable reason, git's output
+    folded, and for a rejected upload "Zusammenführen und hochladen".
+    Returns 'merged' with .info set after a successful merge-upload."""
+    BINDINGS = [Binding("escape", "close", "OK")]
+
+    def __init__(self, client, msg: str, code: str | None = None) -> None:
+        super().__init__()
+        self.client, self.msg, self.code = client, msg, code or ""
+        self.info: dict = {}
+
+    def compose(self) -> ComposeResult:
+        friendly = DE.get(PUSH_ERR_MSGS.get(self.code, ""), "")
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.pushFailedTitle"], classes="dialog-title")
+            if friendly:
+                yield Static(friendly, classes="dialog-body")
+            with Collapsible(title=DE["git.pushErrDetail"], collapsed=True):
+                yield Static(f"[$error]{escape_markup(t_err(self.msg) if self.msg else '')}[/]")
+            with Horizontal(classes="dialog-buttons"):
+                if self.code == "NOT_FAST_FORWARD":
+                    yield Button(DE["git.pushMergeBtn"], id="merge", variant="success")
+                yield Button("OK", id="ok", variant="error")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "merge":
+            self.dismiss(None)
+            return
+        event.button.disabled = True
+        event.button.label = "…"
+        d = self.client.request("POST", "/api/git/merge-remote", {"push": True}, timeout=300)
+        if not d.get("success"):
+            self.dismiss(None)
+            self.app.push_screen(PushError(self.client, d.get("message") or DE["toast.error"],
+                                           d.get("error_code")))
+            return
+        self.info = d.get("info") or {}
+        self.dismiss("merged")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
 class RebuildResult(ModalScreen[str | None]):
     """The lower part of the web monitor after 'done' (attachRebuildMonitor):
     result line, the boxes in the web's order, Log öffnen, the checkpoint
@@ -1774,9 +1867,7 @@ class RebuildResult(ModalScreen[str | None]):
             if d.get("error_code") == "ERR_CHECKPOINT_INCOMPLETE":
                 self._info(t_err(d.get("message")))
             else:
-                self.a.push_screen(Dialog(DE["rebuild.title"],
-                                          t_err(d.get("message")) or DE["toast.error"],
-                                          cancel=None))
+                self._push_error(d)
             btn.label = DE["rebuild.commitPush"]
             btn.display = True
         elif self.git["commit"]:
@@ -1833,9 +1924,20 @@ class RebuildResult(ModalScreen[str | None]):
                     self.a.notify(DE["rebuild.pushDone"])
                     self.dismiss(None)
             else:
-                self.a.push_screen(Dialog(DE["rebuild.title"],
-                                          t_err(d.get("message")) or DE["toast.error"],
-                                          cancel=None))
+                self._push_error(d)
+
+    def _push_error(self, d: dict) -> None:
+        """The push error window; after "Zusammenführen und hochladen" the
+        checkpoint is up, so the monitor's work is done (_finishAfterPush)
+        and what came in is shown, then the open file is read again."""
+        def done(res) -> None:
+            if res != "merged":
+                return
+            self.a.notify(DE["rebuild.pushDone"])
+            self.wish = ("pulled", err.info)
+            self.dismiss(None)
+        err = PushError(self.a.client, d.get("message") or DE["toast.error"], d.get("error_code"))
+        self.a.push_screen(err, done)
 
     def action_close(self) -> None:
         self.dismiss(None)
@@ -5876,6 +5978,18 @@ class NicoTerminal(App):
             self._validate()
         elif wish and wish[0] == "open":
             await self._reveal(wish[1], wish[2])
+        elif wish and wish[0] == "pulled":
+            await self._after_pull(wish[1])
+
+    async def _after_pull(self, info: dict) -> None:
+        """What came in, then the files again (the web reloads the page)."""
+        if not (info or {}).get("commits"):
+            return
+        await self._ask(TransferInfo("pull", info))
+        self._load_files()
+        self.values = dict(self.saved)
+        await self._clear_fields()
+        self._open_file(self.current_file)
 
     async def _rebuild_summary(self) -> None:
         try:
