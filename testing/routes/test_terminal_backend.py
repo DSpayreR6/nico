@@ -176,6 +176,61 @@ async def ui():
               and "s-prefetch_dry_run" in fields(), fields())
 asyncio.run(ui())
 
+print("\n6b. Panel: Kapitel System echt (Schritt 5)")
+CO = cfg / "configuration.nix"
+subprocess.run(["git", "commit", "-qam", "vor Panel-Test", "--allow-empty"], cwd=cfg,
+               capture_output=True)
+
+async def panel():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 40)) as p:
+        await p.pause(0.5)
+        check("Formular gelesen, Hostname aus der Datei", app.values.get("hostname") == "t",
+              app.values.get("hostname"))
+        check("Code-Spalte zeigt die echte Datei",
+              'networking.hostName = "t"' in app.code_text, app.code_text[:200])
+        tree = app.query_one("#chapters")
+        node = next(n for n in tree.root.children if str(n.label) == "System").children[0]
+        tree.select_node(node); await p.pause(0.5)
+        check("Fokus auf ◆ Hostname", app.focused.id == "f-hostname", app.focused.id)
+        before = CO.read_text(encoding="utf-8")
+        app.focused.value = "nicotest"; await p.pause(0.3)
+        check("Vorschau folgt vor dem Speichern",
+              'networking.hostName = "nicotest"' in app.code_text)
+        check("Datei noch unverändert", CO.read_text(encoding="utf-8") == before)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        after = CO.read_text(encoding="utf-8")
+        import difflib
+        diff = [l for l in difflib.unified_diff(before.splitlines(), after.splitlines(),
+                                                lineterm="", n=0)
+                if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+        changed = [l for l in diff if "nico-version" not in l]
+        check("F2 schreibt genau die Hostname-Zeile",
+              changed == ['-  networking.hostName = "t";', '+  networking.hostName = "nicotest";'],
+              changed)
+        check("danach nichts mehr ungespeichert", app.values == app.saved)
+
+        # Changed outside (Kate), then a change in the terminal
+        CO.write_text(CO.read_text(encoding="utf-8") + "# von außen\n", encoding="utf-8")
+        outside = CO.read_text(encoding="utf-8")
+        nargs = app.query_one("#f-nix_args")
+        nargs.value = "config, pkgs, lib, inputs"; await p.pause(0.3)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        check("von außen geändert: Rückfrage", "Von außen" in str(app.screen.query_one(".dialog-title").render()))
+        await p.click("#cancel"); await p.pause(0.4)
+        check("Abbrechen: Datei bleibt wie von außen", CO.read_text(encoding="utf-8") == outside)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        await p.click("#ok"); await p.pause(0.8)        # Überschreiben
+        text = CO.read_text(encoding="utf-8")
+        check("Überschreiben: geschrieben", "{ config, pkgs, lib, inputs, ... }" in text, text[:120])
+        log = subprocess.run(["git", "log", "--format=%s", "-5"], cwd=cfg,
+                             capture_output=True, text=True).stdout
+        check("Stand von außen vorher im Sicherungspunkt", "backup before overwriting" in log, log)
+asyncio.run(panel())
+
 print("\n7. Beenden")
 server.stop()
 check("abgemeldet", instance.read() is None, instance.read())

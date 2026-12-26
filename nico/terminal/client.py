@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .runtime import HOST
@@ -59,6 +60,32 @@ class Client:
             res = self._call("POST", "/api/git/check-write")
             return bool(res.get("ok")), res.get("error_code") or ""
         return False, "ERR_UNKNOWN_CHECK"
+
+    # ── Panel form of a file (the routes of the web form, form.js / save.js)
+    def parse_form(self, path: str) -> dict:
+        """The complete form of a file, with its base (_base) for the
+        outside-change check; unchanged it saves back the same file."""
+        return self._call("GET", f"/api/parse/co?path={urllib.parse.quote(path)}")
+
+    def preview(self, form: dict, path: str) -> str:
+        """The file as the form would write it - nothing is written."""
+        body = {k: v for k, v in form.items() if not k.startswith("_")}
+        body["_path"] = path
+        return self._call("POST", "/api/preview", body).get("configuration_nix", "")
+
+    def save_form(self, form: dict, path: str, overwrite: bool = False) -> str:
+        """Write the form; returns the new base. ERR_CHANGED_OUTSIDE (409)
+        when the file changed outside since it was read - overwrite=True is
+        the user's answer, the server keeps the outside state in a
+        checkpoint first."""
+        body = dict(form)
+        body.update({"_co_ready": True, "_co_path": path})
+        if overwrite:
+            body["_overwrite"] = True
+        res = self._call("POST", "/api/config", body)
+        if not res.get("success"):
+            raise ApiError(res.get("error") or "ERR_SAVE")
+        return res.get("_base") or ""
 
     # ── Named conditions of settings_spec.py (show_if) that need the server
     def has_remote(self) -> bool:

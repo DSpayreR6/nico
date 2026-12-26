@@ -55,15 +55,21 @@ def nico_theme() -> Theme:
 # ── Sample data ──────────────────────────────────────────────────────────────
 # (key, label, kind, default, info, options)
 SECTIONS: dict[str, dict[str, list[tuple]]] = {
+    # Real since step 5 (2026-12-26): the fields of the web panel's section
+    # SYST, read and written through the server (REAL_FIELDS). The labels
+    # are the web's (de.json); the others are still samples.
     "System": {
         "Grundeinstellungen": [
-            ("hostname", "Rechnername", "text", "nix-desktop",
+            ("hostname", "Hostname", "text", "nix-desktop",
              "Name des Rechners im Netzwerk (networking.hostName).", None),
-            ("state_version", "stateVersion", "select", "25.11",
+            ("state_version", "System-State-Version", "text", "25.11",
              "Version, mit der das System installiert wurde. Nicht ändern, "
-             "wenn man nicht weiß, warum (system.stateVersion).",
-             ["24.11", "25.05", "25.11", "26.05", "26.11"]),
+             "wenn man nicht weiß, warum (system.stateVersion).", None),
+            ("nix_args", "Modulargumente", "text", "config, pkgs, lib",
+             "Die Argumente im Kopf der Datei, etwa config, pkgs, lib.", None),
         ],
+    },
+    "Sprache & Tastatur": {
         "Sprache & Tastatur": [
             ("timezone", "Zeitzone", "select", "Europe/Berlin",
              "Zeitzone des Systems (time.timeZone).",
@@ -121,6 +127,11 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
     },
 }
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
+# Fields read and written for real (step 5): the file's form comes from the
+# server (/api/parse/co, a complete form since 2026-12-26), changes go back
+# with it as a whole (/api/config) - the web form's way, its guards included.
+REAL_FIELDS = ("hostname", "state_version", "nix_args")
+REAL_FILE = "configuration.nix"
 
 FILES = [  # a config of realistic size, to see how the picker copes
     "configuration.nix", "flake.nix", "flake.lock",
@@ -162,6 +173,7 @@ FIELD_CODE = {
     "autologin": "autoLogin.enable", "firewall": "firewall.enable",
     "tcp_ports": "allowedTCPPorts", "gc": "nix.gc.automatic",
     "gc_age": "nix.gc.options", "state_version": "system.stateVersion",
+    "nix_args": "{ config",
 }
 
 
@@ -855,6 +867,8 @@ class NicoTerminal(App):
         self.pane = "chapters"       # column that has the cursor
         self.current_file = "configuration.nix"
         self.current_key: str | None = None   # field with the cursor
+        self.form: dict | None = None   # the file's complete form (client only)
+        self.code_text = ""             # what the code column shows (client only)
 
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
@@ -916,6 +930,40 @@ class NicoTerminal(App):
         self._refresh_title()
         self._refresh_code()
         self._layout()
+        if self.client is not None:
+            self._load_form()
+
+    # ── The real form (step 5)
+    def _load_form(self) -> None:
+        """Read the file's form from the server: real fields, base, code."""
+        try:
+            form = self.client.parse_form(REAL_FILE)
+        except ApiError as err:
+            self._info(f"[$error]✗ {REAL_FILE} nicht gelesen:[/] {err.code}")
+            return
+        if form.get("error"):
+            self._info(f"[$error]✗ {REAL_FILE}:[/] {form['error']}")
+            return
+        self.form = form
+        for key in REAL_FIELDS:
+            self.saved[key] = self.values[key] = form.get(key, "")
+        self._preview()
+        self._refresh_title()
+
+    def _real_changes(self) -> dict:
+        return {k: self.values[k] for k in REAL_FIELDS if self.values[k] != self.saved[k]}
+
+    def _preview(self) -> None:
+        """Code column: the file as the form would write it (server)."""
+        if self.form is None:
+            return
+        form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS}}
+        try:
+            self.code_text = self.client.preview(form, REAL_FILE)
+        except ApiError as err:
+            self._info(f"[$error]✗ Vorschau:[/] {err.code}")
+            return
+        self._refresh_code()
 
     def on_resize(self, event) -> None:
         self._layout()
@@ -964,7 +1012,7 @@ class NicoTerminal(App):
                 f"[b {LOGO}]▌NiCo[/]   {path}   [$text-muted]Strg+←/→[/]{mark}")
             return
         self.m("#title", Static).update(
-            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Vorschau – echt nur die ◆-Einstellungen (F6)[/]"
+            f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Vorschau – echt: ◆ Kapitel System, Einstellungen (F6)[/]"
             f"   [$foreground]~/.nixos-config · Host nix-desktop[/]{mark}")
 
     def _info(self, text: str) -> None:
@@ -975,7 +1023,7 @@ class NicoTerminal(App):
             code = f"# {self.current_file}\n# (im Entwurf nur configuration.nix mit Inhalt)\n"
             lines: set[int] = set()
         else:
-            code = nix_code(self.values)
+            code = self.code_text if self.form is not None else nix_code(self.values)
             mark = FIELD_CODE.get(self.current_key or "")
             lines = {n for n, line in enumerate(code.splitlines(), 1)
                      if mark and mark in line}
@@ -1095,6 +1143,8 @@ class NicoTerminal(App):
                            allow_blank=False, id=f"f-{key}")
             else:
                 w = Switch(value=bool(val), id=f"f-{key}")
+            if key in REAL_FIELDS and self.form is not None:
+                label = f"[$accent]◆[/] {label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
                                       classes="field-row"))
         await box.mount_all(widgets)
@@ -1122,7 +1172,10 @@ class NicoTerminal(App):
         if self.values.get(key) != value:
             self.values[key] = value
             self._refresh_title()
-            self._refresh_code()
+            if key in REAL_FIELDS and self.form is not None:
+                self._preview()
+            else:
+                self._refresh_code()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         self._changed(event.input.id, event.value)
@@ -1227,8 +1280,11 @@ class NicoTerminal(App):
             self._go("right")
 
     def _changes(self) -> str:
-        return "\n".join(f"  {FIELDS[k][1]}: {self.saved[k]} → {v}"
-                         for k, v in self.values.items() if v != self.saved[k])
+        real = self.form is not None
+        return "\n".join(
+            f"  {'◆ ' if real and k in REAL_FIELDS else ''}{FIELDS[k][1]}: {self.saved[k]} → {v}"
+            + ("" if real and k in REAL_FIELDS else "   (Beispiel)")
+            for k, v in self.values.items() if v != self.saved[k])
 
     def action_save(self) -> None:
         if not self._on_main():
@@ -1239,12 +1295,39 @@ class NicoTerminal(App):
             return
 
         def done(ok: bool) -> None:
-            if ok:
-                self.saved = dict(self.values)
-                self._refresh_title()
-                self.notify("Gespeichert (Entwurf: nichts geschrieben).")
+            if not ok:
+                return
+            if self.form is not None and self._real_changes():
+                self._write_form(overwrite=False)
+                return
+            self.saved = dict(self.values)
+            self._refresh_title()
+            self.notify("Gespeichert (Beispiele: nichts geschrieben).")
         self.push_screen(Dialog("Speichern?", "Diese Änderungen werden geschrieben:\n"
                                 + changes, ok="Speichern"), done)
+
+    def _write_form(self, overwrite: bool) -> None:
+        """F2 with real changes: the whole form back to the server, as the
+        web form saves (save.js). Changed outside meanwhile: ask."""
+        form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS}}
+        try:
+            self.client.save_form(form, REAL_FILE, overwrite=overwrite)
+        except ApiError as err:
+            if err.code == "ERR_CHANGED_OUTSIDE":
+                self.push_screen(Dialog(
+                    "Von außen geändert",
+                    f"{REAL_FILE} wurde seit dem Einlesen außerhalb von NiCo "
+                    "geändert.\n\nÜberschreiben: der Stand von außen kommt "
+                    "vorher in einen Sicherungspunkt, dann wird geschrieben.\n"
+                    "Abbrechen: nichts wird geschrieben; F7 lädt den Stand von "
+                    "der Platte neu.", ok="Überschreiben"),
+                    lambda yes: self._write_form(overwrite=True) if yes else None)
+                return
+            self.notify(f"Nicht gespeichert: {err.code}", severity="error")
+            return
+        self.saved = dict(self.values)
+        self._load_form()      # fresh form and base: the file as written
+        self.notify(f"Gespeichert: {REAL_FILE}")
 
     def action_discard(self) -> None:
         if not self._on_main():
@@ -1257,6 +1340,8 @@ class NicoTerminal(App):
         async def done(ok: bool) -> None:
             if ok:
                 self.values = dict(self.saved)
+                if self.client is not None:
+                    self._load_form()     # the state on disk, also from outside
                 await self._clear_fields()
                 self._go("chapters")
                 self._refresh_title()
