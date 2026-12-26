@@ -152,8 +152,12 @@ for value, (want, manual, locked) in IMPORTS.items():
     check(f"{value}: Zeile in der Datei unverändert", kernel_values(written) == [value],
           kernel_values(written))
     d = client.get("/api/parse/co?path=configuration.nix").get_json()
-    check(f"{value}: Feld = {want or '(nicht gesetzt)'}", d.get("boot_kernel") == want,
-          d.get("boot_kernel"))
+    # Not a choice of the panel: the field holds what the cleared form
+    # holds (parse/co is a complete form since 2026-12-26, EMPTY_FORM).
+    from nico.config_manager import EMPTY_FORM
+    shown = want or EMPTY_FORM["boot_kernel"]
+    check(f"{value}: Feld = {want or '(nicht gesetzt, leeres Formular)'}",
+          d.get("boot_kernel") == shown, d.get("boot_kernel"))
     if manual:
         check(f"{value}: Name = {manual}", d.get("boot_kernel_manual") == manual,
               d.get("boot_kernel_manual"))
