@@ -98,8 +98,23 @@ class Server:
         config_manager.open_own_at_start()
         self.app = create_app(ui="terminal")
         self.token = self.app.config["NICO_CSRF"]
-        self.port = _free_port()
-        self._srv = make_server(HOST, self.port, self.app, threaded=True)
+        # Bind 8421 straight away and fall back to a free port when it is
+        # taken. Asking first (_free_port) and binding after left a gap: two
+        # servers starting at the same moment both saw 8421 free, and the
+        # second one failed (found 2026-12-26 with the tests running side by
+        # side).
+        # Werkzeug ends the process on a taken port (sys.exit) instead of
+        # raising, so the socket is bound here and handed over.
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # as werkzeug
+        try:
+            sock.bind((HOST, PREFERRED_PORT))
+        except OSError:
+            sock.bind((HOST, 0))
+        sock.listen(128)
+        self.port = sock.getsockname()[1]
+        self._srv = make_server(HOST, self.port, self.app, threaded=True, fd=sock.fileno())
+        sock.close()            # make_server holds its own copy (socket.fromfd)
         self._thread = threading.Thread(target=self._srv.serve_forever, daemon=True)
 
     def start(self) -> "Server":
