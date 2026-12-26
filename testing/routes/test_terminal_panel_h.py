@@ -7,7 +7,7 @@ ein anstehendes Speichern läuft vor dem Dateiwechsel – in die alte Datei
 Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import asyncio, sys  # noqa: F401
-from terminal_env import check, client, finish, cfg as CFG  # noqa: F401
+from terminal_env import CO, check, client, finish, cfg as CFG  # noqa: F401
 from nico.terminal.app import NicoTerminal  # noqa: E402
 
 print("6s. Panel: Home-Manager-Datei")
@@ -74,6 +74,29 @@ async def hm():
         BERT.write_text(BERT.read_text(encoding="utf-8").replace("#p#", "#r#"), encoding="utf-8")
         app._open_file("home/bert.nix"); await p.pause(0.3)
         check("Textmodus: kein HM-Panel", app.hm is None and "Argumente" not in chapters(app))
+
+        # configuration.nix as in the web: text mode and a file the form
+        # cannot hold show only the text, with the web's reason.
+        good = CO.read_text(encoding="utf-8")
+        await p.press("escape"); await p.pause(0.3)
+        CO.write_text(good.replace("#p#", "#r#", 1), encoding="utf-8")
+        app._open_file("configuration.nix"); await p.pause(0.3)
+        await open_sub(app, p, "System")
+        txt = " ".join(str(w.render()) for w in app.query("#fields Static"))
+        check("configuration.nix im Textmodus: kein Formular, Hinweis des Webs",
+              app.form is None and "Textmodus" in txt and not list(app.query("#fields Input")),
+              txt[:80])
+        await p.press("escape"); await p.pause(0.3)
+        CO.write_text(good.replace("{\n", "{\n  broken = ;\n", 1), encoding="utf-8")
+        app._open_file("configuration.nix"); await p.pause(0.3)
+        await open_sub(app, p, "System")
+        txt = " ".join(str(w.render()) for w in app.query("#fields Static"))
+        check("Syntaxfehler: kein Formular, Grund mit Zeile", app.form is None
+              and "Syntaxfehler" in txt, txt[:120])
+        await p.press("escape"); await p.pause(0.3)
+        CO.write_text(good, encoding="utf-8")
+        app._open_file("configuration.nix"); await p.pause(0.3)
+        check("wieder in Ordnung: Formular da", app.form is not None)
 
 asyncio.run(hm())
 finish()

@@ -1552,6 +1552,7 @@ class NicoTerminal(App):
         self.hm_timer = self.hm_pending = None
         self.hm_failed = False
         self.panel_default = "p"
+        self.text_reason = None              # why the open file shows only text
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
         self.last_single = self.values["desktop_environment"]
         self.dm_touched = False
@@ -1677,16 +1678,21 @@ class NicoTerminal(App):
         self.form = None
         self.hm = None
         sections = SECTIONS
-        if self._has_form(path):
+        try:
+            data = self.client.file(path)
+        except ApiError as err:
+            data = {"content": f"# {path}: {err.code}\n"}
+        # sidebar.js _renderFileIntoView: a file NiCo cannot represent, or
+        # one in text mode (#r, default r, pro mode), shows only its text.
+        text_only = bool(data.get("unmappable")) or \
+            panel_mode(data.get("content", ""), self.panel_default) == "r"
+        self.text_reason = (data.get("unmappable_reason") or "unmappable") \
+            if data.get("unmappable") else ("text" if text_only else None)
+        if self._has_form(path) and not text_only:
             self._load_form()
         else:
-            try:
-                data = self.client.file(path)
-            except ApiError as err:
-                data = {"content": f"# {path}: {err.code}\n"}
             self.code_text = data.get("content", "")
-            if data.get("file_type") == "hm" and not data.get("unmappable") and \
-                    panel_mode(self.code_text, self.panel_default) != "r":
+            if data.get("file_type") == "hm" and not text_only:
                 vals = hm_read(self.code_text)
                 self.hm = {"path": path, "shell": vals.pop("_shell")}
                 self.values.update(vals)
@@ -1697,6 +1703,22 @@ class NicoTerminal(App):
             self.m("#chapters", Tree).cursor_line = 0
         self._refresh_code()
         self._refresh_title()
+
+    def _text_hint(self) -> str:
+        """sidebar.js _showLeftPanel / _setUnmappableText: why only the text
+        is shown, in the web's words."""
+        r = self.text_reason
+        if r is None:
+            return NO_FORM
+        if r == "text":
+            return DE["sidebar.panelOffHint"]
+        if isinstance(r, dict) and r.get("kind") == "parse":
+            return (DE["sidebar.unmappableParseLine"].replace("{0}", str(r["line"]))
+                    if r.get("line") else DE["sidebar.unmappableParse"]) + \
+                (f"\n\n{r['message']}" if r.get("message") else "")
+        if isinstance(r, dict) and r.get("kind") == "bricks":
+            return DE["sidebar.unmappableBricks"].replace("{0}", ", ".join(r.get("names") or []))
+        return DE["sidebar.unmappableHint"]
 
     # ── Home Manager file panel: autosave as sidebar.js (_doHmSave)
     def _hm_payload(self) -> dict:
@@ -2205,7 +2227,7 @@ class NicoTerminal(App):
         box = self.m("#fields", FieldBox)
         await box.remove_children()
         if self.client is not None and self.form is None and self.hm is None:
-            await box.mount(Static(NO_FORM, classes="placeholder"))
+            await box.mount(Static(self._text_hint(), classes="placeholder"))
             return
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
         if chapter == "Wartung & Snapshots" and sub == "Btrfs" and self.form is not None:
