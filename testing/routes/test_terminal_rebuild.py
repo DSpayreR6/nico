@@ -164,5 +164,30 @@ async def run():
         await p.click("#open-0"); await p.pause(1.0)
         check("Datei an der Stelle öffnen", app.current_file == "configuration.nix")
 
+
+
+async def small():
+    """Buttons stay whole in a small window (Martin 2026-12-26: the
+    summary's Schließen was cut)."""
+    import nico.terminal.app as T
+    summ = dict(FAKE["/api/rebuild/summary"])
+    summ["versions"] = {"system": [], "rest": [],
+                        "mine": [{"name": f"p{i}", "before": "1", "after": "2"}
+                                 for i in range(40)]}
+    app = NicoTerminal(client)
+    async with app.run_test(size=(120, 26)) as p:
+        await p.pause(0.5)
+        for scr in (T.RebuildSummary(client, summ),
+                    T.RebuildResult(app, {"type": "done", "success": False,
+                                          "error_lines": [f"error: {i}" for i in range(40)]})):
+            app.push_screen(scr); await p.pause(0.6)
+            btn = scr.query_one("#close")
+            dlg = scr.query_one(".dialog")
+            whole = btn.region.y + btn.region.height <= dlg.region.y + dlg.region.height
+            check(f"kleines Fenster: Schließen ganz sichtbar ({type(scr).__name__})", whole,
+                  (btn.region, dlg.region))
+            scr.dismiss(None); await p.pause(0.3)
+
 asyncio.run(run())
+asyncio.run(small())
 finish()

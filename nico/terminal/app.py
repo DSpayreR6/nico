@@ -885,6 +885,23 @@ class HostPicker(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+def fit_scroll(screen, sel: str) -> None:
+    """The scrolling part of a dialog gets what is left of the dialog's
+    80 % once its other rows are counted, so the buttons always show
+    (Martin 2026-12-26: the summary's Schließen was cut in half). Measured
+    after layout, again on every resize."""
+    def fit() -> None:
+        try:
+            body = screen.query_one(sel)
+        except Exception:
+            return
+        dlg = body.parent
+        other = sum(c.outer_size.height for c in dlg.children if c is not body)
+        other += dlg.styles.gutter.height
+        body.styles.max_height = max(3, int(screen.size.height * 0.8) - other)
+    screen.call_after_refresh(fit)
+
+
 class ValidationResults(ModalScreen[bool]):
     """admin.js _showValidationResults / showValidationGate: one card per
     finding ("Hinweis N von M"); as a gate red first, the notice on top and
@@ -957,7 +974,7 @@ class ValidationResults(ModalScreen[bool]):
         # The list scrolls, the buttons stay visible in any window size
         # (dialogs on small screens): .dialog is at most 80 %, and frame,
         # title and buttons take about 11 rows.
-        self.query_one("#vr-body").styles.max_height = max(4, int(self.size.height * 0.8) - 11)
+        fit_scroll(self, "#vr-body")
 
     @staticmethod
     def _read_kind(f: dict) -> str | None:
@@ -1245,9 +1262,12 @@ class RebuildOptions(ModalScreen[dict | None]):
                 yield Button(DE["unsaved.cancel"], id="cancel")
                 yield Button(DE["rebuild.optStart"], id="ok", variant="primary")
 
+    def on_resize(self) -> None:
+        fit_scroll(self, "#rbo-body")
+
     def on_mount(self) -> None:
         self._sync()
-        self.query_one("#rbo-body").styles.max_height = max(6, int(self.size.height * 0.8) - 9)
+        fit_scroll(self, "#rbo-body")
 
     def _val(self, sid: str) -> bool:
         return self.query_one(f"#{sid}", Switch).value
@@ -1700,12 +1720,15 @@ class RebuildResult(ModalScreen[str | None]):
                                 f"{escape_markup(chr(10).join(f['tail']))}")
                 yield Static("\n".join(more))
 
+    def on_resize(self) -> None:
+        fit_scroll(self, "#rs-body")
+
     def on_mount(self) -> None:
         m = self.msg
         self.query_one("#log").display = bool(m.get("log_written"))
         self.query_one("#push").display = False
         self.query_one("#rs-push-info").display = False
-        self.query_one("#rs-body").styles.max_height = max(6, int(self.size.height * 0.8) - 9)
+        fit_scroll(self, "#rs-body")
         self.query_one("#close", Button).focus()
         ok = m.get("type") == "done" and (m.get("success") or m.get("activated_with_warnings")) \
             and m.get("kind") not in ("generation", "selfupdate")
@@ -1920,8 +1943,11 @@ class RebuildSummary(ModalScreen[None]):
             with Horizontal(classes="dialog-buttons"):
                 yield Button(DE["dialog.close"], id="close", variant="primary")
 
+    def on_resize(self) -> None:
+        fit_scroll(self, "#sum-body")
+
     def on_mount(self) -> None:
-        self.query_one("#sum-body").styles.max_height = max(6, int(self.size.height * 0.8) - 11)
+        fit_scroll(self, "#sum-body")
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id
