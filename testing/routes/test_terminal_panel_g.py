@@ -63,5 +63,16 @@ async def hm():
         check("Terminal danach ohne ungespeicherte Änderungen", not app._real_changes(),
               app._real_changes())
 
+        # As the web's selectFile: a changed form is saved before the new
+        # file opens (_autoSave), not kept back.
+        await p.press("escape"); await p.pause(0.3)
+        await open_hm(app, p)
+        app.query_one("#f-hm_use_user_packages").value = True; await p.pause(0.4)
+        app.query_one("#hm-create-btn").press(); await p.pause(0.4)
+        await p.press(*"carl"); await p.press("enter"); await p.pause(1.0)
+        check("geändertes Formular erst gespeichert, dann carl.nix offen",
+              client.parse_form("configuration.nix").get("hm_use_user_packages") is True
+              and app.current_file == "home/carl.nix", app.current_file)
+
 asyncio.run(hm())
 finish()

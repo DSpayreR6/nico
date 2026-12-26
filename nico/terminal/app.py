@@ -2190,9 +2190,7 @@ class NicoTerminal(App):
             if not event.node.data:      # a folder
                 return
             if self.client is not None:
-                if event.node.data != self.current_file and self._real_changes():
-                    self.notify("Erst speichern (F2) oder verwerfen (F7) – dann "
-                                "eine andere Datei.", severity="warning")
+                if event.node.data != self.current_file and not self._save_before_switch():
                     return
                 await self._clear_fields()
                 self._open_file(event.node.data)
@@ -2497,11 +2495,7 @@ class NicoTerminal(App):
         for box in self.m("#fields").query("#list-hm_files"):
             await box.remove_children()
             await box.mount_all(self._list_rows("hm_files"))
-        if self._real_changes():
-            # The web opens the file next; here unsaved fields stay - as with
-            # any other file change (the file picker asks the same).
-            self.notify(f"{data['path']} angelegt. Erst speichern (F2) oder verwerfen "
-                        "(F7) – dann öffnen (F3).")
+        if not self._save_before_switch():       # as the web's selectFile
             return
         await self._clear_fields()
         self._open_file(data["path"])
@@ -2880,9 +2874,10 @@ class NicoTerminal(App):
         self.push_screen(Dialog("Speichern?", "Diese Änderungen werden geschrieben:\n"
                                 + changes, ok="Speichern"), done)
 
-    def _write_form(self, overwrite: bool) -> None:
+    def _write_form(self, overwrite: bool) -> bool:
         """F2 with real changes: the whole form back to the server, as the
-        web form saves (save.js). Changed outside meanwhile: ask."""
+        web form saves (save.js). Changed outside meanwhile: ask. True when
+        it is on disk."""
         form = self._form_out()
         path = self.current_file
         try:
@@ -2897,12 +2892,20 @@ class NicoTerminal(App):
                     "Abbrechen: nichts wird geschrieben; F7 lädt den Stand von "
                     "der Platte neu.", ok="Überschreiben"),
                     lambda yes: self._write_form(overwrite=True) if yes else None)
-                return
+                return False
             self.notify(f"Nicht gespeichert: {t_err(err.code)}", severity="error")
-            return
+            return False
         self.saved = dict(self.values)
         self._load_form()      # fresh form and base: the file as written
         self.notify(f"Gespeichert: {path}")
+        return True
+
+    def _save_before_switch(self) -> bool:
+        """sidebar.js selectFile: a changed form is saved before another file
+        opens (_autoSave); if that fails, the switch does not happen."""
+        if self.form is not None and self._real_changes():
+            return self._write_form(overwrite=False)
+        return True
 
     def action_discard(self) -> None:
         if not self._on_main():

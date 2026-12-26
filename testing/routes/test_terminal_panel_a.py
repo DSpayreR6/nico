@@ -96,20 +96,20 @@ async def hosts():
         tree.select_node(node); await p.pause(0.5)
         app.query_one("#f-hostname").value = "t2neu"; await p.pause(0.3)
         check("Vorschau der Host-Datei", 'networking.hostName = "t2neu"' in app.code_text)
+        # As the web's selectFile (_autoSave): the changed form is saved,
+        # then the other file opens.
         app.open_picker(); await p.pause(0.2)
-        picker.select_node(leaf("configuration.nix")); await p.pause(0.4)
-        check("ungespeichert: kein Dateiwechsel", app.current_file == "hosts/t2/default.nix",
-              app.current_file)
-        app.close_picker(); await p.pause(0.1)
-        await p.press("f2"); await p.pause(0.3)
-        await p.click("#ok"); await p.pause(0.6)
+        picker.select_node(leaf("configuration.nix")); await p.pause(0.6)
+        check("Wechsel speichert erst, dann configuration.nix offen",
+              app.current_file == "configuration.nix", app.current_file)
         import difflib
         diff = [l for l in difflib.unified_diff(host_before.splitlines(),
                 HOST.read_text(encoding="utf-8").splitlines(), lineterm="", n=0)
                 if l[:1] in "+-" and not l.startswith(("+++", "---")) and "nico-version" not in l]
-        check("F2 schreibt genau die Hostname-Zeile der Host-Datei",
+        check("geschrieben: genau die Hostname-Zeile der Host-Datei",
               diff == ['-  networking.hostName = "t2";', '+  networking.hostName = "t2neu";'], diff)
         check("configuration.nix unberührt", CO.read_text(encoding="utf-8") == co_before)
+        check("danach ohne ungespeicherte Änderungen", not app._real_changes(), app._real_changes())
         app.open_picker(); await p.pause(0.2)
         picker.select_node(leaf("modules/extra.nix")); await p.pause(0.5)
         check("andere Datei: Inhalt in der Code-Spalte", "# nur ein Modul" in app.code_text)
