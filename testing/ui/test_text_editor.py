@@ -36,7 +36,7 @@ lines += ["  networking.firewall.allowedTCPPorts = [ 22 ];  # " + "lang " * 60 +
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8827
+PORT = int(os.environ.get("NICO_UI_PORT", 8827))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

@@ -43,7 +43,7 @@ CONF.write_text(generator.generate_configuration_nix(start), encoding="utf-8")
     encoding="utf-8")
 (cfg / "config.json").write_text(json.dumps({"panel_default": "x"}), encoding="utf-8")
 
-PORT = 8859
+PORT = int(os.environ.get("NICO_UI_PORT", 8859))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

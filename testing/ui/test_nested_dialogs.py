@@ -19,7 +19,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8793
+PORT = int(os.environ.get("NICO_UI_PORT", 8793))  # run_all.py gives each test its own
 CFG = pathlib.Path(os.environ["XDG_CONFIG_HOME"]).parent / "cfg"
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()

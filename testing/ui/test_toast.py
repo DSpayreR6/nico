@@ -28,7 +28,7 @@ data = config_manager.get_defaults(); data["_flake_mode"] = False
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8825
+PORT = int(os.environ.get("NICO_UI_PORT", 8825))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
 time.sleep(2)

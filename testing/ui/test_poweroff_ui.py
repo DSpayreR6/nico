@@ -38,7 +38,7 @@ rebuild._poweroff.power_off = lambda: asked.append(1) or None
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
-PORT = 8867
+PORT = int(os.environ.get("NICO_UI_PORT", 8867))  # run_all.py gives each test its own
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()

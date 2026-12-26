@@ -26,6 +26,30 @@ nichts ab: NiCo fällt still auf den Regex-Parser zurück, und Tests wie
 
 Exit-Code 0 = alles grün.
 
+## Alle auf einmal: `run_all.py` (seit 2026-12-26)
+
+Vor einem Release laufen alle Tests, und zwar nebeneinander statt
+nacheinander: 71 Tests in rund 7 statt 20–25 Minuten (4 gleichzeitig).
+Gleiche Umgebung wie oben, aber ohne BASE und ohne `make_test_config.py`.
+Beides erledigt das Skript für jeden Test selbst, dazu eigene
+XDG-Verzeichnisse und einen eigenen freien Port (`NICO_UI_PORT`; einzeln
+gestartet nimmt jeder Test seinen alten festen Port):
+
+    export CHROMEDRIVER=$ENV/bin/chromedriver CHROME_BIN=$ENV/bin/chromium
+    export TREE_SITTER_NIX_GRAMMAR=$GRAMMAR
+    $ENV/bin/python3 testing/ui/run_all.py                    # alle, 4 gleichzeitig
+    $ENV/bin/python3 testing/ui/run_all.py -j 6               # 6 gleichzeitig
+    $ENV/bin/python3 testing/ui/run_all.py test_toast test_i18n
+
+Grün oder rot entscheidet der Exit-Code des Tests, nicht sein Text. Ein
+Test, der im Gedränge rot wird, läuft danach einmal allein. Erst wenn er
+auch dann rot ist, zählt er als rot (die Zusammenfassung nennt solche
+Wackelkandidaten). Von roten Tests steht das Ende der Ausgabe am Schluss,
+die Protokolle aller Tests liegen im genannten Verzeichnis.
+
+Ein neuer Test braucht dafür nur eine Zeile:
+`PORT = int(os.environ.get("NICO_UI_PORT", <fester Port>))`.
+
 ## Wegwerf-Config: `make_test_config.py`
 
 Die Wegwerf-Config legt `make_test_config.py` an, **vor jedem Test neu** – die
