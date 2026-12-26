@@ -229,7 +229,7 @@
         </div>
         <div class="subchapter" id="k3-8">
           <h3><span class="sub-num">3.8</span><span>配置管理：本机配置与其他配置</span></h3>
-          <p>NiCo 可以维护多个配置，例如家人电脑的配置。在 <strong>工具 → 配置管理</strong> 中，顶部单独显示 <strong>本机配置</strong>：这台电脑由它构建。下面是 <strong>其他配置</strong>。<strong>打开</strong> 切换配置。NiCo 会先保存，再为新配置重新启动，并像启动时一样执行所有检查。<strong>设置新配置</strong> 会再次启动助手；NiCo 会先询问新配置是用于另一台电脑，还是要成为这台电脑新的本机配置，例如在临时配置之后从仓库获取正式配置时。新的本机配置要在硬件检查之后才会被设为本机配置。此时没有来源 <strong>这台电脑 (/etc/nixos)</strong>；想以正在运行的配置为模板，请选择 <strong>一个目录</strong>。</p>
+          <p>NiCo 可以维护多个配置，例如家人电脑的配置。在 <strong>工具 → 配置管理</strong> 中，顶部单独显示 <strong>本机配置</strong>：这台电脑由它构建。下面是 <strong>其他配置</strong>。<strong>打开</strong> 切换配置。NiCo 会先保存，再为新配置重新启动，并像启动时一样执行所有检查。其他配置只在本次会话中保持打开：重新启动 NiCo 时总是打开 <strong>本机配置</strong>。<strong>设置新配置</strong> 会再次启动助手；NiCo 会先询问新配置是用于另一台电脑，还是要成为这台电脑新的本机配置，例如在临时配置之后从仓库获取正式配置时。新的本机配置要在硬件检查之后才会被设为本机配置。此时没有来源 <strong>这台电脑 (/etc/nixos)</strong>；想以正在运行的配置为模板，请选择 <strong>一个目录</strong>。</p>
           <ul class="help-list">
             <li><strong>其他配置下锁定：</strong>Rebuild、<code>/etc/nixos</code> 以及这台电脑何时查找更新。编辑、Validator、Dry-Run 和上传都可以。另一台电脑通过来自远程仓库的更新获取该状态（3.7）</li>
             <li><strong>读取这台电脑的检查</strong>（硬件、用户、世代）在其他配置下会被跳过。Validator 会在提示中说明</li>
@@ -359,7 +359,7 @@
           <ul class="help-list">
             <li><strong>远程仓库领先</strong>（例如已从笔记本电脑上传修改）时，<strong>从远程获取所有内容</strong>会替换本地状态。</li>
             <li><strong>两端各有自己的检查点：</strong>可下载远程状态，或选择<strong>强制上传本地状态</strong>。一端会失去其修改，对话框会说明是哪一端。如果其间其他设备上传了修改，NiCo 会显示最新状态，不会覆盖它。</li>
-            <li><strong>未保存的本地修改：</strong>可放弃（本地检查点保留，从未纳入版本控制的文件留在原处），或上传这些修改。</li>
+            <li><strong>未保存的本地修改：</strong>可放弃（本地检查点保留，从未纳入版本控制的文件留在原处）、<strong>保留为检查点</strong>（仅在本地，不会上传任何内容），或上传这些修改。如果只有新文件，则不提供放弃——放弃无法删除它们。</li>
             <li><strong>取消</strong>会在不加载配置的情况下打开 NiCo，保留原状。</li>
           </ul>
           <p>文件若在 <strong>NiCo 外部</strong>被编辑器、Syncthing 或 <code>git pull</code> 修改，打开时可选择<strong>重新组织</strong>（先将原状态保存为检查点或 ZIP）、<strong>查看差异</strong>或<strong>以文本模式打开</strong>（保持文件原样）。如果表单已打开，保存前可选择<strong>重新加载</strong>、<strong>查看差异</strong>或<strong>覆盖</strong>。</p>
