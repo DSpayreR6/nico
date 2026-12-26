@@ -44,10 +44,14 @@ def main() -> int:
     from . import app
     from .client import Client
     server = runtime.Server().start()
+    restart = False
     try:
         client, resume = Client(server.port, server.token), None
         while True:
             result = app.NicoTerminal(client, resume=resume).run()
+            if isinstance(result, tuple) and result[0] == "restart":
+                restart = True
+                break
             if not (isinstance(result, tuple) and result[0] == "relang"):
                 break
             # Another language: the texts are read at import (app.T, the
@@ -57,7 +61,25 @@ def main() -> int:
             app = importlib.reload(app)
     finally:
         server.stop()
+    if restart:
+        _restart()
     return 0
+
+
+def _restart() -> None:
+    """After an update (restart.py for the browser NiCo): the
+    `nico-terminal` on PATH is the new version - the profile has switched,
+    this process still runs from the old store path. From a source tree
+    the same interpreter again. Replaces this process."""
+    import os
+    import shutil
+    from pathlib import Path
+    cmd = [sys.executable, "-m", "nico.terminal"]
+    if str(Path(__file__).resolve()).startswith("/nix/store/"):
+        exe = shutil.which("nico-terminal")
+        if exe:
+            cmd = [exe]
+    os.execv(cmd[0], cmd)
 
 
 if __name__ == "__main__":

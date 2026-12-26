@@ -74,7 +74,7 @@ print("\n1c. Schlüssel aus NiCo Terminal gibt es in de.json")
 # English, then as the key itself - the same trap as 1b.
 term = {}
 for f in sorted((ROOT / "nico" / "terminal").glob("*.py")):
-    for m in re.finditer(r"""\b(?:T|tf|t_or)[\[(]\s*['"]([A-Za-z0-9_.\-]+)['"]\s*[\],)]""",
+    for m in re.finditer(r"""\b(?:T|tr|t_or)[\[(]\s*['"]([A-Za-z0-9_.\-]+)['"]\s*[\],)]""",
                          f.read_text(encoding="utf-8")):
         term.setdefault(m.group(1), f.name)
 unknown = sorted(f"{k} ({term[k]})" for k in term if k not in de)

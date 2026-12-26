@@ -50,13 +50,6 @@ T = _lang.load(LANG)
 LANG_TITLE = "Sprache / Language"     # index.html lang-current-btn, in two languages there too
 
 
-def tf(key: str, *args) -> str:
-    """core.js t(key, ...args): the text with {0}, {1} … filled in."""
-    text = T[key]
-    for i, a in enumerate(args):
-        text = text.replace("{%d}" % i, str(a))
-    return text
-
 # ── Colours: read from NiCo's own theme file, as the web interface does ─────
 THEME_FILE = (pathlib.Path(__file__).resolve().parents[2]
               / "nico/static/themes/adwaita-dark/theme.toml")
@@ -485,7 +478,7 @@ def nested_text(nested, mode: str) -> str:
     from rich.markup import escape
     rows = []
     for n in nested or []:
-        where = f"{n.get('file')}:{n.get('line')}" if n.get("file") else tf("brix.nested.line", n.get("line"))
+        where = f"{n.get('file')}:{n.get('line')}" if n.get("file") else tr("brix.nested.line", n.get("line"))
         rows.append(T["brix.nested.row"].replace("{0}", where)
                     .replace("{1}", str(n.get("outer"))).replace("{2}", str(n.get("inner"))))
     return escape(T[f"brix.nested.body.{mode}"] + "\n\n" + "\n".join(rows)
@@ -639,7 +632,7 @@ def field_options(spec, value) -> list[tuple[str, str]]:
     else:
         opts = [(o, o) for o in spec or []]
     if value not in [v for _l, v in opts]:
-        opts = [(tf("term.fromFile", value), value)] + opts
+        opts = [(tr("term.fromFile", value), value)] + opts
     return opts
 
 
@@ -1733,7 +1726,17 @@ class RebuildResult(ModalScreen[str | None]):
             with Horizontal(classes="dialog-buttons"):
                 yield Button(T["rebuild.openLog"], id="log")
                 yield Button(T["rebuild.commitPush"], id="push")
-                yield Button(T["rebuild.close"], id="close", variant="success")
+                # Updated NiCo: the restart right here (Martin, 2026-11-25).
+                if self._restart_offer():
+                    yield Button(T["restart.button"], id="restart", variant="success")
+                    yield Button(T["rebuild.later"], id="close")
+                else:
+                    yield Button(T["rebuild.close"], id="close", variant="success")
+
+    def _restart_offer(self) -> bool:
+        m = self.msg
+        return m.get("type") == "done" and bool(m.get("success")) \
+            and m.get("kind") == "selfupdate" and m.get("same") is not True
 
     def _failed(self) -> bool:
         m = self.msg
@@ -1743,7 +1746,15 @@ class RebuildResult(ModalScreen[str | None]):
     def _done_parts(self):
         m = self.msg
         warn = not m.get("success") and bool(m.get("activated_with_warnings"))
-        if m.get("success"):
+        if m.get("success") and m.get("kind") == "selfupdate":
+            if m.get("same") is True:
+                text = tr("selfupdate.upToDate", m.get("new_version") or "")
+            else:
+                text = T["selfupdate.done"]
+                if m.get("old_version") and m.get("new_version"):
+                    text += "\n" + tr("selfupdate.versions", m["old_version"], m["new_version"])
+            yield Static(f"[$success]✔ {escape_markup(text)}[/]", id="rs-line")
+        elif m.get("success"):
             yield Static(f"[$success]✔ {escape_markup(T['rebuild.success'])}[/]", id="rs-line")
         elif warn:
             yield Static(f"[$warning]⚠ {escape_markup(T['rebuild.activatedWarn'])}[/]",
@@ -1807,7 +1818,7 @@ class RebuildResult(ModalScreen[str | None]):
         self.query_one("#push").display = False
         self.query_one("#rs-push-info").display = False
         fit_scroll(self, "#rs-body")
-        self.query_one("#close", Button).focus()
+        self.query_one("#restart" if self._restart_offer() else "#close", Button).focus()
         ok = m.get("type") == "done" and (m.get("success") or m.get("activated_with_warnings")) \
             and m.get("kind") not in ("generation", "selfupdate")
         if ok:
@@ -1863,6 +1874,9 @@ class RebuildResult(ModalScreen[str | None]):
         bid = event.button.id or ""
         c = self.a.client
         if bid == "close":
+            self.dismiss(None)
+        elif bid == "restart":
+            self.wish = ("restart",)
             self.dismiss(None)
         elif bid == "validate":
             self.wish = ("validate",)
@@ -3258,9 +3272,10 @@ class GitImportAddress(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
             yield Label(T["import.gitTitle"], classes="dialog-title")
-            yield Static(escape_markup(T["import.gitHint"]) +
-                         f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: {T['header.helpDocs']} 5.5 · "
-                         f"{escape_markup(T['info.helpLink'])} {T['header.helpDocs']} 5.6[/]", classes="dialog-body")
+            yield Static(escape_markup(T["import.gitHint"]), classes="dialog-body")
+            with Horizontal(classes="help-links"):
+                yield HelpLink(T["git.sshHelpLink"], "k5-5")
+                yield HelpLink(T["info.helpLink"], "k5-6")
             yield RepoAddress(self.url, id="gi-addr")
             if self.error:
                 yield Static(f"[$error]{escape_markup(self.error)}[/]", id="gi-err")
@@ -3605,7 +3620,7 @@ class PackageSearch(ModalScreen[None]):
         if attr and self.add({"attr": attr, "pname": attr, "description": ""}):
             self.existing.add(attr)
             field.value = ""
-            self.app.notify(tf("term.pkgAdded", attr))
+            self.app.notify(tr("term.pkgAdded", attr))
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "ps-manual":
@@ -4233,6 +4248,265 @@ class SectionsSettings(ModalScreen[list | None]):
         self.dismiss(None)
 
 
+# ── Help (help.html + help/<lang>.html): the same text as the web, here
+#    as text with its chapter list - no second help to keep in step.
+class _HelpParser(html.parser.HTMLParser):
+    """The table of contents and the content of a help file, as Rich
+    markup in pieces: [(anchor or None, markup)]. Anchors are the web's
+    (#kapitel-5, #k5-5) - the same in all seven files (test_help_structure)."""
+    BLOCKS = {"p", "li", "h1", "h2", "h3", "pre"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.toc: list[tuple[str, str, int]] = []      # (anchor, text, level)
+        self.parts: list[list] = [[None, []]]          # [anchor, lines]
+        self.buf = ""
+        self.stack: list[tuple[str, dict]] = []
+        self.in_toc = self.toc_a = False
+        self.raw = 0                                   # inside pre / div.flow
+
+    def _cls(self, attrs) -> str:
+        return dict(attrs).get("class") or ""
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        self.stack.append((tag, a))
+        if tag == "nav":
+            self.in_toc = True
+        if self.in_toc:
+            if tag == "a" and a.get("href", "").startswith("#"):
+                self.toc_a, self.buf = a["href"][1:], ""
+            return
+        cls = a.get("class") or ""
+        if tag in ("section", "div") and a.get("id"):
+            self._flush()
+            self.parts.append([a["id"], []])
+        if tag == "div" and "note" in cls:
+            self.parts[-1][1].append(("note", None))
+        if tag == "pre" or (tag == "div" and "flow" in cls):
+            self._flush()
+            self.raw += 1
+        if tag in self.BLOCKS:
+            self._flush()
+        if tag == "br":
+            self.buf += "\n"
+        elif tag in ("strong", "b"):
+            self.buf += "[b]"
+        elif tag == "em":
+            self.buf += "[i]"
+        elif tag == "code":
+            self.buf += "[$accent]"
+        elif tag == "kbd":
+            self.buf += "[reverse] "
+        elif tag == "span" and ("chapter-num" in cls or "sub-num" in cls):
+            pass
+
+    def handle_endtag(self, tag):
+        while self.stack:
+            t, a = self.stack.pop()
+            if t == tag:
+                break
+        if self.in_toc:
+            if tag == "a" and self.toc_a:
+                level = 1 if self.toc_a.startswith("kapitel") or not re.match(r"k\d+-\d+", self.toc_a) else 2
+                self.toc.append((self.toc_a, " ".join(self.buf.split()), level))
+                self.toc_a = False
+            if tag == "nav":
+                self.in_toc, self.buf = False, ""
+            return
+        if tag in ("strong", "b", "em"):
+            self.buf += "[/]"
+        elif tag == "code":
+            self.buf += "[/]"
+        elif tag == "kbd":
+            self.buf += " [/reverse]"
+        elif tag == "span" and self.buf and not self.buf.endswith(" "):
+            self.buf += " "
+        if tag == "pre" or (tag == "div" and self.raw and "flow" in (a.get("class") or "")):
+            self._flush(raw=True)
+            self.raw -= 1
+        elif tag in self.BLOCKS:
+            self._flush(kind=tag)
+        elif tag == "div" and "note" in (a.get("class") or ""):
+            self._flush()
+            self.parts[-1][1].append(("endnote", None))
+
+    def handle_data(self, data):
+        from rich.markup import escape
+        if self.in_toc:
+            if self.toc_a:
+                self.buf += escape(data)
+            return
+        self.buf += escape(data)
+
+    def _flush(self, kind: str = "p", raw: bool = False) -> None:
+        text = self.buf
+        self.buf = ""
+        if not raw:
+            text = " ".join(text.split())
+        if text.strip():
+            self.parts[-1][1].append((kind if not raw else "raw", text))
+
+    def pieces(self) -> list[tuple[str | None, str]]:
+        out = []
+        for anchor, lines in self.parts:
+            rows, note = [], False
+            for kind, text in lines:
+                if kind == "note":
+                    note = True
+                    continue
+                if kind == "endnote":
+                    note = False
+                    continue
+                if kind == "h1":
+                    rows.append(f"[b $primary]{text}[/]")
+                elif kind == "h2":
+                    rows.append(f"[b reverse $primary] {text.strip()} [/]")
+                elif kind == "h3":
+                    rows.append(f"[b $accent]{text.strip()}[/]")
+                elif kind == "li":
+                    rows.append(f"  • {text}")
+                elif kind == "raw":
+                    rows.append("\n".join("    " + ln for ln in text.strip("\n").splitlines()))
+                else:
+                    rows.append(f"[$warning]▌[/] {text}" if note else text)
+                rows.append("")
+            if rows:
+                out.append((anchor, "\n".join(rows).rstrip()))
+        return out
+
+
+def help_file(lang: str) -> str:
+    """help.html: the language's file, else English (server.py help_page)."""
+    path = ROOT / "nico/templates/help" / f"{lang}.html"
+    if not path.is_file():
+        path = ROOT / "nico/templates/help/en.html"
+    return path.read_text(encoding="utf-8")  # outside-config
+
+
+class HelpScreen(Screen):
+    """ui.js help-docs-btn opens /help in a tab; here the same text in the
+    terminal (Martin 2026-12-26: the console case has no browser). The
+    chapters on the left, Enter jumps there; Esc closes."""
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
+
+    def __init__(self, anchor: str | None = None) -> None:
+        super().__init__()
+        self.anchor = anchor
+        parser = _HelpParser()
+        parser.feed(help_file(LANG))
+        self.toc, self.pieces = parser.toc, parser.pieces()
+
+    def compose(self) -> ComposeResult:
+        yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['header.helpDocs'])}[/]   "
+                     f"[$text-muted]Esc: {escape_markup(T['dialog.close'])}[/]", id="title")
+        with Horizontal(id="body"):
+            tree: Tree[str] = Tree("", id="help-toc")
+            tree.show_root = False
+            tree.border_title = T["term.chapters"]
+            node = tree.root
+            for anchor, text, level in self.toc:
+                if level == 1:
+                    node = tree.root.add(text, data=anchor, expand=True)
+                else:
+                    node.add_leaf(text, data=anchor)
+            yield tree
+            with VerticalScroll(id="help-body") as body:
+                body.border_title = T["header.helpDocs"]
+                for i, (anchor, markup) in enumerate(self.pieces):
+                    yield Static(markup, id=f"h-{anchor}" if anchor else f"h-top{i}", classes="help-part")
+
+    def on_mount(self) -> None:
+        tree = self.query_one("#help-toc", Tree)
+        tree.focus()
+        if self.anchor:
+            self.call_after_refresh(self.jump, self.anchor)
+            line = next((n.line for n in _walk(tree.root) if n.data == self.anchor), 0)
+            tree.cursor_line = max(0, line)
+
+    def jump(self, anchor: str) -> None:
+        for w in self.query(f"#h-{anchor}"):
+            self.query_one("#help-body").scroll_to_widget(w, top=True, animate=False)
+
+    def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
+        if event.node.data:
+            self.jump(event.node.data)
+
+    def on_tree_node_highlighted(self, event: Tree.NodeHighlighted) -> None:
+        if event.node.data:
+            self.jump(event.node.data)
+
+    def action_close(self) -> None:
+        self.app.pop_screen()
+
+
+def _walk(node):
+    for child in node.children:
+        yield child
+        yield from _walk(child)
+
+
+class HelpLink(Button):
+    """The web's help links (href="/help#k5-5", target _blank): opens the
+    help at that place, above the dialog it sits in."""
+
+    def __init__(self, label: str, anchor: str) -> None:
+        super().__init__(label, classes="small link")
+        self.anchor = anchor
+
+    def press(self):
+        self.app.push_screen(HelpScreen(self.anchor))
+        return self
+
+
+
+class About(ModalScreen[None]):
+    """index.html about-overlay: version, author, licence, source; the
+    third-party list folded, as in the web. Closes by its button or Esc."""
+    BINDINGS = [Binding("escape", "close", T["about.close"])]
+    THIRD = [("Prism.js", "https://prismjs.com", "about.tpPrism", "MIT"),
+             ("Lucide", "https://lucide.dev", "about.tpLucide", "ISC"),
+             ("Catppuccin", "https://github.com/catppuccin/catppuccin", "about.tpCatppuccin", "MIT")]
+
+    def __init__(self, client) -> None:
+        super().__init__()
+        self.client = client
+
+    def compose(self) -> ComposeResult:
+        try:
+            st = self.client.get("/api/status")
+        except ApiError:
+            st = {}
+        ver = st.get("version") or ""
+        if st.get("revision"):
+            ver = f"{ver} ({st['revision']})"
+        rows = [(T["about.version"], ver), (T["about.author"], T["about.authorVal"]),
+                (T["about.license"], T["about.licenseVal"]),
+                (T["about.github"], "https://github.com/DSpayreR6/nico")]
+        width = max(len(k) for k, _v in rows) + 2
+        with Vertical(classes="dialog wide"):
+            yield Label(f"[b {LOGO}]NiCo[/]  {escape_markup(T['about.title'])}", classes="dialog-title")
+            yield Static("\n".join(f"{escape_markup(k):<{width}}{escape_markup(v)}" for k, v in rows),
+                         classes="dialog-body")
+            with Collapsible(title=T["about.thirdParty"], collapsed=True):
+                third = [f"{n} – {escape_markup(T[k])} · {lic}\n  [$text-muted]{u}[/]"
+                         for n, u, k, lic in self.THIRD]
+                third.append(f"{escape_markup(T['about.tpFull'])}\n  [$text-muted]"
+                             "https://github.com/DSpayreR6/nico/blob/main/THIRD_PARTY_LICENSES.md[/]")
+                yield Static("\n".join(third))
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(T["about.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#close", Button).focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
 class RemoteSetup(ModalScreen[str | None]):
     """admin.js _remoteFlow: the address, after a failed check also
     „Trotzdem speichern“. Answers "ok:<url>", "force:<url>", "@" or None."""
@@ -4246,9 +4520,10 @@ class RemoteSetup(ModalScreen[str | None]):
         with Vertical(classes="dialog wide"):
             yield Label(T["git.setRemoteTitle"], classes="dialog-title")
             text = "" if self.has_url else escape_markup(T["git.setRemoteHint"]) + "\n"
-            text += (escape_markup(T["git.setRemoteSshFirst"]) +
-                     f"\n[$text-muted]{escape_markup(T['git.sshHelpLink'])}: {T['header.helpDocs']} 5.5[/]")
+            text += escape_markup(T["git.setRemoteSshFirst"])
             yield Static(text, classes="dialog-body")
+            with Horizontal(classes="help-links"):
+                yield HelpLink(T["git.sshHelpLink"], "k5-5")
             yield RepoAddress(self.url, id="gi-addr")
             yield Static(f"[$text-muted]{escape_markup(T['git.setRemoteRestartHint'])}[/]")
             if self.error:
@@ -4610,8 +4885,12 @@ class FilePicker(Tree):
 
 # ── Menus behind F1, F4, F5 (as the header menus of the web interface) ───────
 MENUS = {
+    # The web's order; E-Mail, Fehler melden and Discussions are left out on
+    # purpose (Martin 2026-12-26: the terminal is the reduced variant for
+    # the console). NiCo aktualisieren only for an installed NiCo (_help_items).
     "help": [("docs", T["header.helpDocs"]), ("keys", T["header.helpKeys"]),
-             ("about", T["header.helpAbout"]), ("lang", f"{_lang.FLAGS.get(LANG, '')} {LANG.upper()}  {LANG_TITLE}")],
+             ("selfupdate", T["header.helpUpdate"]), ("about", T["header.helpAbout"]),
+             ("lang", f"{_lang.FLAGS.get(LANG, '')} {LANG.upper()}  {LANG_TITLE}")],
     "nixos": [],                       # filled below, once T is read
     # The web's wrench menu (file tools) and its Tools icon (config
     # management) in one F key; which file tools show depends on the file.
@@ -5762,7 +6041,7 @@ class SettingsScreen(Screen):
                 ok, code = self.client.check(spec["before_on"])
                 if not ok:
                     self.app.call_from_thread(self._revert, wid, e,
-                                              tf("term.checkFailed", t_err(code)))
+                                              tr("term.checkFailed", t_err(code)))
                     return
             self.client.save_setting(e["store"], e["key"], value)
         except ApiError as err:
@@ -5818,11 +6097,13 @@ class SettingsScreen(Screen):
 CONSOLE = os.environ.get("TERM") == "linux" or os.environ.get("NICO_CONSOLE") == "1"
 CONSOLE_CSS = """
 .-console #chapters, .-console #fields, .-console #filebox, .-console #codebox,
-.-console #set-tree, .-console #set-fields, .-console #rb-log {
+.-console #set-tree, .-console #set-fields, .-console #rb-log,
+.-console #help-toc, .-console #help-body {
     border: solid ansi_white; }
 .-console #chapters:focus-within, .-console #fields:focus-within,
 .-console #filebox:focus-within, .-console #codebox:focus-within,
-.-console #set-tree:focus-within, .-console #set-fields:focus-within {
+.-console #set-tree:focus-within, .-console #set-fields:focus-within,
+.-console #help-toc:focus-within, .-console #help-body:focus-within {
     border: double ansi_bright_cyan; }
 .-console #menu { border: solid ansi_bright_cyan; background: ansi_black; }
 .-console .dialog { border: double ansi_bright_cyan; background: ansi_black; }
@@ -5870,10 +6151,11 @@ class NicoTerminal(App):
     CSS = """
     #title { height: 1; background: $primary 25%; padding: 0 1; }
     #body { height: 1fr; }
-    #chapters, #fields, #filebox, #codebox, #set-tree, #set-fields {
+    #chapters, #fields, #filebox, #codebox, #set-tree, #set-fields, #help-toc, #help-body {
         border: round $secondary; }
     #chapters:focus-within, #fields:focus-within, #filebox:focus-within,
-    #codebox:focus-within, #set-tree:focus-within, #set-fields:focus-within {
+    #codebox:focus-within, #set-tree:focus-within, #set-fields:focus-within,
+    #help-toc:focus-within, #help-body:focus-within {
         border: round $accent; }
     #chapters, #set-tree { width: 30; }
     #fields { width: 60; }
@@ -5954,6 +6236,11 @@ class NicoTerminal(App):
     #su-logo { text-style: bold; }
     #su-row { height: 3; }
     #su-flags { height: 1; align-horizontal: right; }
+    .help-links { height: 1; }
+    .help-links Button { margin-right: 2; }
+    #help-toc { width: 46; overflow-x: hidden; }
+    #help-body { width: 1fr; padding: 0 1; }
+    .help-part { margin-bottom: 1; }
     #su-flags Button { margin-left: 1; }
     #su-dir { width: 1fr; }
     #im-buttons { height: auto; }
@@ -6067,6 +6354,7 @@ class NicoTerminal(App):
         self.root = "~/.nixos-config"   # config directory (from the server)
         self.hosts_dir = "hosts"        # config.json hosts_dir (from the server)
         self.status: dict = {}           # /api/status of the start
+        self._installed: bool | None = None   # /api/selfupdate/status, asked once
         self.owns_tree = False           # a rebuild owns the working tree
         self.make_own_after: str | None = None   # configs.js _MAKE_OWN_KEY
         self.import_asked = False        # the assistant asked already
@@ -7413,7 +7701,7 @@ class NicoTerminal(App):
         try:
             form = self.client.parse_form(path)
         except ApiError as err:
-            self._info(f"[$error]✗ {tf('term.fileNotRead', path)}[/] {t_err(err.code)}")
+            self._info(f"[$error]✗ {tr('term.fileNotRead', path)}[/] {t_err(err.code)}")
             return
         if form.get("error"):
             self._info(f"[$error]✗ {path}:[/] {form['error']}")
@@ -8508,7 +8796,8 @@ class NicoTerminal(App):
         btn = self.m(f"#key-{action}", KeyButton)
         lift = self.m("#keybar").outer_size.height
         items = self._tools_items() if name == "tools" else \
-            self._nixos_items() if name == "nixos" else None
+            self._nixos_items() if name == "nixos" else \
+            self._help_items() if name == "help" else None
         self.push_screen(MenuScreen(name, btn.region.x, lift, items),
                          lambda choice: self._menu_choice(choice))
 
@@ -8516,6 +8805,9 @@ class NicoTerminal(App):
         if choice is None:
             return
         actions = {"keys": self._show_keys, "validate": self._validate,
+                   "docs": lambda: self.push_screen(HelpScreen()),
+                   "about": lambda: self.push_screen(About(self.client)),
+                   "selfupdate": lambda: self.run_worker(self._selfupdate()),
                    "lang": lambda: self.run_worker(self._choose_lang()),
                    "rebuild": self._rebuild, "reload": self._reload_file,
                    "settype": lambda: self.push_screen(SetType(), self._set_type),
@@ -8533,7 +8825,7 @@ class NicoTerminal(App):
             actions[choice]()
         else:
             label = next(l for items in MENUS.values() for oid, l in items if oid == choice)
-            self.notify(tf("term.notYet", label))
+            self.notify(tr("term.notYet", label))
 
     def copy_to_clipboard(self, text: str) -> None:
         """Every copy (Ctrl+C on a selection, the copy buttons) also goes
@@ -9088,6 +9380,54 @@ class NicoTerminal(App):
         if self._on_main():
             self.run_worker(self._open_settings())
 
+    def _help_items(self) -> list:
+        """ui.js /api/selfupdate/status: the update entry when NiCo runs
+        from the Nix store - asked once, it does not change while running."""
+        if self._installed is None:
+            try:
+                self._installed = bool(self.client.get("/api/selfupdate/status").get("installed"))
+            except ApiError:
+                self._installed = False
+        return [i for i in MENUS["help"] if i[0] != "selfupdate" or self._installed]
+
+    async def _selfupdate(self) -> None:
+        """ui.js selfupdate-btn: the profile entry (with the release to read
+        the installed programs), the question, saved, then the monitor."""
+        c = self.client
+        entry = c.request("GET", "/api/selfupdate/entry")
+        if entry.get("error") == "ERR_HOST_READ_OFF":
+            v = await self._ask(Choice(T["hostRead.askTitle"], T["hostRead.askProfile"],
+                                       [("cancel", T["dialog.cancel"]),
+                                        ("once", T["hostRead.once"]),
+                                        ("always", T["hostRead.release"])]))
+            if v == "once":
+                c.read_once.add("read_host_profile")
+            elif v == "always":
+                try:
+                    c.save_setting("machine", "read_host_profile", True)
+                except ApiError:
+                    self.notify(T["toast.error"], severity="error")
+                    return
+            else:
+                return
+            entry = c.request("GET", "/api/selfupdate/entry")
+        if not entry or entry.get("error"):
+            self.notify(t_err(entry.get("error")) or T["toast.error"], severity="error")
+            return
+        if not await self._ask(Dialog(T["header.helpUpdate"],
+                                      escape_markup(tr("selfupdate.confirm", entry.get("url", ""))),
+                                      ok=T["header.helpUpdate"])):
+            return
+        if not await self._save_all_open():
+            return
+        d = c.request("POST", "/api/selfupdate")
+        if not d.get("success"):
+            if await self._handle_busy(d.get("error")):
+                return
+            self.notify(t_err(d.get("error")) or T["toast.error"], severity="error")
+            return
+        await self._attach_rebuild()
+
     async def _choose_lang(self) -> None:
         """core.js chooseLang: the header's language list, English first.
         The open file is saved first - the terminal builds itself anew in
@@ -9202,7 +9542,7 @@ class NicoTerminal(App):
                     self._go("chapters")
                     self.notify(T["outside.reloaded"])
                 return False
-            self.notify(tf("term.notSavedErr", t_err(err.code)), severity="error")
+            self.notify(tr("term.notSavedErr", t_err(err.code)), severity="error")
             return False
         self.saved = dict(self.values)
         self._load_form()      # fresh form and base: the file as written
@@ -9328,7 +9668,7 @@ class NicoTerminal(App):
                     self.m("#raw-editor", TextArea).load_text(self.raw["orig"])
                     self._refresh_title()
                     self.notify(T["term.discarded"])
-            self.push_screen(Dialog(T["term.discardTitle"], tf("term.discardText", self.raw["path"]),
+            self.push_screen(Dialog(T["term.discardTitle"], tr("term.discardText", self.raw["path"]),
                                     ok=T["term.keyDiscard"]), back)
             return
         changes = self._changes()
@@ -9654,6 +9994,11 @@ class NicoTerminal(App):
             await self._reveal(wish[1], wish[2])
         elif wish and wish[0] == "pulled":
             await self._after_pull(wish[1])
+        elif wish and wish[0] == "restart":
+            # __main__ ends the server and starts the new NiCo Terminal;
+            # the open file is saved, as before the update.
+            if await self._save_all_open():
+                self.exit(("restart", self.current_file))
 
     async def _after_pull(self, info: dict) -> None:
         """What came in, then the files again (the web reloads the page)."""
@@ -9700,7 +10045,7 @@ class NicoTerminal(App):
             return
         self._hm_flush()
         if self._raw_dirty():
-            self.push_screen(Dialog(T["term.quitTitle"], tf("term.quitRaw", self.raw["path"]),
+            self.push_screen(Dialog(T["term.quitTitle"], tr("term.quitRaw", self.raw["path"]),
                                     ok=T["term.quitNoSave"]),
                              lambda ok: self.exit() if ok else None)
             return
