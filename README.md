@@ -1,6 +1,6 @@
 # NiCo – NixOS Configurator
 
-NiCo (NixOS Configurator) is a local, browser-based GUI and editor for your NixOS configuration – `configuration.nix`, flakes and Home Manager. It works directly on your real `.nix` files — no database, no intermediate format, nothing hidden. Whatever NiCo writes stays plain Nix that works without it.
+NiCo (NixOS Configurator) is a local GUI and editor for your NixOS configuration – `configuration.nix`, flakes and Home Manager – in your browser, or right in a terminal when there is no browser at hand. It works directly on your real `.nix` files — no database, no intermediate format, nothing hidden. Whatever NiCo writes stays plain Nix that works without it.
 
 You can edit your configuration in two ways, and switch between them per file — before the panel would rewrite a file, NiCo shows what would change and asks:
 
@@ -9,6 +9,8 @@ You can edit your configuration in two ways, and switch between them per file �
 - **Panel mode** — forms for the options NiCo knows on the left, the resulting file live in the middle. A good way in if you are new to NixOS, but not limited to simple setups: multi-host flakes, Home Manager per user, users and groups, services, boot, file systems and snapshots all have their forms. Whatever the forms do not cover stays in the file as a *Nix-Brick* — hand-written Nix that NiCo never touches. On top of the text-mode features, the panel adds the Validator's suggestions for settings it can take over.
 
 And there is more around both: importing an existing config from `/etc/nixos`, a directory, a ZIP or a repository, with a hardware check against this machine; export and ZIP backups; Git with remote upload and a guard against files that do not belong to the config; several configs side by side – your own and the ones you look after for others; a one-click detach that leaves plain Nix; built-in help and an interface in seven languages.
+
+- **NiCo Terminal** — the same NiCo without a browser: chapters, forms, Nix-Brix, Validator, rebuild, time machine and Git in a terminal window, over SSH or on the bare Linux console. Started where no browser can open, `nico` switches to it by itself, so a machine whose desktop does not come up any more can still be put right with NiCo. See [NiCo Terminal](#nico-terminal) below.
 
 Built by a non-developer with Claude Code and OpenAI Codex. Several of its features — updating single flake inputs, limiting the resources a build may use, the summary after a rebuild — came out of that collaboration.
 
@@ -39,6 +41,23 @@ Feedback and discussion: https://discourse.nixos.org/t/nico-nixos-configurator/7
 
 </details>
 
+![NiCo Terminal: the chapters on the left, the boot loader fields in the middle, the Nix code on the right, and the F4 menu with checkpoint, Validator, dry run, rebuild and rebuild logs](docs/images/terminal.png)
+
+*NiCo Terminal: the same chapters, fields and Nix code, operated by keyboard (F keys) or mouse.*
+
+<details>
+<summary>Two more screenshots of NiCo Terminal: a form with a choice open, and the built-in help</summary>
+
+![NiCo Terminal with the desktop choice open: GNOME, KDE Plasma 6, XFCE and the other desktops, the generated configuration.nix beside it](docs/images/terminal-panel.png)
+
+*Choosing the desktop; the file beside it follows at once.*
+
+![The help inside NiCo Terminal: the table of contents on the left, the chapter on save, dry run and rebuild on the right](docs/images/terminal-help.png)
+
+*The full help, in the terminal itself — the same text as in the browser.*
+
+</details>
+
 ---
 
 ## The core idea: Nix-Brix (panel mode only)
@@ -49,7 +68,7 @@ This has one important consequence: every time you save, NiCo regenerates the fo
 
 ## Safety nets
 
-NiCo edits real files, so it is built to never lose what is in them.
+NiCo edits real files. These are the layers that keep them intact – and the way back when a change was not what you wanted.
 
 **For your NixOS configuration**
 
@@ -66,7 +85,13 @@ NiCo edits real files, so it is built to never lose what is in them.
 - **Reads only your config directory** – anything else on this machine (users, disks, generations, free memory, the nixpkgs in the Nix store for option info) only after you allow it, under *Settings → NiCo → Read this machine* or with *Allow once* / *Always allow* where it is needed; all off by default
 - **Links out of the config stay untouched** – a file linked into the config directory from somewhere else (secrets, shared modules, a hardware file kept apart) is never read or written; every action names it instead, and the ZIP export leaves it out
 
-**True for every NixOS rebuild, with or without NiCo:** a config that builds but locks you out is not undone by going back to an older generation. User accounts and passwords live in `/etc/passwd` and `/etc/shadow`, not in a generation, so a deleted user or a lost password stays lost. NiCo's Validator warns about the usual causes before the build – a user without a password or SSH key, uid collisions. Keep at least one older boot entry, and use `test` mode for risky changes.
+**What no tool can roll back – true for NixOS itself.** A NixOS generation contains the system, not everything around it. Three things stay as they are when you go back to an older generation:
+
+- **User accounts and passwords** live in `/etc/passwd` and `/etc/shadow`; a deleted user or a changed password is not brought back. The Validator warns before the build about the usual causes – a user without a password or SSH key, uid collisions.
+- **Service data after a migration** – when a build brings a newer PostgreSQL or Paperless, their database migrates with it.
+- **The EFI partition**, if you change `boot.loader.*` itself (systemd-boot for GRUB, another `efiSysMountPoint`). Otherwise systemd-boot keeps your older generations as boot entries.
+
+For a change you are unsure about, the rebuild mode `test` activates the new system without touching the boot menu: a restart brings the previous one back.
 
 ---
 
@@ -107,15 +132,51 @@ NiCo edits real files, so it is built to never lose what is in them.
 - **Updates from the remote repository** – a machine builds what another one uploaded: NiCo Tray fetches the new state, lets the Validator check it and starts the update service – on click, at login with a question, or automatically. *Switch now* activates a version waiting for the next start; an update cut off by switching off is noticed and offered again
 - **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
 - **Help** – built-in help in all seven languages, ⓘ tips (some with a link into the help), and wiki links
+- **NiCo Terminal** – the console interface, see below
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
 - **Local only** – binds to `127.0.0.1`, no telemetry. On its own NiCo contacts only your own Git remote (if you set one up, to compare at start – can be switched off) and, once you allow it, the public nixpkgs channel list. Everything else – flake update, rebuild, upload, updating NiCo – happens only when you click
 
 ---
 
+## NiCo Terminal
+
+NiCo in a terminal, for when there is no browser – a text console, an SSH
+session, a desktop that does not start – and for everyone who simply prefers
+the keyboard.
+
+- **Same NiCo, same files** – chapters and forms, text mode, Nix-Brix, the
+  Validator, dry run and rebuild, the time machine, Git and the config
+  management work on the same config and the same settings as in the browser.
+  Settings and checkpoints made in one are there in the other.
+- **Starts by itself without a browser** – run `nico` where no browser can open
+  (no graphical session, or none found): it says so, waits for a key and
+  starts NiCo Terminal in the same window. `nico-terminal` starts it directly,
+  also on a desktop.
+- **Keyboard first** – F keys for the menus, arrows and Enter everywhere; the
+  mouse works too in a terminal window. On the bare Linux console NiCo uses
+  plain colours and square frames that the console can draw.
+- **Help inside** – the full help, the same text as in the browser, opens in
+  the terminal; links in dialogs jump to the right chapter.
+- **English unless you chose a language** – the language list sits in the F1
+  menu, less visible than the flag in the browser, so NiCo Terminal starts in
+  English until a language is chosen on purpose, in either interface.
+- **One at a time** – NiCo runs either in the browser or in the terminal, never
+  both: NiCo Terminal offers to quit a NiCo running in the browser (after its
+  unsaved changes are dealt with), and `nico` asks you to quit NiCo Terminal
+  first.
+
+A rebuild in the terminal shows the last line of Nix's output while it runs
+and locks the interface until it is done; then the same result window as in
+the browser follows – errors in plain words, services that failed, the
+`flake.lock` question, the rebuild log and the checkpoint offer. The links for
+e-mail, bug reports and discussions are left out of the terminal's help menu.
+
+---
+
 ## Requirements
 
-- NixOS on `x86_64-linux` or `aarch64-linux` (tested on `x86_64-linux`)
-- A browser
+- NixOS on `x86_64-linux` or `aarch64-linux` (in daily use on `x86_64-linux`)
+- A browser – or just a terminal, for NiCo Terminal
 - Git – recommended: without it there are no checkpoints and the time machine's *Config* side stays empty; before an import or a restructure NiCo makes a ZIP backup instead. A fresh NixOS install has none; add `programs.git.enable = true;` to your config by hand and rebuild
 
 Nothing else — Nix fetches what NiCo needs. Only the from-source route uses
@@ -138,6 +199,12 @@ nix --extra-experimental-features 'nix-command flakes' run github:DSpayreR6/nico
 ```
 
 NiCo picks a free port (default `8421`) and opens your browser automatically.
+Without a browser it starts NiCo Terminal instead; to get the terminal
+interface on a desktop as well:
+
+```bash
+nix run github:DSpayreR6/nico#nico-terminal
+```
 
 ### Not sure which command is yours?
 
@@ -163,7 +230,8 @@ curl -sL https://raw.githubusercontent.com/DSpayreR6/nico/main/install.sh | less
 nix profile install github:DSpayreR6/nico
 ```
 
-This gives you the `nico` command and an entry in your application menu.
+This gives you the commands `nico` and `nico-terminal` and an entry in your
+application menu.
 Update it later with `nix profile upgrade nico`, or with *Update NiCo* in the
 help menu.
 
@@ -203,47 +271,22 @@ skip and start fresh; choose text mode or the panel; and let NiCo check the hard
 configuration against this machine. If you like, it also points `/etc/nixos` at
 the new directory, so `nixos-rebuild` uses it.
 
-The easiest way to get to know NiCo is a copy of your real config: NiCo writes
-only inside the directory you point it at, so the original stays as it is. (One exception, and it exists for your benefit: before
-an import NiCo copies the `hardware-configuration.nix` files of the config
-directory to `~/.config/nico/hw-stash/`, so it can offer them back if the
-imported config brings a foreign one.)
+NiCo writes only inside the config directory you point it at. (One exception:
+before an import NiCo copies the `hardware-configuration.nix` files of the
+config directory to `~/.config/nico/hw-stash/`, so it can offer them back if
+the imported config brings a foreign one.) That makes it easy to look around
+first, if you like:
 
-1. **Install nothing.** `nix run github:DSpayreR6/nico` leaves nothing behind.
-2. **Give NiCo a new, empty directory** — `~/nico-test`, say. Type the path in
-   the setup dialog; it does not have to exist yet.
-3. **Import your own config** from `/etc/nixos` (button *Look in
-   /etc/nixos*), from a directory, or from a ZIP. Your original is never written to.
-   NiCo first asks how you want to edit: *in text mode* (with or without the
-   panel) the copy stays byte for byte as it was, and NiCo works like an editor. *With the panel* the copy is
-   rewritten straight away: formatting outside a Nix-Brick is lost there, your comments
-   are collected in the Nix-Brick `imported-notes` — and your settings are
-   kept, anything NiCo does not recognise becomes a Nix-Brick. If you are
-   unsure, start in text mode: nothing is rewritten, and you can switch a file
-   to the panel later – NiCo shows what would change first.
-4. **Build with `test` instead of `switch`.** Pick it under *More options* in
-   the dialog that appears before the rebuild. `test` activates the new system right
-   away but leaves the bootloader alone, so **a reboot brings your old system
-   back**. That is the whole trick: you see the result without betting your
-   boot entry on it.
-5. **The way back** is a rebuild from your real config directory, simply a
-   reboot after a `test` build, or the previous generation on the time
-   machine's *System* side.
-
-Good to know, and true for NixOS in general: three things a rebuild from the old
-config does *not* undo, because they are not part of a NixOS generation.
-
-- **User and group accounts** – see *Safety nets* above.
-- **Service data after a migration.** If the build brings a newer Paperless or
-  PostgreSQL, their database migrates with it. Rolling the config back does
-  not roll the data back.
-- **The EFI partition, if you change `boot.loader.*` itself** — swapping
-  systemd-boot for GRUB, a different `efiSysMountPoint`. Leave that section
-  alone and you are safe: systemd-boot keeps your older generations as boot
-  entries, so you can always pick one at startup.
-
-Everything else is ordinary NixOS: the build is atomic, and a generation you
-do not like is one reboot or one rebuild away.
+- **Import into a new directory** – `~/nico-test`, say; the original in
+  `/etc/nixos` or elsewhere is only read.
+- **Text mode or panel** – in text mode the imported files stay byte for byte
+  as they were and NiCo works like an editor. With the panel NiCo rewrites them
+  for the forms: your settings are kept, anything it does not recognise becomes
+  a Nix-Brick, comments go to the Nix-Brick `imported-notes`, formatting outside
+  Nix-Brix is not kept. A file can go from text mode to the panel later; NiCo
+  shows what would change first.
+- **Rebuild mode `test`** under *More options* activates the new system without
+  touching the boot menu – handy for a first build from NiCo.
 
 ### From source
 
@@ -265,35 +308,37 @@ nix run github:DSpayreR6/nico/dev --refresh
 ```
 
 Use it to try a fix before it is released, or when a bug report asks you to.
-It is not meant for everyday use — it may change or break at any time, and the
+It changes often and has not been through the release checks yet; the
 `--refresh` is needed because Nix otherwise serves a cached copy of the branch.
 
 ---
 
 ## Status
 
-Suitable for maintaining a personal NixOS configuration in daily use: editing
-it, building it, and bringing it back to an earlier, checked state.
+Built for maintaining NixOS configurations in daily use: editing them,
+building them, and bringing them back to an earlier, checked state. Every step
+that changes files has a way back – a Git checkpoint, a ZIP backup or the
+previous file – and every build an earlier generation to return to.
 
-**In practice.** I have been maintaining my own multi-host configuration –
-desktop, laptop and a VM – with nothing but NiCo for about half a year,
-including moves from the unstable to the stable channel and back.
+**In practice.** My own multi-host configuration – desktop, laptop and a VM –
+has been maintained with nothing but NiCo since spring 2026, including moves
+from the unstable to the stable channel and back.
 
 **How it is tested:**
 
-- **Every change** runs through more than 100 headless test suites (Validator,
-  Git layer, import paths, write guards, the rebuild routes) and a roundtrip
-  over 18 real-world configurations from public repositories — imported
-  through the same paths the app uses, saved back, and checked by an
+- **Every change** runs through 170 headless test groups (Validator, Git
+  layer, import paths, write guards, the rebuild routes, NiCo Terminal) and a
+  roundtrip over 18 real-world configurations from public repositories —
+  imported through the same paths the app uses, saved back, and checked by an
   independent Nix parser that the files still parse, no setting was lost or
   duplicated and every comment is kept.
-- **Every release** additionally runs more than 50 browser tests and is tried in a
-  virtual machine: change a host, build, boot, restore an earlier checkpoint,
-  build again.
+- **Every release** additionally runs more than 70 browser tests and is used
+  on a second machine: update NiCo, change the config, build, restore an
+  earlier checkpoint, build again.
 - **Code reviews** by five different AI models, each finding recorded and
   worked through.
 
-**Known limits:**
+**Limits by design:**
 
 - The panel covers the options NiCo knows; everything else lives in Nix-Brix
   or in text mode.
@@ -303,9 +348,6 @@ including moves from the unstable to the stable channel and back.
   (see the help on making it panel-ready).
 - NiCo runs on NixOS and edits the config of the machine it runs on and its
   sibling hosts; it does not deploy to remote machines.
-- A config that builds can still lock you out – a wrong password, a missing
-  user in a group you need. The way back is the previous generation in the
-  boot menu (or *Use this generation* in the time machine).
 
 Contributions, bug reports, and feedback are welcome.
 

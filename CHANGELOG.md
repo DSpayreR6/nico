@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New Features
+
+- **NiCo Terminal** – NiCo without a browser: the same config, forms, text mode, Validator, rebuild, time machine and Git in a terminal, over SSH or on the Linux console (`nico-terminal`, or `nix run github:DSpayreR6/nico#nico-terminal`)
+- Started where no browser can open, `nico` switches to NiCo Terminal by itself after a key press
+
 ### Bug Fixes
 
 - Validator: "Host … cannot be checked here" appears once per run instead of once per check that reads this machine
