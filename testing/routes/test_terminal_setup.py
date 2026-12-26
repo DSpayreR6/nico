@@ -54,6 +54,13 @@ def name(app):
 async def browse_to(p, app, path):
     """In the folder window: step by step down to `path`."""
     scr = app.screen
+    while True:                     # up to /
+        ol = scr.query_one("#db-list", OptionList)
+        if not ol.option_count or ol.get_option_at_index(0).id != "..":
+            break
+        ol.highlighted = 0
+        ol.action_select()
+        await p.pause(0.15)
     for part in pathlib.Path(path).parts[1:]:
         ol = scr.query_one("#db-list", OptionList)
         idx = next(i for i in range(ol.option_count) if ol.get_option_at_index(i).id == "d:" + part)
@@ -126,6 +133,82 @@ async def run():
               and DE["cfgmgr.otherBadge"] in str(app.m("#title").render())
               and config_manager.get_nixos_config_dir() == str(two), name(app))
         check("eigene bleibt", config_manager.own_config_dir() == str(target))
+
+        async def add_other(path):
+            app._menu_choice("configs"); await p.pause(0.6)
+            await p.click("#add"); await p.pause(0.4)
+            await p.click("#ch-other"); await p.pause(0.5)
+            app.screen.query_one("#su-dir", Input).value = str(path)
+            await p.click("#go"); await p.pause(0.5)
+            await p.click("#ok"); await p.pause(1.5)
+
+        print("\nImport aus einer ZIP-Sicherung")
+        import zipfile
+        zdir = tmp / "zips"
+        zdir.mkdir()
+        zp = zdir / "sicherung.zip"
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("configuration.nix", generator.generate_configuration_nix(
+                {"hostname": "auszip", "username": "nico"}))
+        try:
+            await add_other(tmp / "zipcfg")
+            await p.click("#src-zip"); await p.pause(0.6)
+            check("Dateiauswahl", name(app) == "ZipPicker", name(app))
+            await browse_to(p, app, str(zdir))
+            ol = app.screen.query_one("#db-list", OptionList)
+            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            check("ZIP in der Liste", "f:sicherung.zip" in ids, ids)
+            ol.highlighted = ids.index("f:sicherung.zip"); ol.action_select()
+            await p.pause(1.0)
+            check("gefunden: importieren?", name(app) == "Dialog" and "configuration.nix" in texts(app.screen),
+                  name(app))
+            await p.click("#ok"); await p.pause(0.4)
+            await p.click("#m-r"); await p.pause(2.0)
+            if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+                await p.click("#ok"); await p.pause(2.0)
+            check("aus der ZIP importiert", "auszip" in (tmp / "zipcfg" / "configuration.nix").read_text()
+                  and app.screen is app.screen_stack[0], name(app))
+        finally:
+            pass
+
+        print("\nImport aus einem Repository")
+        bare = tmp / "bare.git"
+        seed = tmp / "seed"
+        seed.mkdir()
+        (seed / "configuration.nix").write_text(generator.generate_configuration_nix(
+            {"hostname": "ausrepo", "username": "nico"}), encoding="utf-8")
+        for cmd in (["init", "-q", "--bare", "-b", "main", str(bare)], ):
+            subprocess.run(["git", *cmd], check=True)
+        for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "x"],
+                    ["push", "-q", str(bare), "main"]):
+            subprocess.run(["git", *cmd], cwd=seed, check=True)
+        await add_other(tmp / "gitcfg")
+        await p.click("#src-git"); await p.pause(0.6)
+        check("Adressfenster", name(app) == "GitImportAddress", name(app))
+        scr = app.screen
+        scr.query_one("#ra-user", Input).value = "a@b.de"
+        scr.query_one("#ra-repo", Input).value = "cfg"
+        await p.pause(0.2)
+        await p.click("#ok"); await p.pause(0.6)
+        check("@ im Benutzer: Hinweis", name(app) == "GitImportAddress"
+              and DE["git.setRemoteUserAt"] in texts(app.screen), name(app))
+        scr = app.screen
+        scr.query_one("#ra-platform").value = "custom"
+        await p.pause(0.2)
+        scr.query_one("#ra-url", Input).value = str(bare)
+        await p.pause(0.2)
+        check("Vorschau zeigt die Adresse", str(bare) in str(scr.query_one("#ra-preview").render()))
+        await p.click("#ok"); await p.pause(4.0)
+        if name(app) == "Dialog" and DE["import.backupYes"] in texts(app.screen, "Button"):
+            await p.click("#ok"); await p.pause(4.0)
+        for _ in range(4):
+            if name(app) == "Choice":
+                await p.click("#ch-cancel"); await p.pause(1.0)
+            elif name(app) == "Hygiene":      # the repository brings no .gitignore
+                check("danach die Startprüfungen", True)
+                await p.click("#later"); await p.pause(1.0)
+        check("aus dem Repository geholt", "ausrepo" in (tmp / "gitcfg" / "configuration.nix").read_text()
+              and app.screen is app.screen_stack[0], name(app))
 
 
 import asyncio  # noqa: E402

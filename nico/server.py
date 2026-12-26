@@ -684,7 +684,16 @@ def create_app(ui: str = "web") -> Flask:
         except PermissionError:
             dirs = []
         parent = str(p.parent) if p != p.parent else None
-        return jsonify({"path": str(p), "parent": parent, "dirs": dirs})
+        out = {"path": str(p), "parent": parent, "dirs": dirs}
+        # files=zip: the ZIP files too (NiCo Terminal's file picker; the
+        # browser has its own).
+        if request.args.get("files") == "zip":
+            try:
+                out["files"] = sorted(e.name for e in p.iterdir()
+                                      if e.is_file() and e.name.lower().endswith(".zip"))
+            except PermissionError:
+                out["files"] = []
+        return jsonify(out)
 
     # ------------------------------------------------------------------- help
 

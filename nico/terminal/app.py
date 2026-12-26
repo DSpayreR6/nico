@@ -3148,6 +3148,162 @@ class ImportMode(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class Busy(ModalScreen[None]):
+    """core.js flow.busy: the window says what runs; no buttons."""
+
+    def __init__(self, title: str, text: str) -> None:
+        super().__init__()
+        self.t, self.text = title, text
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(self.t, classes="dialog-title")
+            yield Static(escape_markup(self.text), classes="dialog-body")
+
+
+class ZipPicker(DirBrowser):
+    """The browser's file picker for a ZIP: folders and .zip files; Enter
+    on a file takes it."""
+
+    def __init__(self, client, start: str, title: str) -> None:
+        super().__init__(client, start, title=title, ok=DE["dirbrowser.select"])
+        self.file = ""
+
+    def _load(self, path: str) -> None:
+        d = self.client.request("GET", "/api/fs/ls?files=zip&path=" + urllib.parse.quote(path))
+        if d.get("error"):
+            return
+        self.path, self.file = d["path"], ""
+        self.query_one("#db-path", Static).update(f"[b]{escape_markup(self.path)}[/b]")
+        ol = self.query_one("#db-list", OptionList)
+        ol.clear_options()
+        opts = ([Option("..", id="..")] if d.get("parent") else []) + \
+            [Option(n + "/", id="d:" + n) for n in d.get("dirs") or []] + \
+            [Option(n, id="f:" + n) for n in d.get("files") or []]
+        self.parent_path = d.get("parent")
+        ol.add_options(opts)
+        if opts:
+            ol.highlighted = 0
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        oid = event.option.id or ""
+        self.file = oid[2:] if oid.startswith("f:") else ""
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        oid = event.option.id or ""
+        if oid.startswith("f:"):
+            self.dismiss(self.path.rstrip("/") + "/" + oid[2:])
+        else:
+            super().on_option_list_option_selected(event)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ok" and self.file:
+            self.dismiss(self.path.rstrip("/") + "/" + self.file)
+        elif event.button.id != "ok":
+            self.dismiss(None)
+
+
+REPO_HOSTS = {"github": "github.com", "gitlab": "gitlab.com", "codeberg": "codeberg.org"}
+
+
+def normalize_repo_url(url: str) -> str:
+    """admin.js normalizeRepoUrl."""
+    u = (url or "").strip()
+    if re.search(r"\.git/?$", u):
+        return u.rstrip("/")
+    m = re.match(r"^https?://(github\.com|gitlab\.com|codeberg\.org)/([^/\s?#]+)/([^/\s?#]+)", u)
+    return f"git@{m[1]}:{m[2]}/{m[3]}.git" if m else u
+
+
+class RepoAddress(Vertical):
+    """admin.js repoAddressForm: platform, user and repository, or an own
+    address, with the address it builds shown below."""
+
+    def __init__(self, url: str = "", **kw) -> None:
+        super().__init__(**kw)
+        self.url = url
+
+    def compose(self) -> ComposeResult:
+        plat, user, repo, own = "github", "", "", ""
+        m = (re.match(r"^git@(github\.com|gitlab\.com|codeberg\.org):([^/]+)/(.+?)(?:\.git)?$", self.url)
+             or re.match(r"^https?://(github\.com|gitlab\.com|codeberg\.org)/([^/]+)/(.+?)(?:\.git)?$", self.url))
+        if m:
+            plat = next(k for k, v in REPO_HOSTS.items() if v == m[1])
+            user, repo = m[2], m[3]
+        elif self.url:
+            plat, own = "custom", self.url
+        yield Select([("GitHub", "github"), ("GitLab", "gitlab"), ("Codeberg", "codeberg"),
+                      (DE["git.setRemoteCustomOption"], "custom")], value=plat,
+                     allow_blank=False, id="ra-platform")
+        with Horizontal(id="ra-fields"):
+            yield Input(user, placeholder=DE["git.setRemoteUserPlaceholder"], id="ra-user")
+            yield Static(" / ", classes="ra-slash")
+            yield Input(repo, placeholder="nixos-config", id="ra-repo")
+        yield Input(own, placeholder="git@github.com:user/nixos-config.git", id="ra-url")
+        yield Static("", id="ra-preview")
+
+    def on_mount(self) -> None:
+        self.refresh_form()
+
+    def build(self) -> str:
+        plat = self.query_one("#ra-platform", Select).value
+        if plat == "custom":
+            return normalize_repo_url(self.query_one("#ra-url", Input).value)
+        user = self.query_one("#ra-user", Input).value.strip()
+        repo = self.query_one("#ra-repo", Input).value.strip()
+        return f"git@{REPO_HOSTS[plat]}:{user}/{repo}.git" if user and repo else ""
+
+    def user_has_at(self) -> bool:
+        return (self.query_one("#ra-platform", Select).value != "custom"
+                and "@" in self.query_one("#ra-user", Input).value)
+
+    def refresh_form(self) -> None:
+        custom = self.query_one("#ra-platform", Select).value == "custom"
+        self.query_one("#ra-fields").display = not custom
+        self.query_one("#ra-url").display = custom
+        self.query_one("#ra-preview", Static).update(f"[$text-muted]{escape_markup(self.build())}[/]")
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self.refresh_form()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        self.refresh_form()
+
+
+class GitImportAddress(ModalScreen[str | None]):
+    """save.js gitImportFlow, step 1: the address; the app checks it and
+    comes back with the error."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, url: str = "", error: str = "", failed: bool = False) -> None:
+        super().__init__()
+        self.url, self.error, self.failed = url, error, failed
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["import.gitTitle"], classes="dialog-title")
+            yield Static(escape_markup(DE["import.gitHint"]) +
+                         f"\n[$text-muted]{escape_markup(DE['git.sshHelpLink'])}: Hilfe 5.5 · "
+                         f"{escape_markup(DE['info.helpLink'])} Hilfe 5.6[/]", classes="dialog-body")
+            yield RepoAddress(self.url, id="gi-addr")
+            if self.error:
+                yield Static(f"[$error]{escape_markup(self.error)}[/]", id="gi-err")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["admin.zipCancel"], id="cancel")
+                yield Button(DE["git.setRemoteRetry" if self.failed else "import.gitCheckBtn"],
+                             id="ok", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "ok":
+            self.dismiss(None)
+            return
+        a = self.query_one(RepoAddress)
+        self.dismiss("@" if a.user_has_at() else a.build())
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class ImportSources(ModalScreen[str | None]):
     """The import overlay (setup.js showImportOverlay): where the config
     comes from, one row per way. /etc/nixos is read only after the click
@@ -4624,8 +4780,12 @@ class NicoTerminal(App):
     #su-row { height: 3; }
     #su-dir { width: 1fr; }
     #im-buttons { height: auto; }
-    #im-buttons Button { width: 100%; margin: 0 0 1 0; }
+    #im-buttons Button { width: 100%; margin: 0; }
     #db-list { height: 16; }
+    #gi-addr { height: auto; }
+    #ra-fields { height: 3; }
+    #ra-fields Input { width: 1fr; }
+    .ra-slash { width: 3; padding: 1 0; }
     .cm-own { padding: 0 1; }
     .cm-active .lg-what { text-style: bold; }
     #ab-box { width: 80; height: auto; border: round $panel-lighten-2; padding: 1 2; }
@@ -5107,10 +5267,10 @@ class NicoTerminal(App):
                 done = await self._import_etc()
             elif v == "dir":
                 done = await self._import_dir()
-            elif v in ("zip", "git"):
-                await self._ask(Dialog(DE["import.title"], "ZIP-Sicherung und Repository kommen "
-                                       "im Terminal als Nächstes. Bis dahin bitte im Browser.",
-                                       cancel=None))
+            elif v == "zip":
+                done = await self._import_zip()
+            elif v == "git":
+                done = await self._import_git()
             if done:
                 return
 
@@ -5124,6 +5284,148 @@ class NicoTerminal(App):
             text += "\n\n" + left_out_text(left)
         return bool(await self._ask(Dialog(DE["import.title"], text, ok=DE["import.backupYes"],
                                            cancel=DE["import.backupCancel"])))
+
+    async def _busy(self, title: str, text: str, fn, *args, **kw):
+        """A request in a thread while a window says what runs."""
+        import asyncio
+        scr = Busy(title, text)
+        self.push_screen(scr)
+        try:
+            return await asyncio.to_thread(fn, *args, **kw)
+        finally:
+            scr.dismiss()
+
+    async def _flow_failed(self, title: str, msg: str) -> None:
+        await self._ask(Dialog(title, f"[$error]{escape_markup(msg or DE['toast.error'])}[/]",
+                               ok=DE["dialog.close"], cancel=None))
+
+    async def _import_zip(self) -> bool:
+        """save.js _zipImportFlow, the file chosen in a picker."""
+        title = DE["admin.zipImport"]
+        path = await self._ask(ZipPicker(self.client, str(pathlib.Path.home()), title))
+        if not path:
+            return False
+        try:
+            # The file the user picked, read as the browser reads it; the
+            # server checks the ZIP.
+            raw = pathlib.Path(path).read_bytes()  # outside-config: user-picked source
+        except OSError:
+            await self._flow_failed(title, DE["toast.error"])
+            return False
+        name = pathlib.Path(path).name
+        d = await self._busy(title, DE["admin.zipChecking"], self.client.upload,
+                             "/api/import/zip/check", name, raw)
+
+        async def invalid(msg: str) -> bool:
+            v = await self._ask(Choice(title, f"[$error]{escape_markup(msg)}[/]",
+                                       [("cancel", DE["admin.zipCancel"]),
+                                        ("manual", DE["admin.zipFallbackBtn"])]))
+            return await self._import_dir() if v == "manual" else False
+        if d.get("error"):
+            return await invalid(t_err(d["error"]))
+        if not d.get("valid"):
+            return await invalid(DE["admin.zipInvalidHint"])
+        if not await self._ask(Dialog(title, escape_markup(tr("admin.zipConfirmText", d.get("found_file") or "")),
+                                      ok=DE["admin.zipConfirmYes"], cancel=DE["admin.zipCancel"])):
+            return False
+        mode = await self._ask(ImportMode())
+        if mode is None:
+            return False
+        confirmed = False
+        while True:
+            out = await self._busy(title, DE["admin.zipImporting"], self.client.upload,
+                                   "/api/import/zip/apply", name, raw,
+                                   {"confirmed": "true" if confirmed else "false", "edit_mode": mode})
+            if out.get("needs_backup_confirmation") and not confirmed:
+                if not await self._import_backup_ok(out.get("zip_name") or ""):
+                    return False
+                confirmed = True
+                continue
+            if out.get("error"):
+                await self._flow_failed(title, t_err(out["error"]))
+                return False
+            return await self._import_done(out)
+
+    async def _import_git(self) -> bool:
+        """save.js gitImportFlow: address and check, backup question,
+        clone - check - swap, then which host this machine is."""
+        c, title = self.client, DE["import.gitTitle"]
+        url, error, failed = "", "", False
+        while True:
+            v = await self._ask(GitImportAddress(url, error, failed))
+            if v is None:
+                return False
+            if v == "@":
+                error, failed = DE["git.setRemoteUserAt"], False
+                continue
+            if not v:
+                error = DE["git.remoteMissing"]
+                continue
+            url = v
+            check = await self._busy(title, DE["git.setRemoteChecking"], c.request,
+                                     "POST", "/api/import/git/check", {"url": url}, timeout=120)
+            if check.get("ok"):
+                break
+            failed = True
+            error = (tr("import.gitCheckFailed", DE[PUSH_ERR_MSGS.get(check["error_code"], "git.pushErr.UNKNOWN")])
+                     if check.get("error_code") else t_err(check.get("error")) or DE["toast.error"])
+        confirmed = False
+        if check.get("needs_backup"):
+            left = await self._left_list("/api/config/left-out?all=1&move=0")
+            if left is None:
+                return False
+            text = escape_markup(tr("import.gitBackupConfirm", check.get("zip_name") or ""))
+            if left:
+                text += "\n\n" + left_out_text(left)
+            if not await self._ask(Dialog(title, text, ok=DE["import.backupYes"], cancel=DE["admin.zipCancel"])):
+                return False
+            confirmed = True
+        accept = False
+        while True:
+            out = await self._busy(title, DE["import.gitCloning"], c.request, "POST",
+                                   "/api/import/git/apply",
+                                   {"url": url, "confirmed": confirmed, "accept_parse": accept}, timeout=600)
+            if out.get("needs_parse_confirmation"):
+                files = "\n".join(f"[b]{escape_markup(f.get('file') or '')}[/b]\n"
+                                  f"[$text-muted]{escape_markup(f.get('detail') or '')}[/]"
+                                  for f in out.get("files") or [])
+                if not await self._ask(Dialog(title, escape_markup(DE["import.gitParseAsk"]) + "\n\n" + files,
+                                              ok=DE["import.gitParseAnyway"], cancel=DE["admin.zipCancel"])):
+                    return False
+                accept = True
+                continue
+            break
+        if not out.get("success"):
+            if out.get("error") == "ERR_CLONE_FAILED":
+                msg = tr("import.gitCheckFailed", DE[PUSH_ERR_MSGS.get(out.get("error_code"), "git.pushErr.UNKNOWN")])
+            elif out.get("error") == "ERR_CLONE_SWAP":
+                msg = tr("import.gitSwapFailed", out.get("zip_name") or "")
+            else:
+                msg = t_err(out.get("error")) or DE["toast.error"]
+            await self._flow_failed(title, msg)
+            return False
+        c.request("POST", "/api/categorize")
+        hw = out.get("hardware")
+        if hw and hw.get("allowed") is False:
+            v = await self._ask(Choice(DE["hostRead.askTitle"], escape_markup(DE["import.gitAskHardware"]),
+                                       [("cancel", DE["dialog.cancel"]), ("once", DE["hostRead.once"]),
+                                        ("always", DE["hostRead.release"])]))
+            ok = False
+            if v == "once":
+                c.read_once.add("read_host_hardware")
+                ok = True
+            elif v == "always":
+                try:
+                    c.save_setting("machine", "read_host_hardware", True)
+                    ok = True
+                except ApiError:
+                    self.notify(DE["toast.error"], severity="error")
+            if ok:
+                hw = c.request("GET", "/api/hardware/check")
+        await self._hardware(hw)
+        self.notify(tr("import.gitSuccessBackup", out["zip_name"]) if out.get("zip_name")
+                    else DE["import.gitSuccess"])
+        return True
 
     async def _import_etc(self) -> bool:
         """setup.js applyImport."""

@@ -2,10 +2,13 @@
 
 No file is read or written here; every value goes through the NiCo server
 (runtime.Server), so the guards behind the routes apply as for the browser.
+The one exception is the browser's own: a ZIP the user picks is read by
+the caller and sent (upload).
 """
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -128,6 +131,37 @@ class Client:
         if self.read_once:
             headers["X-NiCo-Read-Once"] = ",".join(sorted(self.read_once))
         req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                return {"error": f"HTTP {e.code}"}
+        except (OSError, urllib.error.URLError):
+            return {"error": "ERR_NO_SERVER"}
+
+    def upload(self, path: str, name: str, raw: bytes, fields: dict | None = None,
+               timeout: float = 300) -> dict:
+        """A file as the browser's FormData sends it ("file" plus fields);
+        the bytes come from the caller, as the browser reads the chosen
+        file."""
+        boundary = "nico" + os.urandom(12).hex()
+        parts = []
+        for k, v in (fields or {}).items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                         .encode("utf-8"))
+        safe = name.replace('"', "_").replace("\r", "_").replace("\n", "_")
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{safe}"\r\n'
+                     f"Content-Type: application/zip\r\n\r\n".encode("utf-8") + raw + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+        headers = {"X-CSRF-Token": self.token,
+                   "Content-Type": f"multipart/form-data; boundary={boundary}"}
+        if self.read_once:
+            headers["X-NiCo-Read-Once"] = ",".join(sorted(self.read_once))
+        req = urllib.request.Request(self.base + path, data=b"".join(parts), method="POST",
                                      headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
