@@ -231,6 +231,86 @@ async def panel():
         check("Stand von außen vorher im Sicherungspunkt", "backup before overwriting" in log, log)
 asyncio.run(panel())
 
+print("\n6c. Panel: Host-Dateien und andere Dateien (F3)")
+config_manager.save_host_config(str(cfg), "t2", {"hostname": "t2", "state_version": "26.05"})
+(cfg / "modules").mkdir(exist_ok=True)
+(cfg / "modules" / "extra.nix").write_text("{ ... }: {\n  # nur ein Modul\n}\n", encoding="utf-8")
+subprocess.run(["git", "add", "-A"], cwd=cfg, capture_output=True)
+subprocess.run(["git", "commit", "-qm", "Host t2"], cwd=cfg, capture_output=True)
+HOST = cfg / "hosts" / "t2" / "default.nix"
+
+async def hosts():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 40)) as p:
+        await p.pause(0.5)
+        picker = app.query_one("#file-picker")
+        def leaf(path):
+            def walk(n):
+                for c in n.children:
+                    if c.data == path:
+                        return c
+                    hit = walk(c)
+                    if hit:
+                        return hit
+            return walk(picker.root)
+        check("Dateiliste vom Server: Host-Datei da", leaf("hosts/t2/default.nix") is not None)
+        check("Kopfzeile nennt die geöffnete Datei", "configuration.nix" in str(app.query_one("#title").render()))
+        co_before, host_before = CO.read_text(encoding="utf-8"), HOST.read_text(encoding="utf-8")
+        app.open_picker(); await p.pause(0.2)
+        picker.select_node(leaf("hosts/t2/default.nix")); await p.pause(0.6)
+        check("Host-Datei geöffnet", app.current_file == "hosts/t2/default.nix", app.current_file)
+        check("Hostname aus der Host-Datei", app.values.get("hostname") == "t2", app.values.get("hostname"))
+        tree = app.query_one("#chapters")
+        node = next(n for n in tree.root.children if str(n.label) == "System").children[0]
+        tree.select_node(node); await p.pause(0.5)
+        app.query_one("#f-hostname").value = "t2neu"; await p.pause(0.3)
+        check("Vorschau der Host-Datei", 'networking.hostName = "t2neu"' in app.code_text)
+        app.open_picker(); await p.pause(0.2)
+        picker.select_node(leaf("configuration.nix")); await p.pause(0.4)
+        check("ungespeichert: kein Dateiwechsel", app.current_file == "hosts/t2/default.nix",
+              app.current_file)
+        app.close_picker(); await p.pause(0.1)
+        await p.press("f2"); await p.pause(0.3)
+        await p.click("#ok"); await p.pause(0.6)
+        import difflib
+        diff = [l for l in difflib.unified_diff(host_before.splitlines(),
+                HOST.read_text(encoding="utf-8").splitlines(), lineterm="", n=0)
+                if l[:1] in "+-" and not l.startswith(("+++", "---")) and "nico-version" not in l]
+        check("F2 schreibt genau die Hostname-Zeile der Host-Datei",
+              diff == ['-  networking.hostName = "t2";', '+  networking.hostName = "t2neu";'], diff)
+        check("configuration.nix unberührt", CO.read_text(encoding="utf-8") == co_before)
+        app.open_picker(); await p.pause(0.2)
+        picker.select_node(leaf("modules/extra.nix")); await p.pause(0.5)
+        check("andere Datei: Inhalt in der Code-Spalte", "# nur ein Modul" in app.code_text)
+        tree.select_node(node); await p.pause(0.4)
+        txt = " ".join(str(w.render()) for w in app.query("#fields Static"))
+        check("andere Datei: keine Felder, Hinweis", "keine Panel-Felder" in txt
+              and not list(app.query("#fields Input")), txt[:80])
+
+        # stateVersion hint as in the web (form.js): a flake with two hosts
+        # or more - answered here by a stand-in for the route.
+        real_svh = client.state_version_hosts
+        client.state_version_hosts = lambda: {"per_host": True, "base": "", "hosts": [
+            {"host": "t2", "value": "26.05", "file": "hosts/t2/default.nix"},
+            {"host": "t3", "value": "", "file": ""}]}
+        try:
+            hint = lambda: " ".join(str(w.render()) for w in app.query("#state-version-hint"))
+            app.open_picker(); await p.pause(0.2)
+            picker.select_node(leaf("configuration.nix")); await p.pause(0.5)
+            tree.select_node(node); await p.pause(0.4)
+            check("Basis-Config: Hinweis „gehört in die Host-Dateien“ mit beiden Gruppen",
+                  "Host-Dateien" in hint() and "t2 26.05" in hint() and "t3" in hint(), hint())
+            app.open_picker(); await p.pause(0.2)
+            picker.select_node(leaf("hosts/t2/default.nix")); await p.pause(0.5)
+            tree.select_node(node); await p.pause(0.4)
+            check("Host-Datei: „Gilt nur für den Host t2.“", "Gilt nur für den Host t2." in hint(), hint())
+            client.state_version_hosts = lambda: {"per_host": False, "hosts": []}
+            tree.select_node(node); await p.pause(0.4)
+            check("ein Host oder kein Flake: kein Hinweis", not hint(), hint())
+        finally:
+            client.state_version_hosts = real_svh
+asyncio.run(hosts())
+
 print("\n7. Beenden")
 server.stop()
 check("abgemeldet", instance.read() is None, instance.read())

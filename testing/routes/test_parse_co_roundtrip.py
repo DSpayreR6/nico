@@ -13,6 +13,9 @@ Geprüft mit allen von NiCo geschriebenen Test-Configs
 (testing/configs/*/result mit configuration.nix):
   1. jede Antwort enthält jedes Feld des leeren Formulars
   2. zurückgeschickt: Erfolg, keine .nix-Datei ändert sich (Byte für Byte)
+  3. dasselbe für jede Host-Datei (hosts/<name>/default.nix über
+     /api/host/<name>/config, der Host-Modus des Webs; 8 Dateien,
+     NiCo Terminal Schritt 5)
 
 Die Profile von make_test_config.py fehlen absichtlich: zwei davon haben eine
 Hardware-Datei ohne Einbindung, die NiCo beim Schreiben ergänzt – im Web
@@ -79,6 +82,20 @@ for src in configs:
     now = [p for p in cfg.rglob("*.nix") if ".git" not in p.parts]
     changed = sorted(str(p.relative_to(cfg)) for p in now if before.get(p) != p.read_bytes())
     check("keine .nix-Datei geändert", not changed, changed)
+
+    hosts_dir = config_manager.load_config_settings(str(cfg)).get("hosts_dir", "hosts")
+    for f in sorted((cfg / hosts_dir).glob("*/default.nix")) if (cfg / hosts_dir).is_dir() else []:
+        rel, host = str(f.relative_to(cfg)), f.parent.name
+        before = {p: p.read_bytes() for p in cfg.rglob("*.nix") if ".git" not in p.parts}
+        d = c.get(f"/api/parse/co?path={rel}", headers=h).get_json() or {}
+        r = c.post(f"/api/host/{host}/config", headers=h,
+                   json={**d, "_co_ready": True, "_co_path": rel})
+        res = r.get_json() or {}
+        changed = sorted(str(p.relative_to(cfg)) for p in cfg.rglob("*.nix")
+                         if ".git" not in p.parts and before.get(p) != p.read_bytes())
+        check(f"{rel}: zurückgeschickt, nichts geändert",
+              r.status_code == 200 and res.get("success") and not changed,
+              (r.status_code, res.get("error"), changed))
 
 print("\n" + ("ALLE PRÜFUNGEN BESTANDEN" if not fails else f"FEHLGESCHLAGEN: {len(fails)}"))
 sys.exit(1 if fails else 0)

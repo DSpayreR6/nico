@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import tomllib
 
 from rich.syntax import Syntax
@@ -131,7 +132,9 @@ FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f 
 # server (/api/parse/co, a complete form since 2026-12-26), changes go back
 # with it as a whole (/api/config) - the web form's way, its guards included.
 REAL_FIELDS = ("hostname", "state_version", "nix_args")
-REAL_FILE = "configuration.nix"
+REAL_FILE = "configuration.nix"     # opened first
+NO_FORM = ("Diese Datei hat keine Panel-Felder – F3: configuration.nix oder "
+           "die default.nix eines Hosts wählen. Rechts steht ihr Inhalt.")
 
 FILES = [  # a config of realistic size, to see how the picker copes
     "configuration.nix", "flake.nix", "flake.lock",
@@ -816,6 +819,7 @@ class NicoTerminal(App):
     .set-label { width: 52; padding: 1 1 0 0; }
     .field-row Input, .field-row Select { width: 1fr; }
     .sub-title { color: $accent; text-style: bold; padding: 0 0 1 0; }
+    .field-hint { color: $warning; padding: 0 0 1 18; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
     Switch > .switch--slider { color: $error; background: $error 15%; }
     Switch.-on > .switch--slider { color: $success; background: $success 15%; }
@@ -869,6 +873,8 @@ class NicoTerminal(App):
         self.current_key: str | None = None   # field with the cursor
         self.form: dict | None = None   # the file's complete form (client only)
         self.code_text = ""             # what the code column shows (client only)
+        self.root = "~/.nixos-config"   # config directory (from the server)
+        self.hosts_dir = "hosts"        # config.json hosts_dir (from the server)
 
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
@@ -931,24 +937,88 @@ class NicoTerminal(App):
         self._refresh_code()
         self._layout()
         if self.client is not None:
-            self._load_form()
+            self._load_files()
+            self._open_file(REAL_FILE)
 
-    # ── The real form (step 5)
-    def _load_form(self) -> None:
-        """Read the file's form from the server: real fields, base, code."""
+    # ── Real files and forms (step 5)
+    def _load_files(self) -> None:
+        """The file tree of the config, as the web shows it (/api/files)."""
         try:
-            form = self.client.parse_form(REAL_FILE)
+            res = self.client.files()
+            self.hosts_dir = self.client.settings("config").get("hosts_dir") or "hosts"
         except ApiError as err:
-            self._info(f"[$error]✗ {REAL_FILE} nicht gelesen:[/] {err.code}")
+            self._info(f"[$error]✗ Dateien nicht gelesen:[/] {err.code}")
+            return
+        home = str(pathlib.Path.home())
+        root = res.get("root", "")
+        self.root = "~" + root[len(home):] if root.startswith(home) else root
+        picker = self.m("#file-picker", FilePicker)
+        picker.clear()
+
+        def add(node, entries):
+            for e in entries:
+                if e.get("type") == "dir":
+                    add(node.add(e["name"] + "/", data=None), e.get("children", []))
+                else:
+                    node.add_leaf(e["name"], data=e["path"])
+        add(picker.root, res.get("tree", []))
+        self._refresh_title()
+
+    def _host_of(self, path: str) -> str | None:
+        """The host whose default.nix this is (the web's host mode), or None."""
+        m = re.fullmatch(re.escape(self.hosts_dir.strip("/")) + r"/([^/]+)/default\.nix", path)
+        return m.group(1) if m else None
+
+    def _has_form(self, path: str) -> bool:
+        return path == REAL_FILE or self._host_of(path) is not None
+
+    def _open_file(self, path: str) -> None:
+        """Open a file: with panel fields its form, otherwise its content."""
+        self.current_file = path
+        self.form = None
+        if self._has_form(path):
+            self._load_form()
+        else:
+            try:
+                self.code_text = self.client.read_file(path)
+            except ApiError as err:
+                self.code_text = f"# {path}: {err.code}\n"
+        self._refresh_code()
+        self._refresh_title()
+
+    def _load_form(self) -> None:
+        """Read the open file's form from the server: real fields, base, code."""
+        path = self.current_file
+        try:
+            form = self.client.parse_form(path)
+        except ApiError as err:
+            self._info(f"[$error]✗ {path} nicht gelesen:[/] {err.code}")
             return
         if form.get("error"):
-            self._info(f"[$error]✗ {REAL_FILE}:[/] {form['error']}")
+            self._info(f"[$error]✗ {path}:[/] {form['error']}")
             return
         self.form = form
         for key in REAL_FIELDS:
             self.saved[key] = self.values[key] = form.get(key, "")
         self._preview()
         self._refresh_title()
+
+    def _state_version_hint(self) -> str:
+        """The web's hint under stateVersion (form.js updateStateVersionHint):
+        in a flake with two hosts or more the value belongs in the host files."""
+        try:
+            data = self.client.state_version_hosts()
+        except ApiError:
+            return ""
+        if not data.get("per_host"):
+            return ""
+        host = self._host_of(self.current_file)
+        if host:
+            return DE["field.stateVersionHostOwn"].replace("{0}", host)
+        hosts = data.get("hosts") or []
+        with_value = ", ".join(f"{h['host']} {h['value']}" for h in hosts if h.get("value")) or "–"
+        without = ", ".join(h["host"] for h in hosts if not h.get("value")) or "–"
+        return DE["field.stateVersionPerHost"].replace("{0}", with_value).replace("{1}", without)
 
     def _real_changes(self) -> dict:
         return {k: self.values[k] for k in REAL_FIELDS if self.values[k] != self.saved[k]}
@@ -959,7 +1029,7 @@ class NicoTerminal(App):
             return
         form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS}}
         try:
-            self.code_text = self.client.preview(form, REAL_FILE)
+            self.code_text = self.client.preview(form, self.current_file)
         except ApiError as err:
             self._info(f"[$error]✗ Vorschau:[/] {err.code}")
             return
@@ -1013,13 +1083,18 @@ class NicoTerminal(App):
             return
         self.m("#title", Static).update(
             f"[b {LOGO}]▌NiCo[/] [b]NixOS Configurator[/] [$text-muted]· Terminal · Vorschau – echt: ◆ Kapitel System, Einstellungen (F6)[/]"
-            f"   [$foreground]~/.nixos-config · Host nix-desktop[/]{mark}")
+            f"   [$foreground]{self.root} · {self.current_file}[/]{mark}")
 
     def _info(self, text: str) -> None:
         self.m("#info", Static).update("ⓘ " + text)
 
     def _refresh_code(self) -> None:
-        if self.current_file != "configuration.nix":
+        if self.client is not None:
+            code = self.code_text
+            mark = FIELD_CODE.get(self.current_key or "") if self.form is not None else None
+            lines = {n for n, line in enumerate(code.splitlines(), 1)
+                     if mark and mark in line}
+        elif self.current_file != "configuration.nix":
             code = f"# {self.current_file}\n# (im Entwurf nur configuration.nix mit Inhalt)\n"
             lines: set[int] = set()
         else:
@@ -1123,16 +1198,28 @@ class NicoTerminal(App):
     # ── Chapters → fields
     async def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
         if event.control.id == "file-picker":
-            if event.node.data:          # a file, not a folder
+            if not event.node.data:      # a folder
+                return
+            if self.client is not None:
+                if event.node.data != self.current_file and self._real_changes():
+                    self.notify("Erst speichern (F2) oder verwerfen (F7) – dann "
+                                "eine andere Datei.", severity="warning")
+                    return
+                await self._clear_fields()
+                self._open_file(event.node.data)
+            else:
                 self.current_file = event.node.data
                 self._refresh_code()
-                self.close_picker()
+            self.close_picker()
             return
         if event.control.id != "chapters" or not event.node.data:
             return            # a chapter: Enter only expands it
         chapter, sub = event.node.data.split("/", 1)
         box = self.m("#fields", FieldBox)
         await box.remove_children()
+        if self.client is not None and self.form is None:
+            await box.mount(Static(NO_FORM, classes="placeholder"))
+            return
         widgets = [Label(f"{chapter} › {sub}", classes="sub-title")]
         for key, label, kind, _default, _info, options in SECTIONS[chapter][sub]:
             val = self.values[key]
@@ -1147,8 +1234,13 @@ class NicoTerminal(App):
                 label = f"[$accent]◆[/] {label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
                                       classes="field-row"))
+            if key == "state_version" and self.form is not None:
+                hint = self._state_version_hint()
+                if hint:
+                    widgets.append(Static(hint, classes="field-hint", id="state-version-hint"))
         await box.mount_all(widgets)
-        self.current_file = "configuration.nix"
+        if self.client is None:
+            self.current_file = "configuration.nix"
         self.editing = True
         self._go("fields")
 
@@ -1187,7 +1279,8 @@ class NicoTerminal(App):
         self._changed(event.switch.id, event.value)
 
     def on_descendant_focus(self, event) -> None:
-        if event.widget.screen is not self.screen_stack[0]:
+        # A field focused while its rubric is rebuilt may already be gone.
+        if not event.widget.is_attached or event.widget.screen is not self.screen_stack[0]:
             return
         node, pane = event.widget, None
         while node is not None and pane is None:
@@ -1310,13 +1403,14 @@ class NicoTerminal(App):
         """F2 with real changes: the whole form back to the server, as the
         web form saves (save.js). Changed outside meanwhile: ask."""
         form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS}}
+        path = self.current_file
         try:
-            self.client.save_form(form, REAL_FILE, overwrite=overwrite)
+            self.client.save_form(form, path, host=self._host_of(path), overwrite=overwrite)
         except ApiError as err:
             if err.code == "ERR_CHANGED_OUTSIDE":
                 self.push_screen(Dialog(
                     "Von außen geändert",
-                    f"{REAL_FILE} wurde seit dem Einlesen außerhalb von NiCo "
+                    f"{path} wurde seit dem Einlesen außerhalb von NiCo "
                     "geändert.\n\nÜberschreiben: der Stand von außen kommt "
                     "vorher in einen Sicherungspunkt, dann wird geschrieben.\n"
                     "Abbrechen: nichts wird geschrieben; F7 lädt den Stand von "
@@ -1327,7 +1421,7 @@ class NicoTerminal(App):
             return
         self.saved = dict(self.values)
         self._load_form()      # fresh form and base: the file as written
-        self.notify(f"Gespeichert: {REAL_FILE}")
+        self.notify(f"Gespeichert: {path}")
 
     def action_discard(self) -> None:
         if not self._on_main():

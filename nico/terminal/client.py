@@ -61,6 +61,14 @@ class Client:
             return bool(res.get("ok")), res.get("error_code") or ""
         return False, "ERR_UNKNOWN_CHECK"
 
+    # ── Files of the config (the web's file tree, sidebar.js)
+    def files(self) -> dict:
+        """{tree: [{name, type: dir|file, path, children|file_type}], root}"""
+        return self._call("GET", "/api/files")
+
+    def read_file(self, path: str) -> str:
+        return self._call("GET", f"/api/file?path={urllib.parse.quote(path)}").get("content", "")
+
     # ── Panel form of a file (the routes of the web form, form.js / save.js)
     def parse_form(self, path: str) -> dict:
         """The complete form of a file, with its base (_base) for the
@@ -73,19 +81,26 @@ class Client:
         body["_path"] = path
         return self._call("POST", "/api/preview", body).get("configuration_nix", "")
 
-    def save_form(self, form: dict, path: str, overwrite: bool = False) -> str:
-        """Write the form; returns the new base. ERR_CHANGED_OUTSIDE (409)
-        when the file changed outside since it was read - overwrite=True is
-        the user's answer, the server keeps the outside state in a
-        checkpoint first."""
+    def save_form(self, form: dict, path: str, host: str | None = None,
+                  overwrite: bool = False) -> str:
+        """Write the form; returns the new base. host: the file is that
+        host's default.nix (the web's host mode, its own route).
+        ERR_CHANGED_OUTSIDE (409) when the file changed outside since it was
+        read - overwrite=True is the user's answer, the server keeps the
+        outside state in a checkpoint first."""
         body = dict(form)
         body.update({"_co_ready": True, "_co_path": path})
         if overwrite:
             body["_overwrite"] = True
-        res = self._call("POST", "/api/config", body)
+        url = (f"/api/host/{urllib.parse.quote(host)}/config" if host else "/api/config")
+        res = self._call("POST", url, body)
         if not res.get("success"):
             raise ApiError(res.get("error") or "ERR_SAVE")
         return res.get("_base") or ""
+
+    def state_version_hosts(self) -> dict:
+        """Where system.stateVersion stands, per host (form.js hint)."""
+        return self._call("GET", "/api/state-version/hosts")
 
     # ── Named conditions of settings_spec.py (show_if) that need the server
     def has_remote(self) -> bool:
