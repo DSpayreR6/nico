@@ -82,7 +82,45 @@ class Client:
             "files": [{"path": path, "content": content, "base": base}],
             "overwrite": overwrite, "force": force})
 
-    def request(self, method: str, path: str, body: dict | None = None) -> dict:
+    def events(self, from_index: int = 0):
+        """/api/rebuild/stream (the browser's EventSource): yields each
+        event as a dict until eof. A dropped connection is taken up again
+        after the last event seen, as EventSource does with Last-Event-ID."""
+        last = from_index - 1
+        tries = 0
+        while True:
+            url = (f"{self.base}/api/rebuild/stream?token={urllib.parse.quote(self.token)}"
+                   f"&from={last + 1}")
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r:
+                    tries = 0
+                    data, eid = [], None
+                    for raw in r:
+                        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                        if line.startswith("id:"):
+                            eid = line[3:].strip()
+                        elif line.startswith("data:"):
+                            data.append(line[5:].lstrip())
+                        elif line == "" and data:
+                            try:
+                                ev = json.loads("\n".join(data))
+                            except ValueError:
+                                ev = {}
+                            data = []
+                            if eid is not None and eid.isdigit():
+                                last = int(eid)
+                            eid = None
+                            yield ev
+                            if ev.get("type") == "eof":
+                                return
+            except (OSError, urllib.error.URLError):
+                tries += 1
+                if tries > 3:
+                    yield {"type": "eof"}
+                    return
+
+    def request(self, method: str, path: str, body: dict | None = None,
+                timeout: float = 60) -> dict:
         """Any route; the JSON answer as it comes, refusals included (their
         extra fields - nested, detail, details - are what the web shows)."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -92,7 +130,7 @@ class Client:
         req = urllib.request.Request(self.base + path, data=data, method=method,
                                      headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as e:
             try:
@@ -101,6 +139,17 @@ class Client:
                 return {"error": f"HTTP {e.code}"}
         except (OSError, urllib.error.URLError):
             return {"error": "ERR_NO_SERVER"}
+
+    def text(self, path: str) -> tuple[int, str]:
+        """A GET whose answer is text (the rebuild log)."""
+        req = urllib.request.Request(self.base + path, headers={"X-CSRF-Token": self.token})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
+        except (OSError, urllib.error.URLError):
+            return 0, ""
 
     def get(self, path: str) -> dict:
         """A plain GET of one of the web's routes."""

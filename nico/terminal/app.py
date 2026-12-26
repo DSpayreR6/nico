@@ -25,6 +25,7 @@ import os
 import html.parser
 import pathlib
 import re
+import time
 import tomllib
 
 from rich.syntax import Syntax
@@ -959,6 +960,957 @@ class ValidationResults(ModalScreen[bool]):
     def action_cancel(self) -> None:
         self.dismiss(False)
 
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def log_line_class(line: str) -> str:
+    """rebuild.js _logLineClass: 'error', 'warning' or ''."""
+    plain = ANSI_RE.sub("", str(line))
+    if re.match(r"^\s*debug:", plain):
+        return ""
+    if re.search(r"(?:^|\s)error:", plain, re.I):
+        return "error"
+    if re.search(r"warning:", plain, re.I):
+        return "warning"
+    return ""
+
+
+def fmt_elapsed(sec: float) -> str:
+    """core.js fmtElapsed."""
+    s = max(0, int(sec))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def fmt_mb(n) -> str:
+    """rebuild.js _fmtBytes of the summary."""
+    if not n:
+        return "0 MB"
+    mb = n / (1024 * 1024)
+    return f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{max(1, round(mb))} MB"
+
+
+NIXERR_ARGS = {                                  # rebuild.js _NIXERR_ARGS
+    "syntax": [], "option_missing": ["option"], "option_type": ["option", "type"],
+    "option_conflict": ["option"], "option_undefined": ["option"],
+    "renamed": ["old", "new"], "removed": ["name"],
+    "undefined_variable": ["name"], "attr_missing": ["name"],
+    "pkg_unfree": ["pkg"], "pkg_insecure": ["pkg"], "pkg_broken": ["pkg"],
+    "pkg_platform": ["pkg"], "assertion": [], "path_missing": ["path"],
+    "not_in_git": ["path"], "build_failed": ["drv"], "hash_mismatch": ["drv"],
+    "download": [], "disk_full": [], "recursion": [], "channel_missing": ["name"],
+    "unknown": [],
+}
+
+
+def tr(key: str, *args) -> str:
+    """core.js t(): the text with {0}.. filled in."""
+    return t_or(key, key, *args)
+
+
+class Preparing(ModalScreen[None]):
+    """rebuild.js _rebuildPreparing: the current step with its seconds."""
+
+    def __init__(self, key: str = "rebuild.preparing.check") -> None:
+        super().__init__()
+        self.key, self.started = key, time.monotonic()
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static("", id="pr-status")
+
+    def on_mount(self) -> None:
+        self._tick()
+        self.set_interval(1, self._tick)
+
+    def step(self, key: str) -> None:
+        self.key, self.started = key, time.monotonic()
+        self._tick()
+
+    def _tick(self) -> None:
+        # Hidden again before its mount came round: nothing to show.
+        for w in self.query("#pr-status"):
+            w.update(tr(self.key, round(time.monotonic() - self.started)))
+
+
+class ForeignFiles(ModalScreen[bool]):
+    """git.js showForeignFilesDialog ('pending'): per file Aufnehmen /
+    Ausnehmen (preset) / Löschen; deleting asks once for all."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, files: list[str], client) -> None:
+        super().__init__()
+        self.files, self.client = files, client
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["git.foreign.title"], classes="dialog-title")
+            yield Static(DE["git.foreign.body"], classes="dialog-body")
+            with VerticalScroll(id="ff-list"):
+                for i, f in enumerate(self.files):
+                    with Horizontal(classes="ff-row"):
+                        yield Static(f, classes="ff-name")
+                        yield Select([(DE["git.foreign.include"], "in"),
+                                      (DE["git.foreign.exclude"], "out"),
+                                      (DE["git.foreign.delete"], "del")],
+                                     value="out", allow_blank=False, id=f"ff-{i}")
+            yield Static("", id="ff-err")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["git.foreign.cancel"], id="cancel")
+                yield Button(DE["git.foreign.apply"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#ff-err").display = False
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "ok":
+            self.dismiss(False)
+            return
+        ins, outs, dels = [], [], []
+        for i, f in enumerate(self.files):
+            v = self.query_one(f"#ff-{i}", Select).value
+            (ins if v == "in" else dels if v == "del" else outs).append(f)
+        if dels:
+            text = DE["git.foreign.deleteConfirm"].replace("{0}", str(len(dels))) \
+                .replace("{1}", ", ".join(dels))
+            self.app.push_screen(Dialog(DE["git.foreign.title"], text,
+                                        ok=DE["git.foreign.delete"]),
+                                 lambda ok: self._send(ins, outs, dels) if ok else None)
+            return
+        self._send(ins, outs, dels)
+
+    def _send(self, ins, outs, dels) -> None:
+        d = self.client.request("POST", "/api/git/foreign-decide",
+                                {"include": ins, "exclude": outs, "delete": dels})
+        if d.get("success"):
+            self.dismiss(True)
+            return
+        w = self.query_one("#ff-err", Static)
+        w.update(f"[$error]{escape_markup(t_err(d.get('error')) or DE['toast.error'])}[/]")
+        w.display = True
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
+class RebuildOptions(ModalScreen[dict | None]):
+    """rebuild.js _showRebuildOptions: the same switches, the same
+    remembered values, the same command line."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+    MODE_HINTS = {"switch": "rebuild.modeSwitchHint", "boot": "rebuild.modeBootHint",
+                  "test": "rebuild.modeTestHint"}
+
+    def __init__(self, client, host_info: dict, hostname: str | None, mode: str) -> None:
+        super().__init__()
+        self.client, self.hostname = client, hostname
+        self.is_flake = bool(host_info.get("flake_mode"))
+        self.mode = mode if mode in ("switch", "boot", "test") else "switch"
+        self.safe_hint = {"jobs": 1, "cores": 4, "cpus": 4, "measured": False}
+        self.inputs, self.modified = [], {}
+        try:
+            cfg = client.settings("config")
+            app = client.settings("machine")
+        except ApiError:
+            cfg, app = {}, {}
+        if self.is_flake:
+            inp = client.request("GET", "/api/rebuild/flake-inputs")
+            self.inputs = [n for n in inp.get("inputs") or [] if isinstance(n, str)]
+            self.modified = inp.get("modified") if isinstance(inp.get("modified"), dict) else {}
+        self.more_open = bool(app.get("rebuild_more_open"))
+        self.more_seen = self.more_open
+        self.d_safe = bool(app.get("rebuild_safe"))
+        if self.d_safe:
+            self._fetch_hint()
+        self.stored_jobs = app.get("rebuild_safe_jobs") if isinstance(app.get("rebuild_safe_jobs"), int) else None
+        self.stored_cores = app.get("rebuild_safe_cores") if isinstance(app.get("rebuild_safe_cores"), int) else None
+        self.d_flake = bool(cfg.get("flake_update_on_rebuild")) and self.is_flake
+        self.d_terminal = bool(app.get("rebuild_terminal")) and self.more_open
+        self.d_verbose = bool(app.get("rebuild_verbose")) and self.more_open
+        self.config_dir = (app.get("nixos_config_dir") or "").strip()
+
+    def _fetch_hint(self) -> None:
+        h = self.client.request("GET", "/api/rebuild/safe-suggest")
+        if isinstance(h.get("jobs"), int) and isinstance(h.get("cores"), int):
+            self.safe_hint = h
+        self.safe_hint["fetched"] = True
+
+    def _hint_text(self) -> str:
+        h = self.safe_hint
+        if h.get("measured"):
+            return tr("rebuild.safeHint", h["jobs"], h["cores"], round(h.get("available", 0) / 1024 ** 3))
+        return tr("rebuild.safeHintFallback", h["jobs"], h["cores"])
+
+    def _age(self, name: str) -> str:
+        ts = self.modified.get(name)
+        if not isinstance(ts, int):
+            return ""
+        days = max(0, int((time.time() - ts) // 86400))
+        if days == 0:
+            return DE["rebuild.ageToday"]
+        if days == 1:
+            return DE["rebuild.ageDay"]
+        if days < 14:
+            return tr("rebuild.ageDays", days)
+        if days < 60:
+            return tr("rebuild.ageWeeks", days // 7)
+        return tr("rebuild.ageMonths", days // 30)
+
+    def _row(self, label: str, sid: str, value: bool, disabled: bool = False):
+        row = Horizontal(Switch(value=value, id=sid, disabled=disabled),
+                         Static(label, classes="rbo-label"), classes="rbo-row")
+        return row
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide rbo"):
+            yield Label(DE["rebuild.optionsTitle"], classes="dialog-title")
+            with VerticalScroll(id="rbo-body"):
+                yield self._row(DE["rebuild.optFlakeUpdate"], "rbo-flake", self.d_flake,
+                                disabled=not self.is_flake)
+                if not self.is_flake:
+                    yield Static(DE["rebuild.optFlakeUpdateNoFlake"], classes="hint")
+                yield self._row(DE["rebuild.optSafeMode"], "rbo-safe", self.d_safe)
+                yield Static("", id="rbo-safe-line", classes="hint")
+                with Collapsible(title=DE["rebuild.moreOptions"], collapsed=not self.more_open,
+                                 id="rbo-more"):
+                    yield Label(DE["rebuild.optMode"])
+                    yield Select([(DE["rebuild.modeSwitch"], "switch"),
+                                  (DE["rebuild.modeBoot"], "boot"),
+                                  (DE["rebuild.modeTest"], "test")],
+                                 value=self.mode, allow_blank=False, id="rbo-mode")
+                    yield Static("", id="rbo-mode-hint", classes="hint")
+                    with Vertical(id="rbo-inputs", classes="rbo-sub"):
+                        yield Static(DE["rebuild.optInputs"])
+                        for i, n in enumerate(self.inputs):
+                            age = self._age(n)
+                            yield self._row(n + (f" · {age}" if age else ""), f"rbo-in-{i}", True)
+                        yield Static("", id="rbo-inputs-hint", classes="hint")
+                    with Vertical(id="rbo-safe-opts", classes="rbo-sub"):
+                        with Horizontal(classes="rbo-num"):
+                            yield Static(DE["rebuild.safeJobs"], classes="rbo-label")
+                            yield Input(str(self.stored_jobs) if self.stored_jobs else "",
+                                        placeholder=str(self.safe_hint["jobs"]), id="rbo-jobs",
+                                        type="integer")
+                        with Horizontal(classes="rbo-num"):
+                            yield Static(DE["rebuild.safeCores"], classes="rbo-label")
+                            yield Input(str(self.stored_cores) if self.stored_cores else "",
+                                        placeholder=str(self.safe_hint["cores"]), id="rbo-cores",
+                                        type="integer")
+                        yield Static(self._hint_text(), id="rbo-safe-hint", classes="hint")
+                        yield Static(DE["rebuild.safeReadsMem"], classes="hint")
+                    yield self._row(DE["rebuild.optVerbose"], "rbo-verbose", self.d_verbose)
+                    yield self._row(DE["rebuild.optTerminal"], "rbo-terminal", self.d_terminal)
+                    with Vertical(id="rbo-term-opts", classes="rbo-sub"):
+                        yield self._row(DE["rebuild.optShutdown"], "rbo-shutdown", False)
+                        yield self._row(DE["rebuild.optPushShutdown"], "rbo-pushshut", False)
+                    yield Static(DE["rebuild.cmdLabel"], classes="hint")
+                    with Horizontal(classes="rbo-cmdrow"):
+                        yield Static("", id="rbo-cmd")
+                        yield Button("⎘", id="rbo-copy", classes="small")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["unsaved.cancel"], id="cancel")
+                yield Button(DE["rebuild.optStart"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self._sync()
+        self.query_one("#rbo-body").styles.max_height = max(6, int(self.size.height * 0.8) - 9)
+
+    def _val(self, sid: str) -> bool:
+        return self.query_one(f"#{sid}", Switch).value
+
+    def _safe_value(self, sid: str) -> int | None:
+        raw = self.query_one(f"#{sid}", Input).value.strip()
+        if not raw:
+            return None
+        try:
+            n = round(float(raw))
+        except ValueError:
+            return None
+        return min(max(n, 1), self.safe_hint.get("cpus", 4))
+
+    def _picked(self) -> list[str]:
+        on = [n for i, n in enumerate(self.inputs) if self._val(f"rbo-in-{i}")]
+        return [] if len(on) == len(self.inputs) else on
+
+    def _none_picked(self) -> bool:
+        return self._val("rbo-flake") and bool(self.inputs) and not any(
+            self._val(f"rbo-in-{i}") for i in range(len(self.inputs)))
+
+    def _cmd(self) -> str:
+        """_buildCmd: what NiCo itself runs (routes/rebuild.py)."""
+        jobs = self._safe_value("rbo-jobs") or self.safe_hint["jobs"]
+        cores = self._safe_value("rbo-cores") or self.safe_hint["cores"]
+        safe = f" --max-jobs {jobs} --cores {cores}" if self._val("rbo-safe") else ""
+        d = self.config_dir or "."
+        if not self.is_flake:
+            conf = f"{self.config_dir}/configuration.nix" if self.config_dir else "configuration.nix"
+            return f"sudo nixos-rebuild {self.mode} -I nixos-config={conf}{safe}"
+        base = f"sudo nixos-rebuild {self.mode} --flake {d}#{self.hostname or 'hostname'}{safe}"
+        only = "".join(" " + n for n in self._picked())
+        return f"nix flake update --flake {d}{only} && {base}" if self._val("rbo-flake") else base
+
+    def _sync(self) -> None:
+        safe = self._val("rbo-safe")
+        jobs = self._safe_value("rbo-jobs") or self.safe_hint["jobs"]
+        cores = self._safe_value("rbo-cores") or self.safe_hint["cores"]
+        line = self.query_one("#rbo-safe-line", Static)
+        line.update(tr("rebuild.safeLine", jobs, cores))
+        line.display = safe
+        self.query_one("#rbo-safe-opts").display = safe
+        self.query_one("#rbo-mode-hint", Static).update(DE[self.MODE_HINTS[self.mode]])
+        self.query_one("#rbo-inputs").display = self._val("rbo-flake") and bool(self.inputs)
+        none = self._none_picked()
+        hint = DE["rebuild.inputsNone"] if none else \
+            DE["rebuild.inputsSome"] if self._picked() else DE["rebuild.inputsAll"]
+        self.query_one("#rbo-inputs-hint", Static).update(
+            f"[$error]{escape_markup(hint)}[/]" if none else escape_markup(hint))
+        self.query_one("#ok", Button).disabled = none
+        self.query_one("#rbo-term-opts").display = self._val("rbo-terminal")
+        self.query_one("#rbo-cmd", Static).update(escape_markup(self._cmd()))
+
+    def on_switch_changed(self, event: Switch.Changed) -> None:
+        sid = event.switch.id
+        if sid == "rbo-safe" and event.value and not self.safe_hint.get("fetched"):
+            self._fetch_hint()
+            self.query_one("#rbo-jobs", Input).placeholder = str(self.safe_hint["jobs"])
+            self.query_one("#rbo-cores", Input).placeholder = str(self.safe_hint["cores"])
+            self.query_one("#rbo-safe-hint", Static).update(self._hint_text())
+        if sid == "rbo-terminal" and not event.value:
+            for x in ("rbo-shutdown", "rbo-pushshut"):
+                self.query_one(f"#{x}", Switch).value = False
+        if sid == "rbo-shutdown" and event.value:
+            self.query_one("#rbo-pushshut", Switch).value = False
+        if sid == "rbo-pushshut" and event.value:
+            self.query_one("#rbo-shutdown", Switch).value = False
+        self._sync()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "rbo-mode":
+            self.mode = event.value
+            self._sync()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self._sync()
+
+    def on_collapsible_toggled(self, event) -> None:
+        # Remembered at once, also when the dialog is cancelled.
+        is_open = not event.collapsible.collapsed
+        if is_open:
+            self.more_seen = True
+        try:
+            self.client.save_setting("machine", "rebuild_more_open", is_open)
+        except ApiError:
+            pass
+
+    on_collapsible_expanded = on_collapsible_toggled
+    on_collapsible_collapsed = on_collapsible_toggled
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "rbo-copy":
+            self.app.copy_to_clipboard(self._cmd())
+            self.app.notify(DE["rebuild.cmdCopied"])
+            return
+        if bid != "ok":
+            self.dismiss(None)
+            return
+        if self._none_picked():
+            return
+        flake = self._val("rbo-flake")
+        body = {"rebuild_safe": self._val("rbo-safe"),
+                "rebuild_safe_jobs": self._safe_value("rbo-jobs"),
+                "rebuild_safe_cores": self._safe_value("rbo-cores")}
+        if self.more_seen:
+            body["rebuild_verbose"] = self._val("rbo-verbose")
+        self.client.request("PATCH", "/api/app/settings", body)
+        self.dismiss({
+            "mode": self.mode, "updateFlake": flake,
+            "updateInputs": self._picked() if flake else [],
+            "safeMode": self._val("rbo-safe"),
+            "safeJobs": self._safe_value("rbo-jobs") or self.safe_hint["jobs"],
+            "safeCores": self._safe_value("rbo-cores") or self.safe_hint["cores"],
+            "verbose": self._val("rbo-verbose"), "useTerminal": self._val("rbo-terminal"),
+            "shutdownAfter": self._val("rbo-shutdown"),
+            "pushShutdownAfter": self._val("rbo-pushshut")})
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class PrecheckWait(ModalScreen[None]):
+    """rebuild.js _rebuildPrecheck, the waiting part: seconds and Skip."""
+
+    def __init__(self, on_skip) -> None:
+        super().__init__()
+        self.on_skip, self.started = on_skip, time.monotonic()
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static("", id="pc-status")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["rebuild.precheck.skip"], id="skip")
+
+    def on_mount(self) -> None:
+        self._tick()
+        self.set_interval(1, self._tick)
+
+    def _tick(self) -> None:
+        self.query_one("#pc-status", Static).update(
+            tr("rebuild.precheck.running", round(time.monotonic() - self.started)))
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.button.disabled = True
+        self.on_skip()
+
+
+class HeavyPackages(ModalScreen[str | None]):
+    """rebuild.js _rebuildPrecheck, the question: 'safe', 'go' or None."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def __init__(self, heavy: list[dict], opts: dict) -> None:
+        super().__init__()
+        self.heavy, self.opts = heavy, opts
+
+    def compose(self) -> ComposeResult:
+        safe = self.opts.get("safeMode")
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["rebuild.precheck.heavyTitle"], classes="dialog-title")
+            yield Static(DE["rebuild.precheck.heavyBody"], classes="dialog-body")
+            with VerticalScroll(id="hv-list"):
+                yield Static("\n".join(f"• {h.get('name', '')} {h.get('version') or ''}"
+                                       for h in self.heavy))
+            yield Static(tr("rebuild.precheck.heavySafeOn", self.opts.get("safeJobs", "?"),
+                            self.opts.get("safeCores", "?")) if safe
+                         else DE["rebuild.precheck.heavyHint"], classes="hint")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["unsaved.cancel"], id="cancel")
+                yield Button(DE["rebuild.precheck.btnContinue" if safe
+                                else "rebuild.precheck.btnAnyway"], id="go",
+                             variant="primary" if safe else "default")
+                if not safe:
+                    yield Button(DE["rebuild.precheck.btnSafe"], id="safe", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None if event.button.id == "cancel" else event.button.id)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class SudoPrompt(ModalScreen[str | None]):
+    """sudo-overlay: the password, Enter = OK, Esc = cancel."""
+    BINDINGS = [Binding("escape", "cancel", "Abbrechen")]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Label(DE["sudo.title"], classes="dialog-title")
+            yield Static(DE["sudo.hint"], classes="dialog-body")
+            yield Input(password=True, id="sudo-pw")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["sudo.cancel"], id="cancel")
+                yield Button(DE["sudo.ok"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#sudo-pw", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(self.query_one("#sudo-pw", Input).value if event.button.id == "ok"
+                     else None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class RebuildRunning(ModalScreen[dict]):
+    """The build in the terminal (decision Martin 2026-12-26, a deliberate
+    difference to the web monitor): everything locked, at the bottom a
+    separator "Ausgabe NixOS-Rebuild" with the time and the monitor's
+    switches, below it the line nix is printing right now. Ends with the
+    'done' event (or a stand-in for error/eof), which the result window
+    shows."""
+    SPIN = ["|", "/", "-", "\\"]
+    BINDINGS = [Binding("m", "verbose", show=False), Binding("z", "summary", show=False),
+                Binding("h", "poweroff", show=False)]
+
+    def __init__(self, client, from_index: int = 0) -> None:
+        super().__init__()
+        self.client, self.from_index = client, from_index
+        self.start = time.time()
+        self.frame = 0
+        self.verbose = self.summary = self.poweroff = False
+        self.can_poweroff = False
+        self.result: dict = {}
+        self.first_error = ""
+        self.extra: list[dict] = []          # poweroff notes before 'done'
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="rr-box"):
+            yield Static("", id="rr-sep")
+            yield Static("", id="rr-keys")
+            yield Static("", id="rr-line")
+
+    def on_mount(self) -> None:
+        try:
+            a = self.client.settings("machine")
+            self.verbose = bool(a.get("rebuild_verbose"))
+            self.summary = a.get("rebuild_summary") is not False
+        except ApiError:
+            pass
+        st = self.client.request("GET", "/api/rebuild/status").get("job") or {}
+        if st.get("running") and st.get("started"):
+            self.start = st["started"]
+        self.can_poweroff = bool(st.get("running") and st.get("can_poweroff"))
+        self.poweroff = bool(st.get("poweroff_after"))
+        self._draw()
+        self.set_interval(0.12, self._spin)
+        self.run_worker(self._follow, thread=True)
+
+    def _spin(self) -> None:
+        self.frame += 1
+        self._draw_sep()
+
+    def _draw_sep(self) -> None:
+        w = max(20, self.size.width)
+        head = f" Ausgabe NixOS-Rebuild · {self.SPIN[self.frame % 4]} {fmt_elapsed(time.time() - self.start)} "
+        self.query_one("#rr-sep", Static).update("──" + head + "─" * max(0, w - len(head) - 2))
+
+    def _draw(self) -> None:
+        self._draw_sep()
+        on, off = "an", "aus"
+        keys = (f"[b]M[/b] {escape_markup(DE['rebuild.optVerbose'])}: {on if self.verbose else off}"
+                f"  ·  [b]Z[/b] {escape_markup(DE['rebuild.optSummary'])}: "
+                f"{on if self.summary else off}")
+        if self.can_poweroff:
+            keys += (f"  ·  [b]H[/b] {escape_markup(DE['poweroff.after'])}: "
+                     f"{on if self.poweroff else off}")
+        self.query_one("#rr-keys", Static).update(f"[$text-muted]{keys}[/]")
+
+    def _line(self, line: str) -> None:
+        plain = ANSI_RE.sub("", line).rstrip()
+        cls = log_line_class(line)
+        if cls == "error" and not self.first_error:
+            self.first_error = plain.strip()
+        color = {"error": "$error", "warning": "$warning"}.get(cls)
+        text = escape_markup(plain[: max(10, self.size.width - 1)])
+        self.query_one("#rr-line", Static).update(f"[{color}]{text}[/]" if color else text)
+
+    def _follow(self) -> None:
+        for ev in self.client.events(self.from_index):
+            kind = ev.get("type")
+            if kind == "output":
+                self.app.call_from_thread(self._line, ev.get("line", ""))
+            elif kind == "poweroff":
+                self.extra.append(ev)
+            elif kind == "done":
+                ev["first_error"] = self.first_error
+                ev["extra"] = self.extra
+                self.result = ev
+            elif kind == "error":
+                self.result = {"type": "error", "message": ev.get("message"),
+                               "extra": self.extra}
+                break
+            elif kind == "eof":
+                break
+        if not self.result:
+            self.result = {"type": "eof", "extra": self.extra}
+        self.app.call_from_thread(self.dismiss, self.result)
+
+    def _toggle(self, path: str, body: dict, attr: str) -> None:
+        on = not getattr(self, attr)
+        d = self.client.request("POST" if path.startswith("/api/rebuild") else "PATCH", path,
+                                {k: on for k in body})
+        if d.get("error"):
+            self.app.notify(DE["toast.error"], severity="error")
+            return
+        setattr(self, attr, on)
+        self._draw()
+
+    def action_verbose(self) -> None:
+        self._toggle("/api/rebuild/verbose", {"on": 1}, "verbose")
+
+    def action_summary(self) -> None:
+        self._toggle("/api/app/settings", {"rebuild_summary": 1}, "summary")
+
+    def action_poweroff(self) -> None:
+        if self.can_poweroff:
+            self._toggle("/api/rebuild/poweroff-after", {"on": 1}, "poweroff")
+
+
+class RebuildResult(ModalScreen[str | None]):
+    """The lower part of the web monitor after 'done' (attachRebuildMonitor):
+    result line, the boxes in the web's order, Log öffnen, the checkpoint
+    button. Returns 'validate' or ('open', file, line) wishes via .wish."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, app_, msg: dict) -> None:
+        super().__init__()
+        self.a, self.msg, self.wish = app_, msg, None
+        self.git = None
+
+    def compose(self) -> ComposeResult:
+        m = self.msg
+        kind = m.get("type")
+        with Vertical(classes="dialog wide rr-result"):
+            yield Label(DE["rebuild.title"], classes="dialog-title")
+            with VerticalScroll(id="rs-body"):
+                if kind == "error":
+                    text = t_err(m.get("message")) if m.get("message") else DE["rebuild.error"]
+                    yield Static(f"[$error]✖ {escape_markup(text)}[/]", id="rs-line")
+                elif kind == "eof":
+                    yield Static(f"[$error]{escape_markup(DE['rebuild.connectionError'])}[/]",
+                                 id="rs-line")
+                else:
+                    yield from self._done_parts()
+                for ev in m.get("extra") or []:
+                    color = "$success" if ev.get("ok") else "$warning"
+                    yield Static(f"[{color}]{escape_markup(tr(ev.get('message_key', ''), *(ev.get('params') or [])))}[/]",
+                                 classes="rs-box")
+                if self._failed():
+                    with Horizontal(classes="rs-actions"):
+                        yield Static(DE["rebuild.validateHint"], classes="hint")
+                        yield Button(DE["rebuild.validateBtn"], id="validate", classes="small")
+                yield Static("", id="rs-push-info", classes="hint")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["rebuild.openLog"], id="log")
+                yield Button(DE["rebuild.commitPush"], id="push")
+                yield Button(DE["rebuild.close"], id="close", variant="success")
+
+    def _failed(self) -> bool:
+        m = self.msg
+        return m.get("type") != "done" or (not m.get("success")
+                                            and not m.get("activated_with_warnings"))
+
+    def _done_parts(self):
+        m = self.msg
+        warn = not m.get("success") and bool(m.get("activated_with_warnings"))
+        if m.get("success"):
+            yield Static(f"[$success]✔ {escape_markup(DE['rebuild.success'])}[/]", id="rs-line")
+        elif warn:
+            yield Static(f"[$warning]⚠ {escape_markup(DE['rebuild.activatedWarn'])}[/]",
+                         id="rs-line")
+        else:
+            first = m.get("first_error") or ""
+            yield Static(f"[$error]✖ {escape_markup(DE['rebuild.failed'])}"
+                         + (f": {escape_markup(first[:80])}" if first else "") + "[/]",
+                         id="rs-line")
+        yield Static(DE["rebuild.restartHint"], classes="hint")
+        # The web inserts every box right after the result line, the later
+        # on top; here in that resulting order, top to bottom.
+        if m.get("changed_during"):
+            yield Static(DE["rebuild.changedDuring"], id="rs-changed", classes="rs-box")
+        if warn:
+            units = m.get("unrestarted_units") or []
+            rows = "\n".join(f"[b]{escape_markup(u)}[/b]" for u in units) or \
+                escape_markup(DE["rebuild.unrestartedNone"])
+            yield Static(f"[$warning]{escape_markup(tr('rebuild.unrestartedUnits', len(units)))}[/]\n"
+                         f"{rows}\n[$text-muted]{escape_markup(DE['rebuild.unrestartedHint'])}[/]",
+                         classes="rs-box")
+        units_named = warn and bool(m.get("unrestarted_units"))
+        if not m.get("success") and not units_named:
+            yield from self._explain(m.get("explain"))
+        lines = m.get("error_lines") or []
+        if lines and not (m.get("success") or units_named):
+            more = (f"\n[$text-muted]{escape_markup(tr('rebuild.errorLinesDropped', m['error_lines_dropped']))}[/]"
+                    if m.get("error_lines_dropped") else "")
+            yield Static(f"[$error]{escape_markup(tr('rebuild.errorLines', len(lines)))}[/]\n"
+                         f"{escape_markup(chr(10).join(lines))}{more}\n"
+                         f"[$text-muted]{escape_markup(DE['rebuild.errorLinesHint'])}[/]",
+                         classes="rs-box")
+        fu = m.get("failed_units") or []
+        if fu:
+            rows = []
+            for u in fu:
+                desc = f" – {escape_markup(u['description'])}" if u.get("description") else ""
+                rows.append(f"[b]{escape_markup(u.get('unit', ''))}[/b]{desc}"
+                            + (f"\n  {escape_markup(u['journal'].strip())}" if (u.get("journal") or "").strip() else ""))
+            yield Static(f"[$error]{escape_markup(tr('rebuild.failedUnits', len(fu)))}[/]\n"
+                         + "\n".join(rows)
+                         + f"\n[$text-muted]{escape_markup(DE['rebuild.failedUnitsHint'])}[/]",
+                         classes="rs-box")
+        if m.get("lock_restorable") and m.get("kind") not in ("generation", "selfupdate"):
+            with Vertical(id="rs-lock", classes="rs-box"):
+                yield Static(f"[$warning]{escape_markup(DE['rebuild.lockRestore.text'])}[/]")
+                with Horizontal(classes="rs-actions"):
+                    yield Button(DE["rebuild.lockRestore.keep"], id="lock-keep", classes="small")
+                    yield Button(DE["rebuild.lockRestore.restore"], id="lock-restore",
+                                 classes="small", variant="warning")
+
+    def _explain(self, findings):
+        """rebuild.js nixExplainBox."""
+        if not isinstance(findings, list) or not findings:
+            return
+        with Vertical(classes="rs-box"):
+            yield Static(f"[$error][b]{escape_markup(DE['nixerr.title'])}[/b][/]")
+            for i, f in enumerate(findings):
+                code = f.get("code") if f.get("code") in NIXERR_ARGS else "unknown"
+                d = f.get("data") or {}
+                parts = [f"[b]{escape_markup(tr('nixerr.' + code, *[d.get(k) or '?' for k in NIXERR_ARGS[code]]))}[/b]"]
+                yield Static("\n".join(parts))
+                if f.get("file"):
+                    label = tr("nixerr.location", f["file"], f["line"]) if f.get("line") \
+                        else tr("nixerr.locationFile", f["file"])
+                    yield Button(label, id=f"open-{i}", classes="small link")
+                more = [f"[$text-muted]{escape_markup(DE.get('nixerr.' + code + '.hint', ''))}[/]"]
+                if code == "attr_missing" and d.get("suggest"):
+                    more.append(escape_markup(tr("nixerr.didYouMean", d["suggest"])))
+                if code == "hash_mismatch" and d.get("got"):
+                    more.append(escape_markup(tr("nixerr.hashGot", d["got"])))
+                if f.get("msg"):
+                    more.append(f"[$text-muted]{escape_markup(DE['nixerr.nixSays'])}[/]\n"
+                                f"{escape_markup(f['msg'])}")
+                if f.get("tail"):
+                    more.append(f"[$text-muted]{escape_markup(DE['nixerr.buildTail'])}[/]\n"
+                                f"{escape_markup(chr(10).join(f['tail']))}")
+                yield Static("\n".join(more))
+
+    def on_mount(self) -> None:
+        m = self.msg
+        self.query_one("#log").display = bool(m.get("log_written"))
+        self.query_one("#push").display = False
+        self.query_one("#rs-push-info").display = False
+        self.query_one("#rs-body").styles.max_height = max(6, int(self.size.height * 0.8) - 9)
+        self.query_one("#close", Button).focus()
+        ok = m.get("type") == "done" and (m.get("success") or m.get("activated_with_warnings")) \
+            and m.get("kind") not in ("generation", "selfupdate")
+        if ok:
+            self._checkpoint_offer()
+
+    def _info(self, text: str) -> None:
+        w = self.query_one("#rs-push-info", Static)
+        w.update(text)
+        w.display = True
+
+    def _checkpoint_offer(self) -> None:
+        """The checkpoint after a good build: automatic upload or the
+        button, as git can do it here (_gitCapabilities)."""
+        c = self.a.client
+        try:
+            cfg = c.settings("config")
+            appst = c.settings("machine")
+        except ApiError:
+            return
+        rs = c.request("GET", "/api/git/remote-status")
+        self.git = {"commit": bool(rs.get("has_git")),
+                    "push": bool(rs.get("has_git") and rs.get("has_remote"))}
+        changed = bool(self.msg.get("changed_during"))
+        self.label = ("NiCo: rebuilt, with changes saved during the build" if changed
+                      else "NiCo: rebuild succeeded")
+        auto = appst.get("git_sync", True) is not False and cfg.get("push_after_rebuild") \
+            and self.git["push"]
+        if auto and changed:
+            note = self.query("#rs-changed")
+            if note:
+                note.first().update(DE["rebuild.changedDuring"] + " "
+                                    + DE["rebuild.changedDuringNoPush"])
+        btn = self.query_one("#push", Button)
+        if auto and not changed:
+            d = c.request("POST", "/api/git/commit-push", {"label": self.label, "auto": True},
+                          timeout=180)
+            if d.get("success"):
+                self._info(DE["rebuild.pushDone"])
+                self.a.notify(DE["rebuild.pushDone"])
+                self.dismiss(None)
+                return
+            if d.get("error_code") == "ERR_CHECKPOINT_INCOMPLETE":
+                self._info(t_err(d.get("message")))
+            else:
+                self.a.push_screen(Dialog(DE["rebuild.title"],
+                                          t_err(d.get("message")) or DE["toast.error"],
+                                          cancel=None))
+            btn.label = DE["rebuild.commitPush"]
+            btn.display = True
+        elif self.git["commit"]:
+            btn.label = DE["rebuild.commitPush"] if self.git["push"] else DE["rebuild.commitOnly"]
+            btn.display = True
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        c = self.a.client
+        if bid == "close":
+            self.dismiss(None)
+        elif bid == "validate":
+            self.wish = ("validate",)
+            self.dismiss(None)
+        elif bid.startswith("open-"):
+            f = self.msg["explain"][int(bid[5:])]
+            self.wish = ("open", f.get("file"), f.get("line") or 0)
+            self.dismiss(None)
+        elif bid == "log":
+            name = self.msg.get("log_name") or ""
+            code, text = c.text("/api/rebuild/log" + (f"?name={urllib.parse.quote(name)}" if name else ""))
+            if code != 200:
+                try:
+                    err = json.loads(text).get("error")
+                except ValueError:
+                    err = None
+                self.a.notify(t_err(err) or DE["toast.error"], severity="error")
+                return
+            self.a.push_screen(TextViewer(DE["rebuild.openLog"], text))
+        elif bid == "lock-keep":
+            await self.query_one("#rs-lock").remove()
+        elif bid == "lock-restore":
+            event.button.disabled = True
+            d = c.request("POST", "/api/rebuild/restore-lock")
+            if not d.get("success"):
+                event.button.disabled = False
+                self.a.notify(t_err(d.get("message") or d.get("error")) or DE["toast.error"],
+                              severity="error")
+                return
+            box = self.query_one("#rs-lock")
+            await box.remove_children()
+            await box.mount(Static(f"[$success]{escape_markup(DE['rebuild.lockRestore.done'])}[/]"))
+        elif bid == "push":
+            btn = event.button
+            orig = str(btn.label)
+            btn.disabled, btn.label = True, "…"
+            path = "/api/git/commit-push" if self.git["push"] else "/api/git/commit"
+            d = c.request("POST", path, {"label": self.label}, timeout=180)
+            btn.disabled, btn.label = False, orig
+            if d.get("success"):
+                btn.display = False
+                self._info(DE["rebuild.pushDone" if self.git["push"] else "rebuild.commitDone"])
+                if self.git["push"]:
+                    self.a.notify(DE["rebuild.pushDone"])
+                    self.dismiss(None)
+            else:
+                self.a.push_screen(Dialog(DE["rebuild.title"],
+                                          t_err(d.get("message")) or DE["toast.error"],
+                                          cancel=None))
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class TextViewer(ModalScreen[None]):
+    """openViewer: a text to read, Schließen."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, title: str, text: str) -> None:
+        super().__init__()
+        self.t, self.text = title, text
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide viewer"):
+            yield Label(self.t, classes="dialog-title")
+            yield TextArea(self.text, read_only=True, id="tv-text", soft_wrap=True)
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.close"], id="close", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class RebuildSummary(ModalScreen[None]):
+    """rebuild.js openRebuildSummary."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, client, s: dict) -> None:
+        super().__init__()
+        self.client, self.s = client, s
+
+    @staticmethod
+    def _table(entries) -> str:
+        w = max([len(DE["summary.colName"])] + [len(e.get("name", "")) for e in entries]) + 2
+        v = max([len(DE["summary.colBefore"])] + [len(e.get("before") or "–") for e in entries]) + 2
+        rows = [f"[$text-muted]{DE['summary.colName']:<{w}}{DE['summary.colBefore']:<{v}}{DE['summary.colAfter']}[/]"]
+        rows += [f"[b]{escape_markup(e.get('name', '')):<{w}}[/b]{escape_markup(e.get('before') or '–'):<{v}}"
+                 f"{escape_markup(e.get('after') or '–')}" for e in entries]
+        return "\n".join(rows)
+
+    def _versions(self, s: dict):
+        if s.get("versions"):
+            v = s["versions"]
+            if not v.get("mine") and not v.get("system") and not v.get("rest"):
+                yield Static(DE["summary.noVersionChange"])
+                return
+            if v.get("system"):
+                yield Static(f"[b]{escape_markup(DE['summary.system'])}[/b]", classes="rubrik")
+                yield Static(self._table(v["system"]))
+                if s.get("mode") != "boot" and any(
+                        e.get("name") == "linux" and e.get("after") and e.get("before") != e.get("after")
+                        for e in v["system"]):
+                    yield Static(DE["summary.kernelReboot"], classes="hint")
+            if v.get("mine"):
+                yield Static(f"[b]{escape_markup(DE['summary.mine'])}[/b]", classes="rubrik")
+                yield Static(self._table(v["mine"]))
+            if v.get("rest"):
+                with Collapsible(title=tr("summary.rest", len(v["rest"])), collapsed=True):
+                    yield Static(self._table(v["rest"]))
+            return
+        if not s.get("allowed"):
+            yield Static(DE["summary.needsRelease" if s.get("mode") == "test"
+                            else "summary.needsReleaseNow"], classes="hint")
+            with Horizontal(classes="rs-actions", id="sum-read"):
+                yield Button(DE["hostRead.once"], id="once", classes="small")
+                yield Button(DE["hostRead.release"], id="always", classes="small")
+
+    def compose(self) -> ComposeResult:
+        s = self.s
+        dur = s.get("duration") or 0
+        dtext = tr("summary.durS", dur) if dur < 60 else \
+            tr("summary.durMS", dur // 60, dur % 60) if dur < 3600 else \
+            tr("summary.durHM", dur // 3600, (dur % 3600) // 60)
+        built = s.get("built") or []
+        with Vertical(classes="dialog wide rr-result"):
+            yield Label(DE["summary.title"], classes="dialog-title")
+            if s.get("mode") == "boot":
+                yield Static(DE["summary.boot"], classes="hint")
+            with VerticalScroll(id="sum-body"):
+                yield Static("\n".join([
+                    tr("summary.duration", dtext),
+                    tr("summary.downloaded", fmt_mb(s.get("downloaded"))),
+                    tr("summary.built", len(built), ", ".join(built)) if built
+                    else DE["summary.builtNone"]]))
+                with Vertical(id="sum-versions"):
+                    yield from self._versions(s)
+                if s.get("flatpak"):
+                    yield Static(DE["summary.flatpak"], classes="hint")
+            yield Horizontal(Switch(value=False, id="sum-off"),
+                             Static(DE["summary.dontShow"], classes="rbo-label"), classes="rbo-row")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(DE["dialog.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#sum-body").styles.max_height = max(6, int(self.size.height * 0.8) - 11)
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid in ("once", "always"):
+            if bid == "once":
+                self.client.read_once.add("read_host_generations")
+            else:
+                try:
+                    self.client.save_setting("machine", "read_host_generations", True)
+                except ApiError:
+                    self.app.notify(DE["toast.error"], severity="error")
+                    return
+            again = self.client.request(
+                "GET", f"/api/rebuild/summary?job={urllib.parse.quote(str(self.s.get('job_id')))}")
+            box = self.query_one("#sum-versions")
+            await box.remove_children()
+            if again.get("available"):
+                await box.mount_all(list(self._versions(again)))
+            else:
+                await box.mount(Static(DE["hostRead.releasedOnce" if bid == "once"
+                                          else "hostRead.released"], classes="hint"))
+            return
+        self._close()
+
+    def _close(self) -> None:
+        if self.query_one("#sum-off", Switch).value:
+            try:
+                self.client.save_setting("machine", "rebuild_summary", False)
+            except ApiError:
+                pass
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self._close()
 
 class RebuildDialog(ModalScreen[None]):
     """Fake rebuild monitor: lines arrive one by one, Close only at the end."""
@@ -2168,6 +3120,29 @@ class NicoTerminal(App):
     #panel-row { height: 3; }
     #panel-toggle-label { padding: 1 1 0 1; }
     .brick-edit { width: 100; }
+    .rbo { width: 100; }
+    .rbo-row { height: auto; }
+    .rbo-row Switch { margin: 0 1 0 0; }
+    .rbo-label { width: 1fr; padding: 1 0 0 0; }
+    .rbo-sub { height: auto; border-left: thick $panel; padding: 0 0 0 1; margin: 0 0 1 0; }
+    .rbo-num { height: auto; }
+    .rbo-num Input { width: 12; }
+    .rbo-cmdrow { height: auto; }
+    #rbo-cmd { width: 1fr; background: $panel; padding: 0 1; }
+    #rbo-body, #rs-body, #sum-body { height: auto; }
+    #ff-list { height: auto; max-height: 20; }
+    .ff-row { height: auto; }
+    .ff-name { width: 1fr; padding: 1 0 0 0; }
+    .ff-row Select { width: 22; }
+    #hv-list { height: auto; max-height: 12; }
+    RebuildRunning { align: center bottom; background: $background 60%; }
+    #rr-box { dock: bottom; height: 3; background: $surface; }
+    #rr-sep { color: $accent; }
+    .rr-result { width: 110; }
+    .rs-box { height: auto; border-left: thick $panel; padding: 0 1; margin: 1 0 0 0; }
+    .rs-actions { height: auto; }
+    .viewer { width: 95%; height: 90%; }
+    #tv-text { height: 1fr; }
     .validation { width: 100; }
     #vr-body { height: auto; }
     .vr-card { height: auto; border-left: thick $panel; padding: 0 1; margin-bottom: 1; }
@@ -2232,6 +3207,9 @@ class NicoTerminal(App):
         self.file_type = None
         self.toggle_busy = False
         self.sec_names: dict | None = None
+        self.rebuild_flow = False
+        self.prep = None
+        self.summary_shown: set = set()
         self.sec_host_prefix = "HOST:"
         self.last_brick = ""
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
@@ -2321,6 +3299,7 @@ class NicoTerminal(App):
         if self.client is not None:
             self._load_files()
             self._open_file(REAL_FILE)
+            self._restore_rebuild()
 
     # ── Real files and forms (step 5)
     def _load_files(self) -> None:
@@ -4585,11 +5564,268 @@ class NicoTerminal(App):
                                            open_settings=self.action_settings))
 
     def _rebuild(self) -> None:
-        if self.values != self.saved:
-            self.push_screen(Dialog("Rebuild", "Erst speichern – der Rebuild baut, "
-                                    "was auf der Platte steht.", ok="OK", cancel=None))
+        if self.client is None:
+            self.push_screen(RebuildDialog())
             return
-        self.push_screen(RebuildDialog())
+        self.run_worker(self._open_rebuild("switch"))
+
+    # ── Rebuild (rebuild.js openRebuild / _rebuildFlow)
+    async def _open_rebuild(self, mode: str) -> None:
+        try:
+            own = self.client.get("/api/status").get("own_config") is not False
+        except ApiError:
+            own = True
+        if not own:
+            await self._ask(Dialog(DE["rebuild.title"], t_err("ERR_NOT_OWN_CONFIG"), cancel=None))
+            return
+        if self.rebuild_flow:
+            self.notify(DE["rebuild.preparing.busy"], severity="error")
+            return
+        self.rebuild_flow = True
+        self.prep = Preparing()
+        self.push_screen(self.prep)
+        try:
+            await self._rebuild_flow(mode)
+        finally:
+            self._prep_hide()
+            self.prep = None
+            self.rebuild_flow = False
+
+    def _prep_hide(self) -> None:
+        if self.prep is not None and self.screen is self.prep:
+            self.pop_screen()
+
+    def _prep_step(self, key: str) -> None:
+        # A popped screen loses its widgets: shown again, it is a new one.
+        if self.prep is None:
+            return
+        if self.screen is not self.prep:
+            self.prep = Preparing(key)
+            self.push_screen(self.prep)
+        else:
+            self.prep.step(key)
+
+    async def _rebuild_flow(self, mode: str) -> None:
+        c = self.client
+        job = c.request("GET", "/api/rebuild/status").get("job") or {}
+        if job.get("running") and job.get("mode") == "dryrun":
+            self.notify(t_err("ERR_BUSY_DRYRUN"), severity="error")
+            return
+        if job.get("running"):
+            self.notify(DE["rebuild.alreadyRunning"], severity="error")
+            self._prep_hide()
+            await self._attach_rebuild()
+            return
+        if not await self._foreign_gate():
+            return
+        info = self._flake_hosts()
+        hostname = None
+        if info.get("flake_mode"):
+            if not info["hosts"]:
+                self.notify(DE["flake.noHosts"], severity="error")
+                return
+            if len(info["hosts"]) == 1:
+                hostname = info["hosts"][0]
+            else:
+                dh = c.request("GET", "/api/rebuild/default-host").get("default_host")
+                self._prep_hide()
+                hostname = await self._ask(HostPicker(info["hosts"], DE["rebuild.title"],
+                                                      default=dh))
+                if hostname is None:
+                    return
+            c.request("PATCH", "/api/app/settings", {"default_host": hostname})
+        self._prep_hide()
+        opts = await self._ask(RebuildOptions(c, info, hostname, mode))
+        if opts is None:
+            return
+        eff = opts.get("mode") or mode
+        self._prep_step("rebuild.preparing.save")
+        if not await self._save_all_open():
+            return
+        self._prep_step("rebuild.preparing.validate")
+        if not await self._validation_gate([hostname] if hostname else [], eff):
+            return
+        self._prep_hide()
+        self.prep = None
+        pre = await self._precheck(hostname, opts)
+        if pre is None:
+            return
+        opts["safeMode"] = pre["safeMode"]
+        if opts.get("useTerminal"):
+            d = c.request("POST", "/api/rebuild/open-terminal", {
+                "hostname": hostname, "mode": eff, "update_flake": opts["updateFlake"],
+                "update_inputs": opts["updateInputs"], "safe_mode": opts["safeMode"],
+                "safe_jobs": opts["safeJobs"], "safe_cores": opts["safeCores"],
+                "shutdown_after": opts["shutdownAfter"],
+                "push_shutdown_after": opts["pushShutdownAfter"]})
+            if d.get("error"):
+                self.notify(DE["rebuild.terminalError"] if d["error"] == "ERR_NO_TERMINAL"
+                            else t_err(d["error"]), severity="error")
+            else:
+                self.notify(DE["rebuild.terminalLaunched"])
+            return
+        pw = await self._ask(SudoPrompt())
+        if pw is None:
+            return
+        nonce = c.request("POST", "/api/sudo/acquire", {"password": pw}).get("nonce") or ""
+        body = {"mode": eff, "hostname": hostname, "sudo_nonce": nonce,
+                "update_flake": bool(opts["updateFlake"]),
+                "update_inputs": opts["updateInputs"], "safe_mode": bool(opts["safeMode"]),
+                "safe_jobs": opts["safeJobs"], "safe_cores": opts["safeCores"],
+                "verbose": bool(opts["verbose"])}
+        if pre.get("fetchMib") is not None:
+            body["prefetch_mib"] = pre["fetchMib"]
+        d = c.request("POST", "/api/rebuild/start", body)
+        if not d.get("success"):
+            if await self._handle_busy(d.get("error")):
+                return
+            self.notify(t_err(d.get("error")) or DE["toast.error"], severity="error")
+            return
+        await self._attach_rebuild()
+
+    async def _handle_busy(self, code: str | None) -> bool:
+        """rebuild.js handleBusy."""
+        if not code or not (code == "ERR_REBUILD_RUNNING" or code.startswith("ERR_BUSY_")):
+            return False
+        self.notify(t_err(code), severity="error")
+        if code in ("ERR_REBUILD_RUNNING", "ERR_BUSY_GENERATION", "ERR_BUSY_UPDATE"):
+            await self._attach_rebuild()
+        return True
+
+    async def _foreign_gate(self) -> bool:
+        """git.js checkForeignFilesBeforeCommit."""
+        d = self.client.request("GET", "/api/git/foreign-files")
+        if d.get("error") or not d.get("enabled") or not d.get("pending"):
+            return True
+        self._prep_hide()
+        return bool(await self._ask(ForeignFiles(d["pending"], self.client)))
+
+    async def _index_gate(self) -> bool:
+        """core.js indexGate."""
+        st = self.client.request("GET", "/api/git/index-check")
+        if not st.get("marked"):
+            return True
+        self._prep_hide()
+        if not await self._ask(Dialog(DE["rebuild.title"], DE["git.indexMarked"],
+                                      ok=DE["git.indexMarkedGo"])):
+            return False
+        return not self.client.request("POST", "/api/git/index-accept").get("error")
+
+    async def _validation_gate(self, hosts: list, mode: str) -> bool:
+        """rebuild.js _validationGate: silent, only red stops."""
+        if not await self._index_gate():
+            return False
+        targets = hosts or [None]
+        seen, findings, failures = set(), [], []
+        for host in targets:
+            d = self.client.request("POST", "/api/validate",
+                                    {"host": host, "build_here": mode != "dryrun"})
+            if not isinstance(d.get("findings"), list):
+                failures.append((host, t_err(d.get("error")) or "HTTP"))
+                continue
+            for f in d["findings"]:
+                key = "|".join([str(f.get("rule_id")), str(f.get("message_key")),
+                                "".join(map(str, f.get("params") or [])), str(f.get("message"))])
+                if key in seen:
+                    continue
+                seen.add(key)
+                findings.append(f)
+        if failures and not findings and len(targets) == 1:
+            self._prep_hide()
+            return bool(await self._ask(Dialog(DE["rebuild.title"],
+                                               tr("validator.gateFailed", failures[0][1]),
+                                               ok=DE["validator.gateFailedGo"])))
+        for host, reason in failures:
+            findings.append({"severity": "error", "rule_id": "validator_unavailable",
+                             "message": tr("validator.gateHostFailed",
+                                           host or "configuration.nix", reason)})
+        if not any(f.get("severity") == "error" for f in findings):
+            return True
+        self._prep_hide()
+        return bool(await self._ask(ValidationResults(findings, self._sec_params, self.client,
+                                                      gate=True, mode=mode,
+                                                      open_settings=self.action_settings)))
+
+    async def _precheck(self, hostname, opts: dict) -> dict | None:
+        """rebuild.js _rebuildPrecheck: forecast with Skip, then the
+        question about packages compiled here."""
+        import asyncio
+        skip = asyncio.Event()
+
+        def on_skip() -> None:
+            self.client.request("POST", "/api/rebuild/precheck/cancel")
+            skip.set()
+        wait = PrecheckWait(on_skip)
+        self.push_screen(wait)
+        fetch = asyncio.ensure_future(asyncio.to_thread(
+            self.client.request, "POST", "/api/rebuild/precheck",
+            {"hostname": hostname, "update_flake": bool(opts["updateFlake"]),
+             "update_inputs": opts["updateInputs"]}, 3600))
+        skipper = asyncio.ensure_future(skip.wait())
+        await asyncio.wait([fetch, skipper], return_when=asyncio.FIRST_COMPLETED)
+        skipper.cancel()
+        if self.screen is wait:
+            self.pop_screen()
+        plain = {"safeMode": bool(opts["safeMode"]), "fetchMib": None}
+        if skip.is_set() or not fetch.done():
+            return plain
+        data = fetch.result() or {}
+        if data.get("skipped") or not data.get("ok"):
+            return plain
+        mib = data.get("fetch_mib") if isinstance(data.get("fetch_mib"), (int, float)) else None
+        heavy = data.get("heavy") if isinstance(data.get("heavy"), list) else []
+        if not heavy:
+            return {"safeMode": bool(opts["safeMode"]), "fetchMib": mib}
+        what = await self._ask(HeavyPackages(heavy, opts))
+        if what is None:
+            return None
+        return {"safeMode": True if what == "safe" else bool(opts["safeMode"]), "fetchMib": mib}
+
+    async def _attach_rebuild(self, from_index: int = 0) -> None:
+        """The build locked with its line at the bottom, then the result
+        window, the acknowledgement and the summary (closeRebuild)."""
+        res = await self._ask(RebuildRunning(self.client, from_index))
+        result = RebuildResult(self, res)
+        await self._ask(result)
+        self.client.request("POST", "/api/rebuild/ack")
+        good = res.get("type") == "done" and (res.get("success") or
+                                               res.get("activated_with_warnings")) \
+            and res.get("kind") not in ("generation", "selfupdate")
+        if good:
+            await self._rebuild_summary()
+        wish = result.wish
+        if wish and wish[0] == "validate":
+            self._validate()
+        elif wish and wish[0] == "open":
+            await self._reveal(wish[1], wish[2])
+
+    async def _rebuild_summary(self) -> None:
+        try:
+            if self.client.settings("machine").get("rebuild_summary") is False:
+                return
+        except ApiError:
+            return
+        s = self.client.request("GET", "/api/rebuild/summary")
+        if not s.get("available") or s.get("job_id") in self.summary_shown:
+            return
+        self.summary_shown.add(s.get("job_id"))
+        await self._ask(RebuildSummary(self.client, s))
+
+    async def _reveal(self, path: str, line: int) -> None:
+        """Sidebar.revealLine: the file in its text at that line."""
+        if path != self.current_file:
+            await self._switch_file(path)
+        if self.raw is not None and line:
+            ta = self.m("#raw-editor", TextArea)
+            ta.cursor_location = (max(0, line - 1), 0)
+            ta.scroll_cursor_visible()
+            ta.focus()
+
+    def _restore_rebuild(self) -> None:
+        """restoreRebuildMonitor: a running or unseen rebuild comes back."""
+        job = self.client.request("GET", "/api/rebuild/status").get("job") or {}
+        if job and job.get("mode") != "dryrun" and (job.get("running") or not job.get("acked")):
+            self.run_worker(self._attach_rebuild(0))
 
     def action_quit_app(self) -> None:
         if not self._on_main():

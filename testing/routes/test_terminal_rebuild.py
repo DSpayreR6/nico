@@ -1,0 +1,155 @@
+"""Test: NiCo Terminal, F4 „Rebuild“ (rebuild.js _rebuildFlow, mit der
+Abweichung von Martin 2026-12-26: kein Monitor-Fenster, unten eine
+Trennzeile und die laufende Ausgabezeile, gesperrt; danach das
+Ergebnisfenster und die Zusammenfassung).
+
+Der Bau selbst (sudo nixos-rebuild) ist nachgestellt: /api/rebuild/start,
+precheck, summary und der Ereignisstrom kommen aus dem Test, alles davor
+(Optionen, Speichern, Validator-Tor) vom echten Server.
+
+Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
+"""
+import asyncio, time, sys  # noqa: F401
+from terminal_env import CO, check, client, finish, cfg as CFG  # noqa: F401
+from nico.terminal.app import NicoTerminal, DE  # noqa: E402
+from textual.widgets import Switch  # noqa: E402
+
+print("7b. Rebuild")
+real = client.request
+FAKE = {}
+sent = {}
+
+
+def fake_request(method, path, body=None, timeout=60):
+    key = path.split("?")[0]
+    if key in FAKE:
+        sent[key] = body
+        v = FAKE[key]
+        return v(body) if callable(v) else v
+    return real(method, path, body, timeout)
+
+
+client.request = fake_request
+EVENTS = []
+
+
+def fake_events(from_index=0):
+    for ev in EVENTS:
+        if ev == "pause":
+            time.sleep(2.0)
+            continue
+        yield ev
+
+
+client.events = fake_events
+FAKE.update({
+    "/api/rebuild/precheck": {"ok": True, "fetch_mib": 5,
+                              "heavy": [{"name": "bambu-studio", "version": "2.0"}]},
+    "/api/sudo/acquire": {"nonce": "n1"},
+    "/api/rebuild/start": {"success": True},
+    "/api/rebuild/ack": {"success": True},
+    "/api/rebuild/summary": {"available": True, "job_id": "j1", "mode": "switch",
+                             "duration": 75, "downloaded": 3 * 1024 * 1024, "built": [],
+                             "versions": {"system": [], "rest": [],
+                                          "mine": [{"name": "firefox", "before": "1",
+                                                    "after": "2"}]}},
+})
+
+
+def texts(scr, sel="Static"):
+    return " ".join(str(w.render()) for w in scr.query(sel))
+
+
+async def run():
+    app = NicoTerminal(client)
+    async with app.run_test(size=(150, 50)) as p:
+        await p.pause(0.5)
+        app.values["hostname"] = "baubar"
+        EVENTS[:] = [{"type": "output", "line": "building the system configuration..."},
+                     {"type": "output", "line": "these 3 derivations will be built:"},
+                     "pause",
+                     {"type": "done", "success": True, "log_written": True, "log_name": "x"}]
+        app._menu_choice("rebuild"); await p.pause(1.0)
+        scr = app.screen
+        check("Optionen", type(scr).__name__ == "RebuildOptions", type(scr).__name__)
+        cmd = str(scr.query_one("#rbo-cmd").render())
+        check("Befehlszeile wie im Web", f"sudo nixos-rebuild switch -I nixos-config={CFG}/configuration.nix"
+              in cmd, cmd)
+        check("ohne Flake: Flake-Update aus", scr.query_one("#rbo-flake", Switch).disabled)
+        scr.query_one("#rbo-safe", Switch).value = True; await p.pause(0.3)
+        check("abgesichert: Grenzen in der Befehlszeile", "--max-jobs" in
+              str(scr.query_one("#rbo-cmd").render()))
+        check("abgesichert: Zeile „Grenzen“", scr.query_one("#rbo-safe-line").display)
+        await p.click("#ok"); await p.pause(2.5)
+        check("vorher gespeichert", 'networking.hostName = "baubar"' in CO.read_text(encoding="utf-8"))
+        scr = app.screen
+        check("Validator-Tor bei rotem Befund", type(scr).__name__ == "ValidationResults"
+              and scr.gate, type(scr).__name__)
+        check("Tor: Hinweis oben", "Rebuild wurde deshalb nicht gestartet" in texts(scr, ".vr-notice"))
+        scr.query_one("#vr-body").scroll_end(animate=False); await p.pause(0.2)
+        await p.click("#force"); await p.pause(1.0)
+        scr = app.screen
+        check("Vorschau: Pakete werden kompiliert", type(scr).__name__ == "HeavyPackages",
+              type(scr).__name__)
+        check("… mit Paket", "bambu-studio" in texts(scr))
+        await p.click("#go"); await p.pause(0.5)
+        check("sudo-Passwort", type(app.screen).__name__ == "SudoPrompt")
+        await p.press(*"geheim"); await p.press("enter"); await p.pause(0.6)
+        check("Passwort an den Server", sent.get("/api/sudo/acquire") == {"password": "geheim"})
+        st = sent.get("/api/rebuild/start") or {}
+        check("Start mit Nonce, Modus, Grenzen, Vorschau-MiB", st.get("sudo_nonce") == "n1"
+              and st.get("mode") == "switch" and st.get("safe_mode") is True
+              and st.get("prefetch_mib") == 5, st)
+        scr = app.screen
+        check("gesperrt: Ausgabezeile unten", type(scr).__name__ == "RebuildRunning",
+              type(scr).__name__)
+        check("Trennzeile", "Ausgabe NixOS-Rebuild" in str(scr.query_one("#rr-sep").render()))
+        check("letzte Ausgabezeile", "derivations will be built" in
+              str(scr.query_one("#rr-line").render()))
+        app.action_save(); await p.pause(0.2)
+        check("gesperrt: F2 tut nichts", type(app.screen).__name__ == "RebuildRunning")
+        await p.pause(2.5)
+        scr = app.screen
+        check("Ergebnisfenster", type(scr).__name__ == "RebuildResult", type(scr).__name__)
+        check("Erfolg", DE["rebuild.success"] in str(scr.query_one("#rs-line").render()))
+        check("Log öffnen sichtbar", scr.query_one("#log").display)
+        check("Sicherungspunkt-Knopf (Git mit Remote)", scr.query_one("#push").display
+              and str(scr.query_one("#push").label) == DE["rebuild.commitPush"])
+        await p.click("#close"); await p.pause(0.6)
+        check("Zusammenfassung", type(app.screen).__name__ == "RebuildSummary",
+              type(app.screen).__name__)
+        check("… mit Programm und Dauer", "firefox" in texts(app.screen)
+              and "1 min 15 s" in texts(app.screen))
+        await p.click("#close"); await p.pause(0.3)
+        check("danach Hauptfenster", type(app.screen).__name__ == "Screen"
+              or app.screen is app.screen_stack[0])
+
+        # failed build: plain words, error lines, failed units, validator button
+        FAKE["/api/rebuild/precheck"] = {"skipped": True}
+        EVENTS[:] = [{"type": "output", "line": "error: undefined variable 'foo'"},
+                     {"type": "done", "success": False,
+                      "explain": [{"code": "undefined_variable", "data": {"name": "foo"},
+                                   "file": "configuration.nix", "line": 3,
+                                   "msg": "undefined variable 'foo'"}],
+                      "error_lines": ["error: undefined variable 'foo'"],
+                      "failed_units": [{"unit": "x.service", "description": "X"}]}]
+        app._menu_choice("rebuild"); await p.pause(1.0)
+        await p.click("#ok"); await p.pause(2.5)
+        if type(app.screen).__name__ == "ValidationResults":
+            app.screen.dismiss(True); await p.pause(1.0)
+        await p.press(*"x"); await p.press("enter"); await p.pause(1.5)
+        scr = app.screen
+        check("Fehlschlag: Ergebnisfenster", type(scr).__name__ == "RebuildResult",
+              type(scr).__name__)
+        allt = texts(scr)
+        check("Fehlschlag mit erster Fehlerzeile", DE["rebuild.failed"] in allt and "undefined variable" in allt)
+        check("„Was ist passiert?“", DE["nixerr.title"] in allt)
+        check("Fehlerzeilen", "Fehlerzeilen dieses Durchlaufs: 1" in allt)
+        check("gescheiterte Dienste", "x.service" in allt)
+        check("Validator-Knopf", bool(scr.query("#validate")))
+        check("kein Sicherungspunkt", not scr.query_one("#push").display)
+        await p.click("#open-0"); await p.pause(1.0)
+        check("Datei an der Stelle öffnen", app.current_file == "configuration.nix")
+
+asyncio.run(run())
+finish()
