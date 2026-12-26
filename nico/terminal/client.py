@@ -28,13 +28,14 @@ class Client:
         self.base = f"http://{HOST}:{port}"
         self.token = token
 
-    def _call(self, method: str, path: str, body: dict | None = None) -> dict:
+    def _call(self, method: str, path: str, body: dict | None = None,
+              timeout: float = 30) -> dict:
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method,
                                      headers={"X-CSRF-Token": self.token,
                                               "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 raw = r.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             try:
@@ -97,6 +98,19 @@ class Client:
         if not res.get("success"):
             raise ApiError(res.get("error") or "ERR_SAVE")
         return res.get("_base") or ""
+
+    def search_packages(self, query: str) -> dict:
+        """/api/packages/search: nix search, can take a minute the first time."""
+        import urllib.parse
+        # The route gives nix search up to 60 s (packages.py).
+        return self._call("GET", "/api/packages/search?q=" + urllib.parse.quote(query),
+                          timeout=90)
+
+    def gnome_indicator_context(self, host: str, file: str) -> dict:
+        """/api/gnome-indicator-context: GNOME/update/extension elsewhere."""
+        import urllib.parse
+        return self._call("GET", "/api/gnome-indicator-context?"
+                          + urllib.parse.urlencode({"host": host, "file": file}))
 
     def flake_hosts(self) -> dict:
         """/api/flake/hosts: flake_mode False = no flake.nix."""

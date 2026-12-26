@@ -17,6 +17,7 @@ Start: nico-terminal (python -m nico.terminal)
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import html.parser
@@ -33,7 +34,7 @@ from textual.screen import ModalScreen, Screen
 from textual.theme import Theme
 from textual.widgets import (
     Button, Input, Label, OptionList, RichLog, Select,
-    Static, Switch, Tree,
+    Static, Switch, TextArea, Tree,
 )
 from textual.widgets.option_list import Option
 
@@ -172,6 +173,30 @@ SECTIONS: dict[str, dict[str, list[tuple]]] = {
     # Real (2026-12-26): the web section NIXS. Left out for now: the
     # button "flake.nix anlegen" (its hint shows), it asks a host name and
     # turns the config into a flake.
+    # Real (2026-12-26): the web section PROG - switches, AppImage and
+    # Firefox details, Flatpak remotes and the package list with search.
+    "Programme": {
+        "Programme": [
+            ("allowUnfree", "Unfree Pakete erlauben", "switch", False,
+             "Pakete mit nicht-freier Lizenz erlauben (nixpkgs.config.allowUnfree).", None),
+            ("steam", "Steam", "switch", False, "programs.steam.enable", None),
+            ("appimage", "AppImage-Support", "switch", False,
+             "AppImages direkt starten (programs.appimage + binfmt).", None),
+            ("appimage_libs", "Zusätzliche Bibliotheken", "text", "",
+             "Paketnamen, kommagetrennt – für AppImages, die mit „cannot open "
+             "shared object file“ abbrechen.", None),
+            ("firefox", "Firefox", "switch", False, "programs.firefox.enable", None),
+            ("firefox_lang_packs", "Sprachpakete", "text", "",
+             "Kommagetrennt, z. B. de, en-US (programs.firefox.languagePacks).", None),
+            ("firefox_prefs", "Einstellungen", "textarea", "",
+             'Eine pro Zeile: "schlüssel" = "wert" (programs.firefox.preferences).', None),
+            ("flatpak_enable", "Flatpak", "switch", False, "services.flatpak.enable", None),
+            ("flatpak_remotes", "Remotes", "remotes", [],
+             "Quellen für Flatpak-Apps: Name und Adresse.", None),
+            ("packages", "Pakete", "packages", [],
+             "environment.systemPackages – Leertaste schaltet ein/aus, ✕ entfernt.", None),
+        ],
+    },
     "Nix & System": {
         "Nix & System": [
             ("flakes", "Flake-Befehle erlauben", "switch", False,
@@ -289,10 +314,14 @@ for _ch, _key, _lk, _kind, _default, _info, _opts, _parent in PLAIN:
     SECTIONS.setdefault(_ch, {}).setdefault(_ch, []).append(
         (_key, _DE_LABELS[_lk], _kind, _default, _info, _opts))
 PLAIN_PARENT = {row[1]: row[7] for row in PLAIN if row[7]}
+PLAIN_PARENT.update(appimage_libs="appimage", firefox_lang_packs="firefox",
+                    firefox_prefs="firefox", flatpak_remotes="flatpak_enable")
+FLATHUB = {"name": "flathub", "url": "https://flathub.org/repo/flathub.flatpakrepo"}
+GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
 SECTIONS = {k: SECTIONS[k] for k in (
     "System", "Boot", "Lokalisierung", "Netzwerk", "Services", "Desktop", "Audio",
-    "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
+    "Programme", "Nix & System", "Hardware", "Virtualisierung", "Wartung & Snapshots")}
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
@@ -370,7 +399,10 @@ REAL_FIELDS = ("hostname", "state_version", "nix_args",
                "btrfs_scrub", "btrfs_balance", "btrfs_balance_frequency",
                "btrfs_balance_dusage", "btrfs_balance_musage", "snapper_enable",
                "flakes", "nix_optimize_store", "nix_gc", "nix_gc_frequency", "nix_gc_age",
-               "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass")
+               "auto_upgrade", "auto_upgrade_operation", "auto_upgrade_nopass",
+               "allowUnfree", "steam", "appimage", "appimage_libs", "firefox",
+               "firefox_lang_packs", "firefox_prefs", "flatpak_enable", "flatpak_remotes",
+               "packages")
 # "Mehrere …": one switch per desktop, de_<name> here, the list
 # desktop_environments in the form (form.js chosenDesktops).
 DE_KEYS = ("gnome", "kde", "xfce", "cinnamon", "cosmic", "i3", "sway", "hyprland")
@@ -412,7 +444,11 @@ REAL_LABELS = {**{row[1]: row[2] for row in PLAIN},"hostname": "field.hostname",
                "nix_gc_frequency": "field.gcFrequency", "nix_gc_age": "field.gcAge",
                "auto_upgrade": "field.autoUpgrade",
                "auto_upgrade_operation": "field.autoUpgradeOp",
-               "auto_upgrade_nopass": "field.autoUpgradeNopass"}
+               "auto_upgrade_nopass": "field.autoUpgradeNopass",
+               "allowUnfree": "field.allowUnfree", "steam": "field.steam",
+               "appimage": "field.appimage", "appimage_libs": "field.appimageLibs",
+               "firefox": "field.firefox", "firefox_lang_packs": "field.firefoxLangPacks",
+               "flatpak_enable": "field.flatpak", "flatpak_remotes": "field.flatpakRemotes"}
 REAL_FILE = "configuration.nix"     # opened first
 NO_FORM = ("Diese Datei hat keine Panel-Felder – F3: configuration.nix oder "
            "die default.nix eines Hosts wählen. Rechts steht ihr Inhalt.")
@@ -466,7 +502,11 @@ FIELD_CODE = {
     "flakes": "experimental-features", "nix_optimize_store": "auto-optimise-store",
     "nix_gc": "nix.gc", "nix_gc_frequency": "dates", "nix_gc_age": "delete-older-than",
     "auto_upgrade": "autoUpgrade", "auto_upgrade_operation": "operation",
-    "auto_upgrade_nopass": "nixos-upgrade",
+    "auto_upgrade_nopass": "nixos-upgrade", "allowUnfree": "allowUnfree",
+    "steam": "programs.steam", "appimage": "appimage", "appimage_libs": "appimage",
+    "firefox": "programs.firefox", "firefox_lang_packs": "languagePacks",
+    "firefox_prefs": "preferences", "flatpak_enable": "flatpak",
+    "flatpak_remotes": "flatpak", "packages": "systemPackages",
     "firewall_tcp_enable": "allowedTCPPorts", "firewall_tcp_ports": "allowedTCPPorts",
     "firewall_udp_enable": "allowedUDPPorts", "firewall_udp_ports": "allowedUDPPorts",
     "networkmanager": "networkmanager.enable", "ssh": "openssh.enable",
@@ -602,6 +642,111 @@ class TimeMachine(ModalScreen[None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class PackageSearch(ModalScreen[None]):
+    """The web's package search (preview.js openPkgModal): type to search
+    nixpkgs, Enter on a hit adds it; below, add an attr name directly."""
+    BINDINGS = [Binding("escape", "close", "Schließen")]
+
+    def __init__(self, client, existing, add) -> None:
+        super().__init__()
+        self.client, self.existing, self.add = client, set(existing), add
+        self.hits: list[dict] = []
+        self._timer = None
+        self._seq = 0
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(DE["pkg.modalTitle"], classes="dialog-title")
+            yield Input(placeholder=DE["pkg.searchPlaceholder"], id="ps-q")
+            yield Static("", id="ps-status")
+            yield OptionList(id="ps-hits")
+            yield Label(DE["pkg.manualLabel"])
+            with Horizontal(classes="dialog-buttons"):
+                yield Input(placeholder=DE["pkg.manualPlaceholder"], id="ps-manual")
+                yield Button(DE["pkg.manualAdd"], id="ps-manual-add")
+                yield Button("Schließen", id="ps-close", variant="primary")
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id != "ps-q":
+            return
+        if self._timer:
+            self._timer.stop()
+        self._timer = self.set_timer(0.4, lambda: self._search(event.value.strip()))
+
+    def _search(self, query: str) -> None:
+        hits = self.query_one("#ps-hits", OptionList)
+        status = self.query_one("#ps-status", Static)
+        self._seq += 1
+        seq = self._seq
+        if len(query) < 2:
+            hits.clear_options()
+            status.update("")
+            return
+        status.update(DE["pkg.searching"].replace("{0}", query))
+        hits.clear_options()
+
+        def work() -> None:
+            try:
+                data = self.client.search_packages(query)
+            except ApiError as err:
+                data = {"error": err.code}
+            self.app.call_from_thread(self._show, seq, data)
+        self.run_worker(work, thread=True, exclusive=True)
+
+    def _show(self, seq: int, data: dict) -> None:
+        if seq != self._seq:
+            return                     # a newer search owns the list
+        hits = self.query_one("#ps-hits", OptionList)
+        status = self.query_one("#ps-status", Static)
+        if data.get("error"):
+            status.update(DE["pkg.error"].replace("{0}", str(data["error"])))
+            return
+        self.hits = data.get("results") or []
+        if not self.hits:
+            status.update(DE["pkg.noResults"])
+            return
+        status.update(DE["pkg.results"].replace("{0}", str(len(self.hits))) + " · "
+                      + DE["pkg.versionLocal"].replace("{0}", data.get("channel") or "unstable"))
+        self._fill()
+
+    def _fill(self) -> None:
+        hits = self.query_one("#ps-hits", OptionList)
+        hits.clear_options()
+        for pkg in self.hits:
+            mark = DE["pkg.alreadyAdded"] if pkg["attr"] in self.existing else DE["pkg.add"]
+            hits.add_option(Option(f"{pkg.get('pname') or pkg['attr']} {pkg.get('version', '')}"
+                                   f" – {pkg.get('description') or '–'}   [{mark}]"))
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        pkg = self.hits[event.option_index]
+        if pkg["attr"] in self.existing:
+            return
+        if self.add(pkg):
+            self.existing.add(pkg["attr"])
+            self._fill()
+
+    def _manual(self) -> None:
+        field = self.query_one("#ps-manual", Input)
+        attr = field.value.strip()
+        if attr and self.add({"attr": attr, "pname": attr, "description": ""}):
+            self.existing.add(attr)
+            field.value = ""
+            self.app.notify(f"Hinzugefügt: {attr}")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "ps-manual":
+            self._manual()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ps-manual-add":
+            self._manual()
+        elif event.button.id == "ps-close":
+            self.dismiss(None)
 
     def action_close(self) -> None:
         self.dismiss(None)
@@ -1115,6 +1260,18 @@ class NicoTerminal(App):
     .field-row Input, .field-row Select { width: 1fr; }
     .sub-title { color: $accent; text-style: bold; padding: 0 0 1 0; }
     .field-hint { color: $warning; padding: 0 0 1 22; }
+    .list-box { height: auto; padding: 0 0 1 0; }
+    .list-title { padding: 1 0 0 0; }
+    .list-row { height: auto; }
+    .list-row Label { width: 1fr; padding: 1 1 0 0; }
+    .list-row.off Label { color: $text-muted; }
+    .list-row Input { width: 1fr; }
+    .list-row Button { min-width: 5; width: 5; }
+    #gnome-ind Button { width: auto; min-width: 16; }
+    .list-buttons { height: auto; }
+    #fields TextArea { height: 6; }
+    #ps-hits { height: 12; }
+    #ps-manual { width: 1fr; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
     Switch > .switch--slider { color: $error; background: $error 15%; }
     Switch.-on > .switch--slider { color: $success; background: $success 15%; }
@@ -1164,6 +1321,8 @@ class NicoTerminal(App):
         # form.js _lastSingleDe/_dmTouched; _load_form sets them from the file.
         self.last_single = self.values["desktop_environment"]
         self.dm_touched = False
+        self.gnome_elsewhere = None
+        self.gnome_added = False
         self.settings = {e["key"]: e.get("default") for _g, _r, e in SETTINGS}
         self.editing = False         # fields of a subcategory are shown
         self.pane = "chapters"       # column that has the cursor
@@ -1303,10 +1462,14 @@ class NicoTerminal(App):
                 value = multi and key[3:] in chosen
             else:
                 value = form.get(key, "")
+                if isinstance(value, (list, dict)):
+                    value = copy.deepcopy(value)
             self.saved[key] = self.values[key] = value
         # As form.js setDesktopData: a stored login screen counts as chosen.
         self.dm_touched = multi
         self.last_single = "none" if multi else form.get("desktop_environment", "none")
+        self.gnome_elsewhere = None     # fetched again for this file
+        self.gnome_added = False
         self._preview()
         self._refresh_title()
 
@@ -1332,6 +1495,13 @@ class NicoTerminal(App):
         file's form with the real fields; the desktop switches as a list."""
         form = {**self.form, **{k: self.values[k] for k in REAL_FIELDS
                                 if not k.startswith("de_")}}
+        # form.js getFormData sends these only with their switch on
+        if not form.get("appimage"):
+            form["appimage_libs"] = ""
+        if not form.get("firefox"):
+            form.update(firefox_lang_packs="", firefox_prefs="")
+        if not form.get("flatpak_enable"):
+            form["flatpak_remotes"] = []
         if form.get("desktop_environment") == "multi":
             form["desktop_environments"] = [d for d in DE_KEYS if self.values[f"de_{d}"]]
         else:
@@ -1401,6 +1571,8 @@ class NicoTerminal(App):
         for w in box.query("#desktop-conflict"):
             w.display = multi and any(a in chosen and b in chosen for a, b in DE_CONFLICTS)
         tmpfs = bool(v.get("tmp_use_tmpfs"))
+        for w in box.query("#gnome-ind"):
+            self._sync_gnome_hint(w)
         for w in box.query("#auto-upgrade-missing"):
             # Asked again only when the switch changed, not on every key.
             if getattr(w, "asked_for", None) != v.get("auto_upgrade"):
@@ -1410,6 +1582,33 @@ class NicoTerminal(App):
             w.display = tmpfs
         for w in box.query("#f-tmp_clean_on_boot"):
             w.disabled = tmpfs        # keeps its value, as the web greys it out
+
+    def _sync_gnome_hint(self, box) -> None:
+        """form.js syncGnomeIndicatorHint: GNOME and updates from the remote
+        need the AppIndicator extension for NiCo Tray's icon. What the
+        host's other files say is fetched once per open file."""
+        if self.gnome_elsewhere is None:
+            self.gnome_elsewhere = {}
+            if self.client is not None and self.form is not None:
+                try:
+                    self.gnome_elsewhere = self.client.gnome_indicator_context(
+                        self._host_of(self.current_file) or "", self.current_file)
+                except ApiError:
+                    pass
+        el, v = self.gnome_elsewhere, self.values
+        de = v.get("desktop_environment")
+        gnome = de == "gnome" or (de == "multi" and v.get("de_gnome")) or el.get("gnome")
+        upgrade = v.get("auto_upgrade") or el.get("upgrade")
+        listed = any(p["attr"] == GNOME_INDICATOR_PKG for p in v.get("packages") or [])
+        if not listed:
+            self.gnome_added = False
+        show = bool(gnome and upgrade and not (el.get("indicator") and not self.gnome_added)
+                    and (not listed or self.gnome_added))
+        box.display = show
+        if show:
+            box.query_one("#gnome-ind-text", Static).update(DE[
+                "field.gnomeIndicatorAdded" if self.gnome_added else "field.gnomeIndicatorHint"])
+            box.query_one("#gnome-ind-btn").display = not self.gnome_added
 
     def _auto_upgrade_hint(self, w) -> None:
         """form.js under the update switch: what this machine still lacks
@@ -1665,8 +1864,20 @@ class NicoTerminal(App):
             val = self.values[key]
             locked = (key in ("boot_kernel", "boot_kernel_manual") and self.form is not None
                       and self.form.get("boot_kernel_in_brick"))
+            if kind in ("packages", "remotes"):
+                lab = DE[REAL_LABELS[key]] if key in REAL_LABELS else label
+                box_w = Vertical(Label(f"[$accent]◆[/] {lab}" if self.form is not None else lab,
+                                       classes="list-title"),
+                                 Vertical(*self._list_rows(key), id=f"list-{key}",
+                                          classes="list-box"),
+                                 self._list_buttons(key),
+                                 classes="list-box", id=f"row-{key}")
+                widgets.append(box_w)
+                continue
             if kind == "number":
                 w = Input(value=str(val), type="integer", id=f"f-{key}")
+            elif kind == "textarea":
+                w = TextArea(str(val), id=f"f-{key}")
             elif kind == "text":
                 w = Input(value=str(val), id=f"f-{key}", disabled=bool(locked))
             elif kind == "select":
@@ -1678,6 +1889,10 @@ class NicoTerminal(App):
                 label = f"[$accent]◆[/] {DE[REAL_LABELS[key]] if key in REAL_LABELS else label}"
             widgets.append(Horizontal(Label(label, classes="field-label"), w,
                                       classes="field-row", id=f"row-{key}"))
+            if key == "ssh_askpass":
+                widgets.append(Horizontal(Static("", id="gnome-ind-text", classes="field-hint"),
+                                          Button(DE["field.gnomeIndicatorBtn"], id="gnome-ind-btn"),
+                                          id="gnome-ind", classes="list-row"))
             if key == "de_hyprland":
                 widgets.append(Static(DE["field.desktopConflict"], classes="field-hint",
                                       id="desktop-conflict"))
@@ -1720,6 +1935,98 @@ class NicoTerminal(App):
         else:
             self._go("chapters")
 
+    # ── Lists: packages and Flatpak remotes (preview.js, form.js)
+    def _list_rows(self, key: str) -> list:
+        rows = []
+        if key == "packages":
+            pkgs = sorted(self.values.get("packages") or [], key=lambda p: p["attr"])
+            for i, pkg in enumerate(pkgs):
+                on = pkg.get("enabled", True) is not False
+                rows.append(Horizontal(
+                    Label(f"{pkg.get('pname') or pkg['attr']}  [$text-muted]"
+                          f"{pkg.get('description') or pkg['attr']}[/]"),
+                    Switch(value=on, id=f"pkg-on-{i}", tooltip=DE[
+                        "pkg.toggleDeactivate" if on else "pkg.toggleActivate"]),
+                    Button("✕", id=f"pkg-del-{i}", tooltip=DE["pkg.removeTitle"]),
+                    classes="list-row" + ("" if on else " off")))
+        else:
+            for i, r in enumerate(self.values.get("flatpak_remotes") or []):
+                rows.append(Horizontal(
+                    Input(r.get("name", ""), placeholder=DE["field.flatpakRemoteName"],
+                          id=f"fp-name-{i}"),
+                    Input(r.get("url", ""), placeholder="https://...", id=f"fp-url-{i}"),
+                    Button("✕", id=f"fp-del-{i}"),
+                    classes="list-row"))
+        return rows
+
+    def _list_buttons(self, key: str):
+        if key == "packages":
+            return Horizontal(Button(DE["btn.addPackage"], id="pkg-add"), classes="list-buttons")
+        return Horizontal(Button(DE["btn.flatpakAddFlathub"], id="fp-flathub"),
+                          Button(DE["btn.flatpakAddRemote"], id="fp-add"), classes="list-buttons")
+
+    def _sorted_packages(self) -> list:
+        return sorted(self.values.get("packages") or [], key=lambda p: p["attr"])
+
+    def _apply_list(self, key: str, value: list) -> None:
+        """A list field changed: the new list at once (saved keeps the old
+        one) - the next key press must see it - and the code follows."""
+        self.values[key] = value
+        self._side_effects(key)
+        self._sync_rows()
+        self._refresh_title()
+        if self.form is not None:
+            self._preview()
+        else:
+            self._refresh_code()
+
+    async def _set_list(self, key: str, value: list) -> None:
+        """_apply_list, then the rows are drawn again."""
+        self._apply_list(key, value)
+        for box in self.m("#fields").query(f"#list-{key}"):
+            await box.remove_children()
+            await box.mount_all(self._list_rows(key))
+
+    def add_package(self, pkg: dict) -> bool:
+        """preview.js addPackage: once per attr, switched on."""
+        pkgs = self.values.get("packages") or []
+        if any(p["attr"] == pkg["attr"] for p in pkgs):
+            return False
+        new = pkgs + [{"attr": pkg["attr"], "enabled": True,
+                       "pname": pkg.get("pname") or pkg["attr"],
+                       "description": pkg.get("description") or pkg["attr"]}]
+        self._apply_list("packages", new)
+        self.run_worker(self._set_list("packages", new))
+        return True
+
+    async def _list_button(self, bid: str) -> None:
+        if bid == "pkg-add":
+            if self.client is None:
+                self.notify("Die Paketsuche braucht den NiCo-Server.", severity="warning")
+                return
+            self.push_screen(PackageSearch(self.client,
+                                           [p["attr"] for p in self.values.get("packages") or []],
+                                           self.add_package))
+        elif bid.startswith("pkg-del-"):
+            gone = self._sorted_packages()[int(bid[8:])]["attr"]
+            await self._set_list("packages", [p for p in self.values["packages"]
+                                              if p["attr"] != gone])
+        elif bid == "fp-flathub":
+            cur = self.values.get("flatpak_remotes") or []
+            if not any(r.get("name") == "flathub" for r in cur):
+                await self._set_list("flatpak_remotes", cur + [dict(FLATHUB)])
+        elif bid == "fp-add":
+            await self._set_list("flatpak_remotes",
+                                 (self.values.get("flatpak_remotes") or []) + [{"name": "", "url": ""}])
+        elif bid.startswith("fp-del-"):
+            cur = list(self.values.get("flatpak_remotes") or [])
+            del cur[int(bid[7:])]
+            await self._set_list("flatpak_remotes", cur)
+        elif bid == "gnome-ind-btn":
+            self.gnome_added = True
+            self.add_package({"attr": GNOME_INDICATOR_PKG, "pname": GNOME_INDICATOR_PKG,
+                              "description": "AppIndicator/KStatusNotifierItem"})
+
     # ── Field changes, code and the info line
     def _sync_kernel_hint(self) -> None:
         """Under the manual kernel, as form.js syncKernelChoice: a spelling
@@ -1752,12 +2059,35 @@ class NicoTerminal(App):
                 self._sync_kernel_hint()
 
     def on_input_changed(self, event: Input.Changed) -> None:
+        iid = event.input.id or ""
+        if iid.startswith(("fp-name-", "fp-url-")):
+            # form.js getAllFlatpakRemotes: names and addresses trimmed
+            part, i = ("name", int(iid[8:])) if iid.startswith("fp-name-") else ("url", int(iid[7:]))
+            cur = [dict(r) for r in self.values.get("flatpak_remotes") or []]
+            if i < len(cur) and cur[i].get(part) != event.value.strip():
+                cur[i][part] = event.value.strip()
+                self._apply_list("flatpak_remotes", cur)
+            return
         self._changed(event.input.id, event.value)
+
+    def on_text_area_changed(self, event: TextArea.Changed) -> None:
+        self._changed(event.text_area.id, event.text_area.text)
 
     def on_select_changed(self, event: Select.Changed) -> None:
         self._changed(event.select.id, event.value)
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
+        sid = event.switch.id or ""
+        if sid.startswith("pkg-on-"):
+            # preview.js togglePackage: off stays in the list, greyed
+            attr = self._sorted_packages()[int(sid[7:])]["attr"]
+            if any(p["attr"] == attr and (p.get("enabled", True) is not False) != event.value
+                   for p in self.values["packages"]):
+                new = [{**p, "enabled": event.value} if p["attr"] == attr else p
+                       for p in self.values["packages"]]
+                event.switch.parent.set_class(not event.value, "off")
+                self._apply_list("packages", new)
+            return
         self._changed(event.switch.id, event.value)
 
     def on_descendant_focus(self, event) -> None:
@@ -1793,6 +2123,8 @@ class NicoTerminal(App):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id and event.button.id.startswith("key-"):
             self.run_action(event.button.id[4:])
+        elif event.button.id:
+            self.run_worker(self._list_button(event.button.id))
 
     # ── F keys
     def _on_main(self) -> bool:
@@ -1857,9 +2189,28 @@ class NicoTerminal(App):
     def _changes(self) -> str:
         real = self.form is not None
         return "\n".join(
-            f"  {'◆ ' if real and k in REAL_FIELDS else ''}{FIELDS[k][1]}: {self.saved[k]} → {v}"
+            f"  {'◆ ' if real and k in REAL_FIELDS else ''}{FIELDS[k][1]}: "
+            f"{self._describe(k, self.saved[k], v)}"
             + ("" if real and k in REAL_FIELDS else "   (Beispiel)")
             for k, v in self.values.items() if v != self.saved[k])
+
+    @staticmethod
+    def _describe(key: str, old, new) -> str:
+        """One change for the save and discard dialogs."""
+        if key == "packages":
+            before = {p["attr"]: p.get("enabled", True) is not False for p in old or []}
+            after = {p["attr"]: p.get("enabled", True) is not False for p in new or []}
+            parts = [f"+{a}" for a in after if a not in before]
+            parts += [f"−{a}" for a in before if a not in after]
+            parts += [f"{a} {'an' if on else 'aus'}" for a, on in after.items()
+                      if a in before and before[a] != on]
+            return ", ".join(parts)
+        if key == "flatpak_remotes":
+            names = lambda rs: ", ".join(r.get("name") or "?" for r in rs or []) or "–"
+            return f"{names(old)} → {names(new)}"
+        if "\n" in str(old) + str(new):
+            return "geändert"
+        return f"{old} → {new}"
 
     def action_save(self) -> None:
         if not self._on_main():
