@@ -1285,7 +1285,6 @@ const Sidebar = (() => {
     container.innerHTML = `
       <div class="section-controls">
         <button type="button" id="hm-collapse-all-btn"
-                data-i18n="sections.collapseAll"
                 data-i18n-title="sections.collapseAllTitle"
                 title="${escHtml(t('sections.collapseAllTitle'))}">${niIcon('chevron-up')} <span data-i18n="sections.collapseAll">Einklappen</span></button>
         <button type="button" id="hm-expand-all-btn"

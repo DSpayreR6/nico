@@ -2,8 +2,9 @@
 
   1. Englisch: Vorschlagstexte (Kernel-Parameter, Plymouth, Schriftarten,
      Benutzer) und Schließen-Knöpfe auf Englisch
-  2. Einklapp-Knöpfe im flake.nix-Panel behalten Symbol und Beschriftung
-     (data-i18n stand dort am Knopf selbst und ersetzte seinen Inhalt)
+  2. Einklapp-Knöpfe behalten Symbol und Beschriftung (data-i18n stand am
+     Knopf selbst und ersetzte seinen Inhalt) und sehen überall gleich aus:
+     ein Symbol, Text ohne Pfeilzeichen
   3. „Zeile n“ im Fenster verschachtelter Nix-Brix übersetzt
 
 Eigene Wegwerf-Config. Port 8880.
@@ -70,6 +71,15 @@ try:
     b = js("const b = document.getElementById('flake-collapse-all-btn');"
            "return [b.title, b.querySelectorAll('span').length]")
     check("Titel englisch, Symbol und Text noch da", b == [EN["sections.collapseAllTitle"], 2], b)
+    # All four alike (Martin 2026-12-26): one icon, the text without the old
+    # arrow character - the form's Collapse once showed text only, the
+    # others icon and arrow twice.
+    looks = js("return ['collapse-all-btn','expand-all-btn','flake-collapse-all-btn','flake-expand-all-btn']"
+               ".map(i => { const b = document.getElementById(i);"
+               "return [b.querySelectorAll('.ni-icon').length, b.textContent.trim()] })")
+    want = [[1, EN["sections.collapseAll"]], [1, EN["sections.expandAll"]]] * 2
+    check("alle vier gleich: ein Symbol, Text ohne Pfeil", looks == want
+          and not any(c in EN["sections.collapseAll"] + EN["sections.expandAll"] for c in "↑↓"), looks)
 
     print("\n3. Verschachtelte Nix-Brix")
     js("_showNestedBricksModal([{line: 7, outer: 'a', inner: 'b'}], 'existing')")
