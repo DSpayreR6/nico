@@ -935,9 +935,22 @@ function populateFormFromData(data) {
   }
   if ('fonts' in data) {
     const selectedFonts = new Set(data.fonts || []);
-    document.querySelectorAll('.font-check').forEach(cb => {
+    const boxes = [...document.querySelectorAll('.font-check')];
+    boxes.forEach(cb => {
       cb.checked = selectedFonts.has(cb.value);
     });
+    // The parser puts every font of fonts.packages into one list. One
+    // without a checkbox goes to "Weitere" - until 2026-12-26 it was shown
+    // nowhere and the next save dropped it from the file.
+    const known = new Set(boxes.map(cb => cb.value));
+    const extra = document.getElementById('fonts_extra');
+    if (extra) {
+      const lines = extra.value.split('\n').map(l => l.trim()).filter(Boolean);
+      for (const f of data.fonts || []) {
+        if (!known.has(f) && !lines.includes(f)) lines.push(f);
+      }
+      extra.value = lines.join('\n');
+    }
   }
   if ('packages' in data) renderPackageList(data.packages || []);
 
