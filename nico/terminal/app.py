@@ -575,6 +575,12 @@ def panel_mode(content: str, default: str) -> str:
 
 
 FIELDS = {f[0]: f for sub in SECTIONS.values() for fields in sub.values() for f in fields}
+# The web's section codes of the chapters (index.html data-section).
+CHAPTER_CODES = {"System": "SYST", "Boot": "BOOT", "Lokalisierung": "I18N", "Netzwerk": "NETW",
+                 "Services": "SERV", "Desktop": "DESK", "Audio": "AUDI", "Benutzer": "USER",
+                 "Programme": "PROG", "Schriftarten": "FONT", "Nix & System": "NIXS",
+                 "Home Manager": "HOME", "Hardware": "HDWR", "Virtualisierung": "VIRT",
+                 "Wartung & Snapshots": "FSYS"}
 class _SelectOptions(html.parser.HTMLParser):
     """(label, value) of every <select id=...> in the web template."""
 
@@ -4749,6 +4755,7 @@ MENUS["nixos"] = [("save", DE["header.nixosSave"]), ("validate", DE["header.nixo
                   ("diff", DE["header.nixosDiff"])]
 MENUS["tools"] = [("reload", DE["tools.reload"]), ("settype", DE["tools.setType"]),
                   ("brixinsert", DE["tools.brixInsert"]), ("brix", "Nix-Brix …"),
+                  ("secfilter", DE["sections.filterTitle"] + " …"),
                   ("configs", DE["header.cfgMgr"])]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
@@ -5197,6 +5204,9 @@ class SettingsScreen(Screen):
             app.notify(t_err(r["error"]), severity="error")
         else:
             app.notify(DE["admin.sections.saved"])
+            if app.sec_cfg is not None:
+                app.sec_cfg["hidden"] = new
+            app._apply_section_filter()
 
     async def _act_dirs(self, sub: str) -> None:
         app, values, error = self.app, dict(self.cache.get("dirs") or {}), ""
@@ -6145,6 +6155,7 @@ class NicoTerminal(App):
         self.make_own_after: str | None = None   # configs.js _MAKE_OWN_KEY
         self.import_asked = False        # the assistant asked already
         self.last_import_dir = "/etc/nixos"   # save.js _lastImportDir
+        self.sec_cfg: dict | None = None      # section_filter, hidden_sections
 
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
@@ -6386,6 +6397,7 @@ class NicoTerminal(App):
         """location.reload: everything as at a start, for the config that
         is open now (released-once readings end too, as in the web)."""
         self.client.read_once.clear()
+        self.sec_cfg = None
         for which in ("git-warning", "git-remote"):
             self.m(f"#banner-{which}").display = False
         while len(self.screen_stack) > 1:
@@ -6949,10 +6961,79 @@ class NicoTerminal(App):
     def _fill_chapters(self, tree: Tree, sections: dict) -> None:
         self.sections = sections
         tree.clear()
-        for chapter, subs in sections.items():
+        for chapter, subs in self._filtered(sections).items():
             node = tree.root.add(chapter, data=None)
             for sub in subs:
                 node.add_leaf(sub, data=f"{chapter}/{sub}")
+
+    # ── Section filter (preview.js updateSectionVisibility, ui.js sec-filter)
+    def _sec_cfg(self) -> dict:
+        if self.sec_cfg is None:
+            d = self.client.request("GET", "/api/app/settings") if self.client is not None else {}
+            self.sec_cfg = {"filter": d.get("section_filter") if isinstance(d.get("section_filter"), str)
+                            else "all",
+                            "hidden": d.get("hidden_sections") if isinstance(d.get("hidden_sections"), list)
+                            else []}
+        return self.sec_cfg
+
+    def _chapter_used(self, chapter: str) -> bool:
+        """preview.js isSectionEmpty, inverted: a value in a visible field."""
+        if CHAPTER_CODES.get(chapter) == "SYST":
+            return True
+        shown, v = self._shown_map(), self.values
+        for fields in SECTIONS[chapter].values():
+            for f in fields:
+                key, kind = f[0], f[2]
+                if not shown.get(key, True):
+                    continue
+                val = v.get(key)
+                if kind == "switch":
+                    used = bool(val)
+                elif kind == "select":
+                    used = bool(val) and val != "none"
+                elif kind in ("text", "textarea", "number"):
+                    used = val is not None and str(val).strip() != ""
+                else:                       # lists: users, packages, ...
+                    used = bool(val)
+                if used:
+                    return True
+        return False
+
+    def _filtered(self, sections: dict) -> dict:
+        """The chapters the filter leaves - only the configuration form
+        has the filter, as in the web."""
+        if sections is not SECTIONS or self.form is None:
+            return sections
+        cfg = self._sec_cfg()
+        if cfg["filter"] == "non-empty":
+            return {k: s for k, s in sections.items() if self._chapter_used(k)}
+        if cfg["filter"] == "settings":
+            return {k: s for k, s in sections.items()
+                    if CHAPTER_CODES.get(k) not in cfg["hidden"] or self._chapter_used(k)}
+        return sections
+
+    def _apply_section_filter(self) -> None:
+        if self.sections is not SECTIONS:
+            return
+        tree = self.m("#chapters", Tree)
+        cur = tree.cursor_node
+        label = str(cur.label) if cur is not None else None
+        self._fill_chapters(tree, SECTIONS)
+        line = next((i for i, n in enumerate(tree.root.children) if str(n.label) == label), 0)
+        tree.cursor_line = line
+
+    async def _section_filter_menu(self) -> None:
+        """ui.js sec-filter dropdown: three choices, the current one marked."""
+        cur = self._sec_cfg()["filter"]
+        rows = [(k, ("● " if k == cur else "  ") + DE[lbl]) for k, lbl in
+                (("all", "sections.filterAll"), ("non-empty", "sections.filterNonEmpty"),
+                 ("settings", "sections.filterSettings"))]
+        v = await self._ask(PickList(DE["sections.filterTitle"], rows))
+        if not v:
+            return
+        self.sec_cfg["filter"] = v
+        self.client.request("PATCH", "/api/app/settings", {"section_filter": v})
+        self._apply_section_filter()
 
     def _open_file(self, path: str) -> None:
         """Open a file: with panel fields its form, otherwise its content."""
@@ -7011,6 +7092,8 @@ class NicoTerminal(App):
         if sections is not self.sections:
             self._fill_chapters(self.m("#chapters", Tree), sections)
             self.m("#chapters", Tree).cursor_line = 0
+        else:
+            self._apply_section_filter()      # the form's values decide
         self._refresh_code()
         self._refresh_title()
         self._sync_panel_toggle()
@@ -7546,6 +7629,17 @@ class NicoTerminal(App):
         v = self.values
         multi = v.get("desktop_environment") == "multi"
         chosen = {d for d in DE_KEYS if v.get(f"de_{d}")}
+        for key, show in self._shown_map().items():
+            for row in box.query(f"#row-{key}"):
+                row.display = show
+        self._sync_hints(box, multi, chosen)
+
+    def _shown_map(self) -> dict:
+        """Which dependent rows show (key → bool), for the rows and for the
+        section filter (preview.js isSectionEmpty skips hidden fields)."""
+        v = self.values
+        multi = v.get("desktop_environment") == "multi"
+        chosen = {d for d in DE_KEYS if v.get(f"de_{d}")}
         shown = {f"de_{d}": multi for d in DE_KEYS}
         shown.update(display_manager=multi,
                      ssh_askpass=multi and {"gnome", "kde"} <= chosen,
@@ -7571,9 +7665,10 @@ class NicoTerminal(App):
         # sidebar.js _updateFlakeHmVisibility
         shown.update(flf_hm_follows=bool(v.get("flf_hm_input")),
                      flf_hm_module=bool(v.get("flf_hm_input")))
-        for key, show in shown.items():
-            for row in box.query(f"#row-{key}"):
-                row.display = show
+        return shown
+
+    def _sync_hints(self, box, multi: bool, chosen: set) -> None:
+        v = self.values
         for w in box.query("#desktop-conflict"):
             w.display = multi and any(a in chosen and b in chosen for a, b in DE_CONFLICTS)
         tmpfs = bool(v.get("tmp_use_tmpfs"))
@@ -8519,6 +8614,7 @@ class NicoTerminal(App):
                    "brixinsert": lambda: self.run_worker(self._brick_insert()),
                    "brix": lambda: self.run_worker(self._brick_list()),
                    "configs": lambda: self._f4(self._config_manager),
+                   "secfilter": lambda: self.run_worker(self._section_filter_menu()),
                    "save": lambda: self._f4(self._commit),
                    "dryrun": lambda: self._f4(self._dry_run),
                    "logs": lambda: self._f4(self._logs),
@@ -8785,6 +8881,8 @@ class NicoTerminal(App):
             drop |= {"settype", "brixinsert"}
         if self.form is None and self.hm is None and self.fl is None:
             drop.add("brix")
+        if self.form is None:               # the filter sits in the form's head
+            drop.add("secfilter")
         return [(o, l) for o, l in items if o not in drop]
 
     def _reload_file(self) -> None:
