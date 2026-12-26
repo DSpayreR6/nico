@@ -103,6 +103,9 @@ ERR_UPSTREAM_SET_FAILED  = "ERR_UPSTREAM_SET_FAILED"
 ERR_LOCAL_BRANCH_UNKNOWN = "ERR_LOCAL_BRANCH_UNKNOWN"
 ERR_NOT_BACKUP_BRANCH    = "ERR_NOT_BACKUP_BRANCH"
 ERR_NO_UPSTREAM          = "ERR_NO_UPSTREAM"
+ERR_GIT_MERGE_OVERLAP    = "ERR_GIT_MERGE_OVERLAP"
+ERR_GIT_MERGE_DIRTY      = "ERR_GIT_MERGE_DIRTY"
+ERR_GIT_MERGE_FAILED     = "ERR_GIT_MERGE_FAILED"
 ERR_NOTHING_RESTORED     = "ERR_NOTHING_RESTORED"
 ERR_PARTIALLY_RESTORED   = "ERR_PARTIALLY_RESTORED"
 ERR_ROLLBACK_SKIPPED     = "ERR_ROLLBACK_SKIPPED"
@@ -926,16 +929,97 @@ def pull_info(nixos_dir: str, before: str) -> dict:
 
 def git_pull(nixos_dir: str) -> tuple[bool, str, dict]:
     """
-    Run git pull on the current branch.
+    Bring the remote's checkpoints in ("Holen").
     Returns (success, output_message, info) – info describes what came in.
+
+    No longer a plain `git pull` (Martin, 2026-12-26): when both sides have
+    new checkpoints, git refuses that without a configured pull strategy,
+    and NiCo had no way out but to throw one side away. Now it fetches and
+    joins the two as merge_with_remote does - a fast-forward when only the
+    remote moved, the local checkpoints on top of the remote's otherwise.
     """
     if not is_git_repo(nixos_dir):
         return False, ERR_NO_GIT_REPO, {}
+    remote_name = _get_primary_remote_name(nixos_dir)
+    if not remote_name:
+        return False, ERR_NO_REMOTE, {}
+    rc, out = _run(["fetch", "--quiet", remote_name], cwd=nixos_dir,
+                   timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
+    if rc != 0:
+        return False, out or _err(ERR_GIT_FAILED, "git fetch"), {}
+    ok, msg, info = merge_with_remote(nixos_dir)
+    return ok, msg, info
+
+
+def merge_overlap(nixos_dir: str, extra_local: list[str] | None = None) -> dict:
+    """What each side changed since the two parted, from the last fetch.
+
+    Returns {"ahead", "behind", "local", "remote", "both"}; "both" lists
+    the files changed on both sides - there NiCo does not join anything by
+    itself, a line-by-line merge of a .nix file can build and still be
+    wrong. `extra_local` adds uncommitted paths that would become a local
+    checkpoint first. Empty lists when git cannot tell (no upstream).
+    """
+    res = {"ahead": 0, "behind": 0, "local": [], "remote": [], "both": []}
+    rc, counts = _run(["rev-list", "--left-right", "--count", "HEAD...@{u}"], cwd=nixos_dir)
+    if rc != 0:
+        return res
+    try:
+        res["ahead"], res["behind"] = (int(x) for x in counts.split()[:2])
+    except ValueError:
+        return res
+    rc, base = _run(["merge-base", "HEAD", "@{u}"], cwd=nixos_dir)
+    if rc != 0 or not base.strip():
+        return res
+    base = base.strip()
+    rc, local = _run_paths(["diff", "--name-only", base, "HEAD"], cwd=nixos_dir)
+    local = set(local if rc == 0 else []) | set(extra_local or [])
+    rc, remote = _run_paths(["diff", "--name-only", base, "@{u}"], cwd=nixos_dir)
+    remote = set(remote if rc == 0 else [])
+    res.update(local=sorted(local), remote=sorted(remote), both=sorted(local & remote))
+    return res
+
+
+def merge_with_remote(nixos_dir: str) -> tuple[bool, str, dict]:
+    """Join the local and the remote checkpoints, from the last fetch
+    ("Zusammenführen", Martin 2026-12-26: a second machine had uploaded
+    meanwhile, and NiCo offered only "throw away mine" or "overwrite theirs").
+
+    Only the remote moved: fast-forward. Both moved: the local checkpoints
+    are put on top of the remote's (`git rebase`), so the history stays one
+    straight line, which the rest of NiCo expects (rollback, start guard).
+    Refused without touching anything when a file changed on both sides
+    (ERR_GIT_MERGE_OVERLAP, with the files) or tracked files have unsaved
+    changes (ERR_GIT_MERGE_DIRTY). A rebase that still fails is aborted -
+    the repository is exactly as before (ERR_GIT_MERGE_FAILED, git's words).
+    Returns (success, message, info) - info like pull_info: what came in.
+    """
+    if not is_git_repo(nixos_dir):
+        return False, ERR_NO_GIT_REPO, {}
+    rc, upstream = _run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+                        cwd=nixos_dir)
+    if rc != 0 or not upstream.strip():
+        return False, ERR_NO_UPSTREAM, {}
     rc, before = _run(["rev-parse", "HEAD"], cwd=nixos_dir)
     before = before.strip() if rc == 0 else ""
-    rc, out = _run(["pull"], cwd=nixos_dir, timeout=REMOTE_TRANSFER_TIMEOUT, remote=True)
+    ov = merge_overlap(nixos_dir)
+    if ov["behind"] == 0:
+        return True, "", pull_info(nixos_dir, before)
+    if ov["ahead"] == 0:
+        rc, out = _run(["merge", "--ff-only", "@{u}"], cwd=nixos_dir, timeout=60)
+        if rc != 0:
+            return False, _err(ERR_GIT_MERGE_FAILED, out), {}
+        return True, out, pull_info(nixos_dir, before)
+    if ov["both"]:
+        return False, _err(ERR_GIT_MERGE_OVERLAP, ", ".join(ov["both"])), {}
+    rc, status = _run(["status", "--porcelain", "--untracked-files=no"], cwd=nixos_dir)
+    if rc != 0 or status.strip():
+        return False, ERR_GIT_MERGE_DIRTY, {}
+    # core.editor=true: never wait for an editor, whatever the user set.
+    rc, out = _run(["-c", "core.editor=true", "rebase", "@{u}"], cwd=nixos_dir, timeout=120)
     if rc != 0:
-        return False, out or _err(ERR_GIT_FAILED, "git pull"), {}
+        _run(["rebase", "--abort"], cwd=nixos_dir, timeout=60)
+        return False, _err(ERR_GIT_MERGE_FAILED, out), {}
     return True, out, pull_info(nixos_dir, before)
 
 
@@ -1667,6 +1751,21 @@ def check_start_guard(nixos_dir: str, fetch: bool = True) -> dict:
         except Exception:
             pass
 
+    # Diverged: can the two be joined (merge_with_remote)? Uncommitted
+    # changes count as local - the card makes them a checkpoint first.
+    merge_both: list[str] = []
+    if state == "diverged":
+        dirty_paths = []
+        try:
+            _p = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "-z"],
+                                cwd=nixos_dir, capture_output=True, text=True, timeout=10)
+            for entry in _p.stdout.split("\0"):
+                if len(entry) > 3:
+                    dirty_paths.append(entry[3:])
+        except Exception:
+            pass
+        merge_both = merge_overlap(nixos_dir, dirty_paths)["both"]
+
     ahead_commits  = _get_commit_list(nixos_dir, "@{u}..HEAD")  if ahead  > 0 else []
     behind_commits = _get_commit_list(nixos_dir, "HEAD..@{u}")  if behind > 0 else []
     last_local     = _get_commit_info(nixos_dir, "HEAD")
@@ -1690,6 +1789,8 @@ def check_start_guard(nixos_dir: str, fetch: bool = True) -> dict:
         "behind_commits": behind_commits,
         "last_local":     last_local,
         "last_remote":    last_remote,
+        "can_merge":      state == "diverged" and not merge_both,
+        "merge_overlap":  merge_both,
     }
 
 

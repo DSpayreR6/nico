@@ -123,6 +123,39 @@ def register(app, ctx):
         ok, msg, info = git_manager.git_pull(nixos_dir)
         return jsonify({"success": ok, "message": msg, "info": info})
 
+    @app.route("/api/git/merge-remote", methods=["POST"])
+    def git_merge_remote():
+        """Zusammenführen (git_manager.merge_with_remote): fetch, join the
+        local checkpoints with the remote's. Body: {"commit": true} makes
+        uncommitted changes a checkpoint first (start guard), {"push": true}
+        uploads afterwards (after a refused upload). Answers success,
+        message, error_code (of the upload), info (what came in), pushed
+        (what went out)."""
+        if err := _check_csrf(): return err
+        nixos_dir, err = _require_setup()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        ok, msg = git_manager.git_fetch_remote(nixos_dir)
+        if not ok:
+            return jsonify({"success": False, "message": msg, "error_code": "", "info": {}})
+        if body.get("commit"):
+            ok, msg, _skipped = git_manager.auto_commit(nixos_dir, label="NiCo: local changes")
+            if not ok and "nothing to commit" not in msg:
+                return jsonify({"success": False, "message": msg, "error_code": "", "info": {}})
+        ok, msg, info = git_manager.merge_with_remote(nixos_dir)
+        if not ok:
+            return jsonify({"success": False, "message": msg, "error_code": "", "info": {}})
+        pushed = {}
+        if body.get("push"):
+            pushed = git_manager.push_info(nixos_dir)
+            ok, msg, code = git_manager.git_push(nixos_dir)
+            if not ok:
+                return jsonify({"success": False, "message": msg, "error_code": code,
+                                "info": info})
+        return jsonify({"success": True, "message": "", "error_code": "", "info": info,
+                        "pushed": pushed})
+
     @app.route("/api/git/fetch-remote", methods=["POST"])
     def git_fetch_remote():
         if err := _check_csrf(): return err
