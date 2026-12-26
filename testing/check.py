@@ -115,12 +115,14 @@ def main() -> int:
 
     again = [(n, o) for n, o in failed if n != "roundtrip"]
     failed = [(n, o) for n, o in failed if n == "roundtrip"]
-    for name, _out in again:
+    for name, first in again:
         code, out, secs = run_test(ROUTES / f"{name}.py")
         if code == 0:
             passed += 1
+            # The red output is the only trace of the cause: shown, not dropped.
+            tail = "\n".join("          " + line for line in first.rstrip().splitlines()[-12:])
             print(f"  ok      {name} ({secs:.0f}s) - red side by side, green alone: "
-                  "tests getting in each other's way?", flush=True)
+                  f"tests getting in each other's way? The red run ended:\n{tail}", flush=True)
         else:
             failed.append((name, out))
             print(f"  FAILED  {name} (exit {code}, also alone)", flush=True)
