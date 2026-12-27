@@ -27,6 +27,12 @@ PORT = int(os.environ.get("NICO_UI_PORT", 8861))  # run_all.py gives each test i
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 DONE, LOST = DE["quit.done"], DE["quit.lost"]
 
+# Reloaded = marker gone and the page done: the sidebar stands far above
+# core.js in index.html, so it alone can show before core.js runs - a flag set
+# then (step 4: nicoLeaving) was reset by core.js loading (failed under -j 8).
+RELOADED = ("return window._marker === undefined && document.readyState === 'complete'"
+            " && !!document.getElementById('sidebar');")
+
 def start(new_instance=True):
     # A new NiCo process has a new instance id; the page reloads only then.
     if new_instance:
@@ -96,7 +102,7 @@ try:
 
     print("3. NiCo wieder gestartet")
     srv = start()
-    reloaded = wait(lambda: js("return window._marker === undefined && !!document.getElementById('sidebar');"), 15)
+    reloaded = wait(lambda: js(RELOADED), 15)
     check("Seite lädt sich selbst neu", reloaded)
     check("Meldung weg", DONE not in js("return document.body.innerText;"))
     time.sleep(3)
@@ -111,7 +117,7 @@ try:
     check("nicht „wurde beendet“", DONE not in js("return document.body.innerText;"))
     srv = start()
     check("lädt nach dem Neustart neu",
-          wait(lambda: js("return window._marker === undefined && !!document.getElementById('sidebar');"), 15))
+          wait(lambda: js(RELOADED), 15))
 
     print("4. Neustart aus der Seite: keine Beendet-Meldung dazwischen")
     js("nicoLeaving = true;")
