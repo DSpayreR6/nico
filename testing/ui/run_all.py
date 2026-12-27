@@ -79,6 +79,16 @@ def main() -> int:
         if not os.environ.get(var):
             print(f"{var} fehlt – siehe testing/ui/README.md")
             return 2
+    # A set but wrong path (e.g. /parser twice) let NiCo fall back to the
+    # regex parser without a word, and test_raw_panel_keep failed for no
+    # visible reason (2026-12-18, hinweisliste.txt).
+    sys.path.insert(0, str(HERE.parent.parent))
+    from nico import nix_parser
+    if not nix_parser.is_available():
+        print("Tree-sitter-Grammatik lädt nicht (TREE_SITTER_NIX_GRAMMAR="
+              f"{os.environ['TREE_SITTER_NIX_GRAMMAR']}) – NiCo liefe mit dem "
+              "Regex-Parser, siehe testing/ui/README.md")
+        return 2
     names = [n.removesuffix(".py") for n in args.tests] or \
         sorted(p.stem for p in HERE.glob("test_*.py"))
     logs = pathlib.Path(tempfile.mkdtemp(prefix="nico-ui-"))
