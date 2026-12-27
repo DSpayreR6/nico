@@ -1,6 +1,6 @@
 # NiCo – Changelog
 
-## Unreleased
+## 0.35.0 (2026-12-27)
 
 ### New Features
 
