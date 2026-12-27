@@ -1199,6 +1199,7 @@
   "sidebar.hwWarnText": "hardware-configuration.nix автоматически генерируется NixOS. Ручные изменения могут дестабилизировать систему.",
   "sidebar.rawSave": "Сохранить",
   "sidebar.save": "Сохранить (Ctrl+S)",
+  "sidebar.discard": "Отменить несохранённые изменения",
   "sidebar.rawSaveOk": "Файл сохранён.",
   "sidebar.hwSaveConfirm": "hardware-configuration.nix генерируется NixOS – ручные изменения могут дестабилизировать систему.\n\nСохранить всё равно?",
   "sidebar.rootLabel": "Корень config",

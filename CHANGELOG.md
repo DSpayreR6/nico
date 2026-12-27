@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### New Features
+
+- Discard unsaved changes: a button beside the disk loads the last saved state of the open file after asking (as F7 in NiCo Terminal); *Reload file* in the tools menu now asks too when something is unsaved
+
 ### Bug Fixes
 
+- Help 5.1 said *Restore* brings back the Nix files of a checkpoint; it brings back every versioned file, `config.json` included, and removes files that did not exist then – the help now says so in all languages
 - NiCo Terminal: a failed or incomplete checkpoint (e.g. a file too large for versioning), a file linked in from outside the config and changes marked for the next checkpoint outside NiCo are now reported, with the same messages as in the web – before, the terminal only said the file was written
 
 ## 0.35.0 (2026-12-27)

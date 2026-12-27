@@ -4033,6 +4033,7 @@ button.rollback-btn.gen-state-running:hover { background: rgba(166,227,161,.12);
   box-shadow: 0 0 0 2px var(--base, #1e1e2e);
 }
 .preview-mode-btn:active { transform: none; }
+.discard-tab-btn:disabled { opacity: 0.35; cursor: default; }
 
 .panel-toggle {
   display: flex;

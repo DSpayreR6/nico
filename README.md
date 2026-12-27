@@ -120,6 +120,7 @@ For a change you are unsure about, the rebuild mode `test` activates the new sys
 
 - **Text mode** – edit any file as plain Nix with syntax colours, search, matching brackets and unmatched ones marked; after saving, a line Nix cannot read is marked at the exact character. Option info and suggestions come from the options your config really has – NixOS, Home Manager and your own modules – evaluated offline: mouse or F1 for the info window, typing or Ctrl+Space for the list, Tab to take an entry. Ctrl+S saves in panel and text mode; *Keyboard shortcuts* in the help menu lists every key
 - **Panel** – edit the options NiCo knows on the left, see the resulting `.nix` file live in the middle; the ⓘ beside a field shows the NixOS option behind it
+- **Save or discard** – one disk button (or Ctrl+S) for panel and text, with a red dot while something is unsaved; the button beside it throws the unsaved changes away after asking and loads the saved state
 - **Nix-Brix** – free Nix sections NiCo never modifies: create, rename, move, split them across hosts and modules
 - **Import existing configs** – from `/etc/nixos`, a directory, a ZIP or a repository (GitHub, GitLab, Codeberg or your own server: the connection is checked, the repository is fetched and checked in a directory of its own, and only then swapped in, with checkpoints and remote); you choose first: *Text mode / panel optional* (NiCo works like an editor and rewrites nothing, any file can go to the panel later), *Text mode / no panel*, or *Panel mode*, where recognized options become form fields and everything else is preserved as Nix-Brix, with automatic backups
 - **Detach anytime** – one click removes all NiCo markers and leaves a plain Nix config (with a ZIP backup)
@@ -326,7 +327,7 @@ from the unstable to the stable channel and back.
 
 **How it is tested:**
 
-- **Every change** runs through 170 headless test groups (Validator, Git
+- **Every change** runs through 172 headless test groups (Validator, Git
   layer, import paths, write guards, the rebuild routes, NiCo Terminal) and a
   roundtrip over 18 real-world configurations from public repositories —
   imported through the same paths the app uses, saved back, and checked by an

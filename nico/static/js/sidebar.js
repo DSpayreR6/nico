@@ -47,6 +47,8 @@ const Sidebar = (() => {
     document.addEventListener('nico:config-clean', () => { _formDirty = false; });
     document.getElementById('save-tab-btn')
       ?.addEventListener('click', () => saveActive());
+    document.getElementById('discard-tab-btn')
+      ?.addEventListener('click', () => discardActive());
     // The unsaved marker follows every edit. Deferred, so the handlers that
     // set the dirty flags for this very event have run first.
     const _later = () => setTimeout(refreshUnsaved, 0);
@@ -817,10 +819,15 @@ const Sidebar = (() => {
   function refreshUnsaved() {
     const dirty = hasUnsaved();
     const btn = document.getElementById('save-tab-btn');
+    const visible = !!activeFile && (!!_rawEditor() || _panelShown());
     if (btn) {
-      const visible = !!activeFile && (!!_rawEditor() || _panelShown());
       btn.classList.toggle('hidden', !visible);
       btn.classList.toggle('unsaved', visible && dirty);
+    }
+    const dis = document.getElementById('discard-tab-btn');
+    if (dis) {
+      dis.classList.toggle('hidden', !visible);
+      dis.disabled = !(visible && _canDiscard());
     }
     const star = document.querySelector('#active-file-label .active-file-star');
     if (star) star.hidden = !dirty;
@@ -1843,15 +1850,48 @@ const Sidebar = (() => {
 
   // ── Datei neu laden ──────────────────────────────────────────────
 
-  async function _reloadFile() {
-    if (!activeFile) return;
+  /** Something unsaved that can be thrown away: not while a Home Manager
+   *  save is waiting or on its way - that one is about to be on disk. */
+  function _canDiscard() {
+    return hasUnsaved() && !_hmSaveTimer && !_hmInFlight;
+  }
+
+  /** The disk state of the open file again, whatever was changed since
+   *  (Werkzeuge "Datei neu laden" and the discard button). */
+  async function _loadSaved() {
     const ftype = document.querySelector(`.tree-file[data-path="${CSS.escape(activeFile.path)}"]`)?.dataset.fileType;
-    if (ftype === 'co') {
+    _flakeFormDirty = false;      // left the red dot standing (2026-12-27)
+    _hmSaveFailed = false;
+    if (ftype === 'co' && !_rawEditor()) {
       await loadConfig();
       _formDirty = false;
     } else {
+      _formDirty = false;
       await _loadFileIntoView(activeFile.path, { skipTypeDialog: true });
     }
+    refreshUnsaved();
+  }
+
+  /** Throw away what is not saved (Martin 2026-12-25; NiCo Terminal F7):
+   *  asked in NiCo's own window, then the saved state is loaded. */
+  async function discardActive() {
+    if (!activeFile || !_canDiscard()) return;
+    if (!await nicoConfirm(activeFile.path, { title: t('term.discardTitle'),
+                                              okLabel: t('term.keyDiscard'), danger: true })) return;
+    await _loadSaved();
+    showToast(t('term.discarded'), 'success');
+  }
+
+  async function _reloadFile() {
+    if (!activeFile) return;
+    // Unsaved changes are thrown away by a reload: asked first, as the
+    // discard button does (it went without a word until 2026-12-27).
+    if (hasUnsaved()) {
+      if (!_canDiscard()) return;
+      if (!await nicoConfirm(activeFile.path, { title: t('term.discardTitle'),
+                                                okLabel: t('term.keyDiscard'), danger: true })) return;
+    }
+    await _loadSaved();
     showToast(t('tools.reloaded'), 'success');
   }
 
@@ -2275,6 +2315,7 @@ const Sidebar = (() => {
     formDirty: () => _formDirty,
     refreshUnsaved,
     saveActive,
+    discardActive,
     // The config default for files without a #p/#r flag. Private here and
     // set by nobody until 2026-11-22: admin.js and save.js assigned a
     // global of the same name (in strict mode a ReferenceError), so the
