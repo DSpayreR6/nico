@@ -25,6 +25,7 @@ import os
 import html.parser
 import pathlib
 import re
+import threading
 import time
 import tomllib
 
@@ -1022,6 +1023,7 @@ def tr(key: str, *args) -> str:
 
 class Preparing(ModalScreen[None]):
     """rebuild.js _rebuildPreparing: the current step with its seconds."""
+    SELF_CLOSING = True     # closed by the flow, not by a button (T-Busy)
 
     def __init__(self, key: str = "rebuild.preparing.check") -> None:
         super().__init__()
@@ -1363,6 +1365,7 @@ class RebuildOptions(ModalScreen[dict | None]):
 
 class PrecheckWait(ModalScreen[None]):
     """rebuild.js _rebuildPrecheck, the waiting part: seconds and Skip."""
+    SELF_CLOSING = True     # closes when the forecast is there (Codex 2026-12-27)
 
     def __init__(self, on_skip) -> None:
         super().__init__()
@@ -1455,6 +1458,7 @@ class RebuildRunning(ModalScreen[dict]):
     switches, below it the line nix is printing right now. Ends with the
     'done' event (or a stand-in for error/eof), which the result window
     shows."""
+    SELF_CLOSING = True     # closes itself when the build ends (T-Busy)
     SPIN = ["|", "/", "-", "\\"]
     BINDINGS = [Binding("m", "verbose", show=False), Binding("z", "summary", show=False),
                 Binding("h", "poweroff", show=False)]
@@ -3139,6 +3143,7 @@ class ImportMode(ModalScreen[str | None]):
 
 class Busy(ModalScreen[None]):
     """core.js flow.busy: the window says what runs; no buttons."""
+    SELF_CLOSING = True     # closes itself: no warning may stand on it (T-Busy)
 
     def __init__(self, title: str, text: str) -> None:
         super().__init__()
@@ -5612,7 +5617,7 @@ class SettingsScreen(Screen):
             app.notify(t_err(d.get("error")) or T["toast.error"], severity="error")
             return
         rubric = self.rubric
-        app.pop_screen()
+        await app._close(self)
         await app._attach_rebuild()
         scr = SettingsScreen(self.values, c)
         app.push_screen(scr)
@@ -5742,7 +5747,7 @@ class SettingsScreen(Screen):
         d = c.request("POST", "/api/git/rollback", {"hash": cm["hash"]})
         if d.get("success"):
             app.notify(t_err(d["message"]) if d.get("message") else T["git.rollbackSuccess"])
-            app.pop_screen()
+            await app._close(self)
             app._load_config()
             await app._hardware(d.get("hardware"))
         else:
@@ -6314,6 +6319,12 @@ class NicoTerminal(App):
     def __init__(self, client=None, resume: str | None = None) -> None:
         super().__init__()
         self.client = client      # None: samples only (tests of the layout)
+        # The server's warnings in the headers of any answer (core.js
+        # _noteCheckpointError & co., Codex 2026-12-27 T-02/T-06).
+        self._link_named: set[str] = set()   # each outside link once a session
+        self._notes_open: set[str] = set()   # one window of a kind at a time
+        if client is not None:
+            client.on_notice = self._client_notice
         # The file open before a language switch (__main__ builds the app
         # anew): opened again, without the start checks a start runs.
         self.resume = resume
@@ -6607,6 +6618,11 @@ class NicoTerminal(App):
         """location.reload: everything as at a start, for the config that
         is open now (released-once readings end too, as in the web)."""
         self.client.read_once.clear()
+        # core.js _linkOutNamed lives as long as the page: another config
+        # names its links again (Codex 2026-12-27). Windows popped below
+        # end their warning without an answer.
+        self._link_named.clear()
+        self._notes_open.clear()
         self.sec_cfg = None
         for which in ("git-warning", "git-remote"):
             self.m(f"#banner-{which}").display = False
@@ -6770,7 +6786,7 @@ class NicoTerminal(App):
         try:
             return await asyncio.to_thread(fn, *args, **kw)
         finally:
-            scr.dismiss()
+            await self._close(scr)
 
     async def _flow_failed(self, title: str, msg: str) -> None:
         await self._ask(Dialog(title, f"[$error]{escape_markup(msg or T['toast.error'])}[/]",
@@ -9520,6 +9536,85 @@ class NicoTerminal(App):
         """A dialog inside a flow: waits for its answer (in a worker)."""
         return await self.push_screen_wait(screen)
 
+    async def _close(self, scr) -> None:
+        """Close this window, not the one on top: a warning standing on it
+        is answered first (Codex 2026-12-27 - pop_screen() hit the warning,
+        or a check `self.screen is scr` left the window up for good)."""
+        import asyncio
+        while scr in self.screen_stack and self.screen is not scr:
+            await asyncio.sleep(0.1)
+        if scr in self.screen_stack:
+            self.pop_screen()
+
+    def _close_soon(self, scr) -> None:
+        """_close from code that cannot wait. Already on top: at once, as
+        before; otherwise as soon as what stands on it is gone."""
+        if self.screen is scr:
+            self.pop_screen()
+        elif scr in self.screen_stack:
+            self.run_worker(self._close(scr))
+
+    # ── Warnings in the headers of any answer (client.notices; core.js
+    #    _noteCheckpointError, _noteCheckpointSkipped, _noteLinkOut,
+    #    _noteIndexMarked): said once for every way that wrote or read.
+    def _client_notice(self, kind: str, value) -> None:
+        """client.on_notice - from the app's thread or a worker thread."""
+        if getattr(self, "_loop", None) is None:
+            return
+        if threading.get_ident() == getattr(self, "_thread_id", None):
+            self.call_later(self._note, kind, value)
+        else:
+            self.call_from_thread(self.call_later, self._note, kind, value)
+
+    def _note(self, kind: str, value) -> None:
+        if kind == "link_out":
+            if value in self._link_named:
+                return
+            self._link_named.add(value)
+        elif kind in self._notes_open:
+            return
+        else:
+            self._notes_open.add(kind)
+        self.run_worker(self._show_note(kind, value))
+
+    async def _show_note(self, kind: str, value) -> None:
+        # A window that closes itself (Busy, RebuildRunning) would close the
+        # warning instead and stay up without a button (Codex 2026-12-27,
+        # T-Busy): the warning waits until it is gone.
+        import asyncio
+        while any(getattr(sc, "SELF_CLOSING", False) for sc in self.screen_stack):
+            await asyncio.sleep(0.1)
+        try:
+            if kind == "link_out":
+                await self._ask(Dialog("NiCo", escape_markup(tr("errors.ERR_LINK_OUT", value)),
+                                       ok=T["dialog.close"], cancel=None))
+            elif kind == "checkpoint_error":
+                await self._ask(Dialog("NiCo", escape_markup(tr("git.checkpointFailed", t_err(value))),
+                                       ok=T["dialog.close"], cancel=None))
+            elif kind == "checkpoint_skipped":
+                files = list(value.get("files") or [])
+                if value.get("more"):
+                    files.append(tr("git.skippedLarge.more", value["more"]))
+                body = T["git.skippedLarge.body"] + "\n\n" + T[
+                    "git.skippedLarge.incompletePushed" if value.get("pushed")
+                    else "git.skippedLarge.incomplete"]
+                if files:
+                    body += "\n\n" + "\n".join(files)
+                await self._ask(Dialog(T["git.skippedLarge.title"], escape_markup(body),
+                                       ok=T["dialog.ok"], cancel=None))
+            elif kind == "index_marked":
+                if not await self._ask(Dialog("NiCo", escape_markup(T["git.indexMarked"]),
+                                              ok=T["git.indexMarkedGo"])):
+                    return
+                r = self.client.request("POST", "/api/git/index-accept",
+                                        {"checkpoint": bool(value)})
+                if r.get("error"):
+                    self.notify(t_err(r["error"]) or T["toast.error"], severity="error")
+                elif not value:
+                    self.notify(T["git.indexMarkedAgain"])
+        finally:
+            self._notes_open.discard(kind)
+
     async def _write_form(self, overwrite: bool = False) -> bool:
         """The whole form back to the server, as the web form saves
         (save.js _postCoForm). Changed outside meanwhile: askChangedOutside
@@ -9786,8 +9881,8 @@ class NicoTerminal(App):
             self.rebuild_flow = False
 
     def _prep_hide(self) -> None:
-        if self.prep is not None and self.screen is self.prep:
-            self.pop_screen()
+        if self.prep is not None:
+            self._close_soon(self.prep)
 
     def _prep_step(self, key: str) -> None:
         # A popped screen loses its widgets: shown again, it is a new one.
@@ -9958,8 +10053,7 @@ class NicoTerminal(App):
         skipper = asyncio.ensure_future(skip.wait())
         await asyncio.wait([fetch, skipper], return_when=asyncio.FIRST_COMPLETED)
         skipper.cancel()
-        if self.screen is wait:
-            self.pop_screen()
+        await self._close(wait)
         plain = {"safeMode": bool(opts["safeMode"]), "fetchMib": None}
         if skip.is_set() or not fetch.done():
             return plain

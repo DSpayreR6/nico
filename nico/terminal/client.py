@@ -26,9 +26,47 @@ class ApiError(Exception):
         self.code, self.status = code, status
 
 
+def notices(headers) -> list[tuple[str, object]]:
+    """The warnings the server sends as headers of any answer (server.py
+    _checkpoint_header), as core.js reads them from every response:
+    ("checkpoint_error", reason), ("checkpoint_skipped", {files, more,
+    pushed}), ("link_out", file), ("index_marked", checkpoint_held_back).
+    Codex 2026-12-27, T-02/T-06: the terminal read none of them."""
+    if not headers:
+        return []
+    get = headers.get
+    out: list[tuple[str, object]] = []
+    err = get("X-NiCo-Checkpoint-Error")
+    if get("X-NiCo-Index-Marked"):
+        out.append(("index_marked", urllib.parse.unquote(err or "") == "ERR_INDEX_MARKED"))
+    if err:
+        reason = urllib.parse.unquote(err)
+        if reason != "ERR_INDEX_MARKED":        # index_marked asks instead
+            out.append(("checkpoint_error", reason))
+    raw = get("X-NiCo-Checkpoint-Skipped")
+    if raw:
+        try:
+            info = json.loads(urllib.parse.unquote(raw))
+        except ValueError:
+            info = None
+        if not isinstance(info, dict):          # still warned, without names
+            info = {}
+        out.append(("checkpoint_skipped", {
+            "files": [str(f) for f in info.get("files") or [] if isinstance(f, str)],
+            "more": int(info.get("more") or 0) if str(info.get("more") or 0).isdigit() else 0,
+            "pushed": bool(info.get("pushed"))}))
+    link = get("X-NiCo-Link-Out")
+    if link:
+        out.append(("link_out", urllib.parse.unquote(link)))
+    return out
+
+
 class Client:
     def __init__(self, port: int, token: str) -> None:
         self.read_once: set[str] = set()
+        # Called with each (kind, value) of notices() - set by the app; it
+        # may come from a worker thread (app._busy).
+        self.on_notice = None
         self.base = f"http://{HOST}:{port}"
         self.token = token
 
@@ -42,8 +80,10 @@ class Client:
                                      headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
+                self._notice(r.headers)
                 raw = r.read().decode("utf-8")
         except urllib.error.HTTPError as e:
+            self._notice(e.headers)
             try:
                 code = json.loads(e.read().decode("utf-8")).get("error") or f"HTTP {e.code}"
             except ValueError:
@@ -52,6 +92,15 @@ class Client:
         except (OSError, urllib.error.URLError) as e:
             raise ApiError("ERR_NO_SERVER") from e
         return json.loads(raw) if raw else {}
+
+    def _notice(self, headers) -> None:
+        if self.on_notice is None:
+            return
+        for kind, value in notices(headers):
+            try:
+                self.on_notice(kind, value)
+            except Exception:       # a warning must never break the request
+                pass
 
     # ── Settings (nico/settings_spec.py: store "machine" or "config")
     def settings(self, store: str) -> dict:
@@ -134,8 +183,10 @@ class Client:
                                      headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
+                self._notice(r.headers)
                 return json.loads(r.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as e:
+            self._notice(e.headers)
             try:
                 return json.loads(e.read().decode("utf-8"))
             except ValueError:
@@ -165,8 +216,10 @@ class Client:
                                      headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
+                self._notice(r.headers)
                 return json.loads(r.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as e:
+            self._notice(e.headers)
             try:
                 return json.loads(e.read().decode("utf-8"))
             except ValueError:
@@ -180,8 +233,10 @@ class Client:
         req = urllib.request.Request(self.base + path, headers={"X-CSRF-Token": self.token})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
+                self._notice(r.headers)
                 return r.status, dict(r.headers), r.read()
         except urllib.error.HTTPError as e:
+            self._notice(e.headers)
             return e.code, dict(e.headers or {}), b""
         except (OSError, urllib.error.URLError):
             return 0, {}, b""

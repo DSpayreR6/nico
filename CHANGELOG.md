@@ -1,5 +1,11 @@
 # NiCo – Changelog
 
+## Unreleased
+
+### Bug Fixes
+
+- NiCo Terminal: a failed or incomplete checkpoint (e.g. a file too large for versioning), a file linked in from outside the config and changes marked for the next checkpoint outside NiCo are now reported, with the same messages as in the web – before, the terminal only said the file was written
+
 ## 0.35.0 (2026-12-27)
 
 ### New Features
