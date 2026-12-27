@@ -240,10 +240,31 @@ check("Liste: swapDevices.* → device", names(r) == ["device"], names(r))
 check("Höchstzahl", len(optionlist.OptionList(
     [{"name": f"a.o{i:03}", "type": "string"} for i in range(80)]).children("a")) == optionlist.LIMIT)
 
+print("\n10b. Über einer Gruppe (OptionList.group)")
+g = L.group("services.pipewire")
+check("Gruppe: Anzahl aller Optionen darunter", g and g["count"] == 4, g)
+check("… direkte Unterpunkte, Gruppe markiert",
+      g and [(c["name"], c["group"]) for c in g["children"]] == [("alsa", True), ("enable", False), ("pulse", True)], g)
+check("… Typ der Option dabei", g and g["children"][1]["type"] == "boolean", g)
+check("… nichts weiter", g and g["more"] == 0, g)
+check("eine Option ist keine Gruppe", L.group("services.pipewire.alsa.support32Bit") is None)
+check("Unbekanntes: nichts", L.group("services.nope") is None and L.group("") is None)
+big = optionlist.OptionList([{"name": f"a.o{i:03}.x", "type": "string"} for i in range(20)])
+g = big.group("a")
+check("höchstens 15 Unterpunkte, Rest gezählt", len(g["children"]) == 15 and g["more"] == 5 and g["count"] == 20, g)
+check("Muster zählt mit (users.users.anna)", optionlist.OptionList(NIXOS).group("users.users.anna")["count"] == 1)
+
 print("\n11. Route /api/options/complete")
 post("/api/options/prepare", {"file": "configuration.nix"})
 code, d = post("/api/options/complete", {"file": "configuration.nix", "prefix": "services.openssh", "partial": "en"})
 check("liefert enable", code == 200 and [i["name"] for i in d.get("items", [])] == ["enable"], (code, d))
+code, d = post("/api/options/info", {"file": "configuration.nix", "path": "services.openssh"})
+check("Route: Gruppe statt Option", code == 200 and d.get("option") is None
+      and (d.get("group") or {}).get("count") == 1, (code, d))
+code, d = post("/api/options/info", {"file": "configuration.nix", "path": "services.openssh.enable"})
+check("Route: Option ohne Gruppe", d.get("option") and d.get("group") is None, d)
+js = (ROOT / "nico" / "static" / "js" / "optioninfo.js").read_text(encoding="utf-8")
+check("Fenster kennt die Gruppe", "groupHtml(hit.group)" in js and "optInfo.groupMore" in js)
 
 print()
 if FAILS:

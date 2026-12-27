@@ -189,6 +189,20 @@ try:
     time.sleep(0.2)
     check("Tippen schließt", popup() is None, popup())
 
+    print("\n4b. Über einer Gruppe (VM-Test 2026-12-18)")
+    d.execute_script("""const ta = arguments[0];
+      ta.value = ta.value + '\\nservices.openssh = { };';
+      ta.dispatchEvent(new Event('input', {bubbles: true}));
+      const i = ta.value.lastIndexOf('services.openssh =') + 10;
+      ta.focus(); ta.setSelectionRange(i, i);
+      ta.dispatchEvent(new KeyboardEvent('keydown', {key:'F1', bubbles:true, cancelable:true}));""", ta)
+    time.sleep(0.6)
+    txt = popup() or ""
+    check("Gruppe statt nichts", "Gruppe, enthält 2 Optionen" in txt, txt[:200])
+    check("direkte Unterpunkte", "enable" in txt and "settings." in txt and "boolean" in txt, txt[:200])
+    d.execute_script("arguments[0].dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))", ta)
+    time.sleep(0.2)
+
     print("\n5. Die Frage kommt nicht noch einmal")
     d.execute_script("""document.querySelectorAll('.brix-inline-edit .btn-secondary').forEach(b => b.click())""")
     time.sleep(0.5)

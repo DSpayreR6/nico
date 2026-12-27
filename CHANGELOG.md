@@ -1,5 +1,20 @@
 # NiCo – Changelog
 
+## Unreleased
+
+### New Features
+
+- *Update NiCo* in the NiCo Tray menu: with NiCo running, the tray opens it with the question of the help menu and the update runs in its monitor; with NiCo closed, the tray updates by itself, reports old → new version, up to date or the error, and keeps the output in the run logs
+- Option info over a group: resting on or pressing F1 over a name that is no option itself (e.g. services.pipewire) shows how many options it holds and its direct entries (up to 15), instead of nothing
+
+### Changes
+
+- Starting NiCo while it already runs opens the running NiCo directly, as NiCo Tray does; the page in between is shown only when another version runs, and it no longer offers a restart – quitting and restarting are in NiCo itself
+
+### Bug Fixes
+
+- A second start found a running NiCo only on port 8421: with NiCo on another port, a second NiCo was started
+
 ## 0.36.0 (2026-12-27)
 
 ### New Features

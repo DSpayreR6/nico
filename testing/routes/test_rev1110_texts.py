@@ -123,8 +123,7 @@ check("set_remote ohne git-Ausgabe: Code statt Satz", ok is False and msg.starts
 
 texts_fn = getattr(main, "_running_texts", None)
 check("es gibt main._running_texts", callable(texts_fn))
-KEYS = ("running.intro", "running.open", "running.restart", "running.restarting",
-        "running.stopping", "running.waiting", "running.timeout")
+KEYS = ("running.intro", "running.open")
 if callable(texts_fn):
     de, en, zh = texts_fn("de"), texts_fn("en"), texts_fn("zh")
     check("alle Texte der Seite kommen aus der Sprachdatei",
@@ -134,11 +133,10 @@ if callable(texts_fn):
     page_fn = getattr(main, "_running_page", None)
     check("es gibt main._running_page", callable(page_fn))
     if callable(page_fn):
-        page = page_fn("ru", theme_css="", note="", mini_port=1, preferred_port=2, restart_token="tok")
+        page = page_fn("ru", theme_css="", note="", port=2)
         check("die Seite trägt die Sprache", '<html lang="ru">' in page)
-        check("und die russischen Texte", LANGS["ru"]["running.open"] in page
-              and json.dumps(LANGS["ru"]["running.timeout"]) in page, page[-900:])
-        check("keine offenen Platzhalter", not re.search(r"\bT_[A-Z]+\b|MINI_PORT|PREF_PORT|RESTART_TOKEN|THEME_CSS", page))
+        check("und die russischen Texte", LANGS["ru"]["running.open"] in page, page[-900:])
+        check("keine offenen Platzhalter", not re.search(r"\bT_[A-Z]+\b|PREF_PORT|THEME_CSS", page))
         evil = main._running_page.__wrapped__ if hasattr(main._running_page, "__wrapped__") else None
 for lang, texts in LANGS.items():
     for k in KEYS:

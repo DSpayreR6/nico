@@ -194,7 +194,7 @@
           <h3><span class="sub-num">3.6</span><span>オプション情報と候補</span></h3>
           <p><strong>テキストモード</strong>と <strong>Nix-Brick エディター</strong>では、NixOS、Home Manager、読み込んだモジュールを含めて設定内の全オプションを参照できます。<em>オプションの候補</em> の許可が必要です（3.4）。</p>
           <ul class="help-list">
-            <li><strong>情報ウィンドウ：</strong> オプションにマウスポインターを約 0.5 秒置くか、カーソルを合わせて <kbd>F1</kbd> を押します。型、既定値、例、説明（NixOS が提供する英語の原文）が表示されます。<kbd>Esc</kbd> を押すか入力を続けると閉じます。</li>
+            <li><strong>情報ウィンドウ：</strong> オプションにマウスポインターを約 0.5 秒置くか、カーソルを合わせて <kbd>F1</kbd> を押します。型、既定値、例、説明（NixOS が提供する英語の原文）が表示されます。<code>services.pipewire</code> のように、それ自体はオプションではないグループの上では、含まれるオプションの数と直下の項目が表示されます。<kbd>Esc</kbd> を押すか入力を続けると閉じます。</li>
             <li><strong>候補：</strong> 名前を入力すると、続けて入力できる項目と型が表示されます。<code>…</code> はグループです。入力した文字列で始まる名前を表示し、3 文字以上で先頭が一致する名前がなければ、途中に含む名前を表示します。<kbd>Ctrl</kbd>+<kbd>スペース</kbd> なら、<code>services.</code> の直後などで入力せずに一覧を開けます。</li>
             <li><kbd>Tab</kbd> は選択した候補、未選択なら先頭の候補を採用します。<kbd>↑</kbd> と <kbd>↓</kbd> で選択し、<kbd>Enter</kbd> は選択済みの候補だけを採用します（未選択なら改行）。<kbd>Esc</kbd> で閉じます。</li>
             <li><strong>グループ</strong>を選ぶと <code>name.</code> が入り一覧が続きます。<strong>オプション</strong>を選ぶと <code>name = value;</code> が入り、値が選択されます。はい／いいえなら <code>true</code>、他は例か既定値で、そのまま上書きできます。すでに後ろに <code>=</code> や <code>;</code> があれば名前だけを挿入します。<kbd>Tab</kbd> は値を維持して <code>;</code> の後ろに移動します。</li>
@@ -216,6 +216,7 @@
             <li><strong>黄色の点灯：</strong>新しいバージョンがビルド済みで、次回起動時に有効になります。メニューの <strong>今すぐ切り替え</strong> ですぐに有効にできます</li>
             <li><strong>赤：</strong>最後の rebuild または更新が失敗しました</li>
           </ul>
+          <p><strong>NiCoを更新</strong> は、NiCo を <code>nix profile</code> でインストールしている場合、NiCo Tray のメニューにもあります。NiCo が実行中なら、NiCo Tray はヘルプメニューと同じ確認付きで NiCo を開き、更新はそこでモニターに表示されます。NiCo が実行中でなければ NiCo Tray が自分で更新し、古いバージョンと新しいバージョンを示す「NiCo を更新しました」、「すでに最新」またはエラーを通知します。出力は <strong>Rebuild ログ</strong> にあります。その後 NiCo Tray は自動的に新しいバージョンで再起動し、NiCo は次回の起動時に新しいバージョンになります。</p>
           <p><strong>アイコンが見えない場合</strong> すべてのデスクトップがこうしたアイコンを自動で表示するわけではありません。<strong>GNOME</strong> には AppIndicator 拡張機能が必要です（パネルのデスクトップで <strong>AppIndicator を追加</strong>、rebuild 後に「拡張機能」アプリで有効化）。<strong>XFCE</strong> ではパネル項目「ステータストレイ」をパネルに追加し（パネルを右クリック → 新しいアイテムを追加）、<strong>COSMIC</strong> ではアプレット「ステータスエリア」を追加します（設定 → デスクトップ → パネル）。アイコンがない場合、NiCo Tray は通知を出して終了します。NiCo 自体は通常どおり動きます。リモートリポジトリからの更新は NiCo で手動で取得してください。</p>
           <p><strong>リモートリポジトリからの更新</strong> はパネルの <strong>Nix &amp; システム</strong> でオンにします。すると、あるコンピューターが別のコンピューターからアップロードされた内容をビルドします。NiCo Tray が新しい状態を取得し、Validator で確認してから更新サービスを開始します。<strong>新しいバージョンを有効にする</strong> で、すぐに有効にするか次回起動時にするかを選びます。<strong>パスワードなしで開始</strong> をオンにすると、パスワードを尋ねません。いつ確認するかはコンピューターごとに <strong>設定 → NiCo 設定</strong> で決めます。</p>
           <ul class="help-list">

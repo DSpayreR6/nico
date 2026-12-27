@@ -87,3 +87,23 @@ def read() -> dict | None:
         return None
     ui = data.get("ui") if data.get("ui") in ("web", "terminal") else "web"
     return {"pid": pid, "port": port, "version": str(data.get("version", "")), "ui": ui}
+
+
+HOST = "127.0.0.1"
+
+
+def url(port: int) -> str:
+    return f"http://{HOST}:{int(port)}/"
+
+
+def open_running(port: int) -> None:
+    """Open the running NiCo in the browser - a new tab, the one way for
+    NiCo Tray and a second start of `nico` (Martin 2026-12-27: the tray
+    opened it directly, the start menu showed a page first)."""
+    open_running_page(port, "")
+
+
+def open_running_page(port: int, suffix: str) -> None:
+    """The same with something after the address ("?do=selfupdate")."""
+    import webbrowser
+    webbrowser.open(url(port) + suffix)

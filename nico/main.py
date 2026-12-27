@@ -4,8 +4,9 @@ Starts the local Flask server and opens the browser automatically.
 Analogous to Duplicati: no persistent daemon, runs on demand.
 
 Port strategy:
-  1. If preferred port is free → use it.
-  2. If preferred port is busy and NiCo is already running there → just open browser.
+  1. NiCo already runs (instance.json, any port, or on 8421) → open it; a
+     page only when it is another version (_second_start).
+  2. If preferred port is free → use it.
   3. If preferred port is busy with something else → find the next free port.
 """
 
@@ -54,37 +55,6 @@ def _find_free_port(start: int) -> int:
 def _open_browser(port: int):
     time.sleep(0.9)
     webbrowser.open(f"http://{HOST}:{port}")
-
-
-def _get_csrf_token(port: int) -> str | None:
-    """Fetch the CSRF token from the running NiCo instance's HTML page."""
-    import re as _re
-    try:
-        with urllib.request.urlopen(f"http://{HOST}:{port}/", timeout=2) as resp:
-            html = resp.read().decode("utf-8")
-        m = _re.search(r'<meta name="csrf-token" content="([^"]+)"', html)
-        return m.group(1) if m else None
-    except Exception:
-        return None
-
-
-def _shutdown_running_instance(port: int) -> bool:
-    """Send shutdown request to a running NiCo instance. Returns True if successful."""
-    token = _get_csrf_token(port)
-    if not token:
-        return False
-    try:
-        req = urllib.request.Request(
-            f"http://{HOST}:{port}/api/shutdown",
-            data=b"",
-            method="POST",
-            headers={"X-CSRF-Token": token},
-        )
-        with urllib.request.urlopen(req, timeout=2):
-            pass
-        return True
-    except Exception:
-        return False
 
 
 def _load_theme_css() -> str:
@@ -147,20 +117,14 @@ def _running_identity(port: int) -> tuple:
     return str(data.get("version") or ""), str(data.get("revision") or "")
 
 
-# The page a second start ends on. Its texts were German sentences in the
+# The page a second start ends on when another version runs (with the same
+# version it opens the running NiCo directly, Martin 2026-12-25). Its texts were German sentences in the
 # source and appeared like that in every language (revision 2026-11-10, B48);
 # they now come from the language files, like the version note above.
 _RUNNING_KEYS = {
     "T_INTRO":      "running.intro",
     "T_OPEN":       "running.open",
-    "T_RESTART":    "running.restart",
-    "T_RESTARTING": "running.restarting",
-    "T_STOPPING":   "running.stopping",
-    "T_WAITING":    "running.waiting",
-    "T_TIMEOUT":    "running.timeout",
 }
-# Placeholders that sit in the script and need a JavaScript string literal.
-_RUNNING_JS = ("T_RESTARTING", "T_STOPPING", "T_WAITING", "T_TIMEOUT")
 
 _RUNNING_HTML = """<!DOCTYPE html>
 <html lang="T_LANG">
@@ -203,13 +167,9 @@ THEME_CSS
       cursor: pointer;
       transition: opacity .15s;
     }
-    /* Opening the running instance is the harmless default, restarting kills it */
     #btn-open    { background: var(--green); }
-    #btn-restart { background: var(--red); }
     button:hover { opacity: 0.85; }
-    button:disabled { opacity: 0.45; cursor: default; }
     #version-note { color: var(--yellow); font-weight: 600; }
-    #msg { margin-top: 1rem; font-size: 0.82rem; color: var(--text-muted, var(--overlay0)); min-height: 1.2em; }
   </style>
 </head>
 <body>
@@ -220,32 +180,11 @@ THEME_CSS
     VERSION_NOTE
     <div class="buttons">
       <button id="btn-open" onclick="openRunning()">T_OPEN</button>
-      <button id="btn-restart" onclick="doRestart()">T_RESTART</button>
     </div>
-    <div id="msg"></div>
   </div>
   <script>
     function openRunning() {
       window.location.href = 'http://127.0.0.1:PREF_PORT/';
-    }
-    async function doRestart() {
-      const btn = document.getElementById('btn-restart');
-      const msg = document.getElementById('msg');
-      document.getElementById('btn-open').disabled = true;
-      btn.disabled = true;
-      btn.textContent = T_RESTARTING;
-      msg.textContent = T_STOPPING;
-      try { await fetch('http://127.0.0.1:MINI_PORT/restart', {method:'POST', headers:{'X-Restart-Token':'RESTART_TOKEN'}}); } catch {}
-      msg.textContent = T_WAITING;
-      for (let i = 0; i < 60; i++) {
-        await new Promise(r => setTimeout(r, 300));
-        try {
-          const r = await fetch('http://127.0.0.1:MINI_PORT/status', {cache:'no-store'});
-          const j = await r.json();
-          if (j.running) { window.location.href = 'http://127.0.0.1:PREF_PORT/'; return; }
-        } catch {}
-      }
-      msg.textContent = T_TIMEOUT;
     }
   </script>
 </body>
@@ -267,84 +206,47 @@ def _running_texts(lang: str) -> dict:
     return texts
 
 
-def _running_page(lang: str, *, theme_css: str, note: str, mini_port: int,
-                  preferred_port: int, restart_token: str) -> str:
+def _running_page(lang: str, *, theme_css: str, note: str, port: int) -> str:
     texts = _running_texts(lang)
     page = _RUNNING_HTML.replace("T_LANG", html.escape(lang if lang.isalpha() else "en"))
-    # Longest placeholder first: T_RESTART is a prefix of T_RESTARTING.
-    for placeholder in sorted(_RUNNING_KEYS, key=len, reverse=True):
-        text = texts.get(_RUNNING_KEYS[placeholder], "")
-        page = page.replace(placeholder,
-                            json.dumps(text) if placeholder in _RUNNING_JS
-                            else html.escape(text).replace("\n", "<br>"))
+    for placeholder, key in _RUNNING_KEYS.items():
+        page = page.replace(placeholder, html.escape(texts.get(key, "")).replace("\n", "<br>"))
     return (page
             .replace("THEME_CSS", theme_css)
             .replace("VERSION_NOTE", note)
-            .replace("MINI_PORT", str(mini_port))
-            .replace("PREF_PORT", str(preferred_port))
-            .replace("RESTART_TOKEN", restart_token))
+            .replace("PREF_PORT", str(port)))
 
 
-def _serve_already_running_page(preferred_port: int) -> None:
-    """Open a browser page offering restart when NiCo is already running."""
-    import http.server
-    import secrets
-
-    mini_port = _find_free_port(preferred_port + 1)
-    theme_css = _load_theme_css()
-    # Restart requires this token; it is embedded in the page, which is only
-    # served to requests with a local Host header (DNS-rebinding guard).
-    restart_token = secrets.token_hex(16)
-
+def _second_start(port: int) -> None:
+    """NiCo already runs on `port`. The same version: open it, no page in
+    between - nobody wants to restart it from here, quitting and restarting
+    are in NiCo itself (Martin, 2026-12-25). Another version (after "Update
+    NiCo", or `nix run` of a newer one): a page that says so, with the way
+    to the running one; the old Restart button is gone."""
     lang = str(config_manager.get_app_settings().get("language") or "en")
-    note = _version_note(_running_identity(preferred_port), (get_version(), get_revision()), lang)
-    page = _running_page(lang, theme_css=theme_css, note=note, mini_port=mini_port,
-                         preferred_port=preferred_port, restart_token=restart_token)
+    note = _version_note(_running_identity(port), (get_version(), get_revision()), lang)
+    from nico import instance
+    if not note:
+        print(f"NiCo läuft bereits – geöffnet: {instance.url(port)}")
+        instance.open_running(port)
+        return
+    _serve_running_page(port, _running_page(lang, theme_css=_load_theme_css(), note=note, port=port))
+
+
+def _serve_running_page(port: int, page: str) -> None:
+    """The page above, from a small server of its own for 30 seconds."""
+    import http.server
+
+    mini_port = _find_free_port(port + 1)
 
     class _Handler(http.server.BaseHTTPRequestHandler):
-        def _host_ok(self) -> bool:
-            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-            return host in ("127.0.0.1", "localhost")
-
         def do_GET(self):
-            if not self._host_ok():
+            # Only to local names (DNS-rebinding guard).
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host not in ("127.0.0.1", "localhost"):
                 self._reply(403, "application/json", b'{"error":"forbidden"}')
                 return
-            if self.path == "/status":
-                running = False
-                try:
-                    with urllib.request.urlopen(
-                        f"http://{HOST}:{preferred_port}/api/status", timeout=1
-                    ) as r:
-                        running = r.status == 200
-                except Exception:
-                    pass
-                body = f'{{"running":{str(running).lower()}}}'.encode()
-                self._reply(200, "application/json", body)
-            else:
-                self._reply(200, "text/html; charset=utf-8", page.encode())
-
-        def do_POST(self):
-            if not self._host_ok():
-                self._reply(403, "application/json", b'{"error":"forbidden"}')
-                return
-            if self.path == "/restart":
-                if self.headers.get("X-Restart-Token", "") != restart_token:
-                    self._reply(403, "application/json", b'{"error":"forbidden"}')
-                    return
-                _shutdown_running_instance(preferred_port)
-                for _ in range(50):
-                    time.sleep(0.1)
-                    if _is_port_free(preferred_port):
-                        break
-
-                def _start_flask():
-                    print(f"Server running at http://{HOST}:{preferred_port}")
-                    print("Beenden mit Ctrl+C.")
-                    create_app().run(host=HOST, port=preferred_port, debug=False)
-
-                threading.Thread(target=_start_flask, daemon=False).start()
-                self._reply(200, "application/json", b'{"ok":true}')
+            self._reply(200, "text/html; charset=utf-8", page.encode())
 
         def _reply(self, code, ctype, body):
             self.send_response(code)
@@ -478,6 +380,11 @@ def main():
               "gleichzeitig gibt es nicht – NiCo Terminal mit F10 beenden "
               "und NiCo dann neu starten." % running["port"])
         return
+    # A browser NiCo on any port, as NiCo Tray finds it: only 8421 was
+    # looked at, so with NiCo on 8422 a second one started (2026-12-27).
+    if running and _nico_already_running(running["port"]):
+        _second_start(running["port"])
+        return
 
     if not _browser_possible() and _in_terminal():
         _start_terminal()
@@ -485,7 +392,7 @@ def main():
     if _is_port_free(PREFERRED_PORT):
         port = PREFERRED_PORT
     elif _nico_already_running(PREFERRED_PORT):
-        _serve_already_running_page(PREFERRED_PORT)
+        _second_start(PREFERRED_PORT)
         return
     else:
         port = _find_free_port(PREFERRED_PORT + 1)

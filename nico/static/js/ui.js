@@ -869,6 +869,12 @@ function bindUI() {
     }
     attachRebuildMonitor();
   });
+  // Opened by NiCo Tray's "Update NiCo" while NiCo runs (Martin 2026-12-25):
+  // the same question as the help menu, the tray hands the update over.
+  if (new URLSearchParams(location.search).get('do') === 'selfupdate') {
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => document.getElementById('selfupdate-btn')?.click(), 800);
+  }
   on('help-docs-btn', 'click', () => {
     document.getElementById('help-dropdown').classList.add('hidden');
     window.open('/help', '_blank');

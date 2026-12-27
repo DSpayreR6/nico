@@ -210,6 +210,7 @@ def _run_nix(nixos_dir: str, host: str, is_flake: bool, kind: str) -> list:
 
 
 LIMIT = 50                      # suggestions per answer (stage 2)
+GROUP_SHOW = 15                 # direct entries shown in the window over a group
 MID_MIN = 3                     # typed characters before a match inside a name counts
 
 
@@ -295,6 +296,27 @@ class OptionList:
                         "type": opt["type"] if opt else "",
                         "value": _insert_value(opt) if opt else ""})
         return out
+
+    def group(self, path: str, show: int = GROUP_SHOW) -> dict | None:
+        """Over a name that is no option but has options below it
+        (`services.pipewire = {`): how many options it holds and its direct
+        entries, at most `show` of them (VM test 2026-12-18, Martin). NixOS
+        has no description for a group. None when nothing lies below."""
+        pre = split_path(path)
+        if not pre:
+            return None
+        n = len(pre)
+        count = 0
+        for parts, _entry in self.by_first.get(pre[0], ()):
+            if len(parts) > n and all(_is_wild(a) or a == b for a, b in zip(parts, pre)):
+                count += 1
+        if not count:
+            return None
+        items = self.children(path, "", limit=len(self.exact) or 1)
+        return {"name": ".".join(pre), "count": count,
+                "children": [{"name": i["name"], "group": i["group"], "type": i["type"]}
+                             for i in items[:show]],
+                "more": max(0, len(items) - show)}
 
     def lookup(self, path: str) -> dict | None:
         """The option for an attribute path as written in the config:

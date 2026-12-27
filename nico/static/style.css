@@ -2938,6 +2938,9 @@ select + .toggle-row,
   white-space: pre-wrap;
   color: var(--text);
 }
+/* Over a group: its direct entries (Optionsinfo über einer Gruppe). */
+.opt-info-children { margin: 4px 0 6px 16px; padding: 0; }
+.opt-info-children .opt-info-label { min-width: 0; }
 .opt-info-desc { margin-top: 6px; border-top: 1px solid var(--surface1); padding-top: 6px; }
 .opt-info-desc p { margin: 0 0 6px; }
 .opt-info code { font-family: var(--mono, monospace); font-size: 11px; color: var(--text); }

@@ -2205,15 +2205,7 @@ def register(app, ctx):
             # 2026-12-19: one had to look in Info whether anything came).
             # The new one from the profile as it is now; the same store
             # path as the running one means nothing new was fetched.
-            versions = {}
-            if ok:
-                new_store = selfupdate.installed_store_path(entry[0])
-                if new_store:
-                    versions = {
-                        "old_version": selfupdate.store_version(store),
-                        "new_version": selfupdate.store_version(new_store),
-                        "same":        new_store == store,
-                    }
+            versions = selfupdate.versions_after(entry[0], store) if ok else {}
             yield ("data: " + _json.dumps({
                 "type": "done", "success": ok, "kind": "selfupdate",
                 "failed_units": [], "error_lines": [], "error_lines_dropped": 0,

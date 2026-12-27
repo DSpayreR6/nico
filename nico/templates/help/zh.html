@@ -194,7 +194,7 @@
           <h3><span class="sub-num">3.6</span><span>选项信息和建议</span></h3>
           <p>在<strong>文本模式</strong>和 <strong>Nix-Brick 编辑器</strong>中，NiCo 能识别配置中的全部选项，包括 NixOS、Home Manager 和引入模块的选项。需要 <em>选项建议</em> 权限（3.4）。</p>
           <ul class="help-list">
-            <li><strong>信息窗口：</strong>将鼠标停在选项上半秒，或将光标置于选项上按 <kbd>F1</kbd>，即可查看类型、默认值、示例和 NixOS 提供的英文说明。按 <kbd>Esc</kbd> 或继续输入即可关闭。</li>
+            <li><strong>信息窗口：</strong>将鼠标停在选项上半秒，或将光标置于选项上按 <kbd>F1</kbd>，即可查看类型、默认值、示例和 NixOS 提供的英文说明。在 <code>services.pipewire</code> 这样本身不是选项的分组上，会显示其中的选项数量和直接子项。按 <kbd>Esc</kbd> 或继续输入即可关闭。</li>
             <li><strong>建议：</strong>输入名称时会列出可接续的条目及其类型，<code>…</code> 表示一组。先查找以输入内容开头的名称；输入至少三个字符且没有前缀匹配时，再显示包含该字符串的名称。按 <kbd>Ctrl</kbd>+<kbd>空格</kbd> 可直接打开列表，例如刚输入 <code>services.</code> 时。</li>
             <li><kbd>Tab</kbd> 接受选中的条目，尚未选择时接受第一项。用 <kbd>↑</kbd> 和 <kbd>↓</kbd> 选择。<kbd>Enter</kbd> 仅接受已选中的条目，否则仍为换行。<kbd>Esc</kbd> 关闭列表。</li>
             <li>选择<strong>组</strong>会插入 <code>name.</code> 并继续显示列表。选择<strong>选项</strong>会插入 <code>name = value;</code> 并选中值：是非选项使用 <code>true</code>，其余使用示例值或默认值，可直接输入覆盖。如果后面已有 <code>=</code> 或 <code>;</code>，则只插入名称。按 <kbd>Tab</kbd> 会保留所选值并跳到 <code>;</code> 之后。</li>
@@ -216,6 +216,7 @@
             <li><strong>黄色常亮：</strong>新版本已构建，下次启动时生效。菜单中的 <strong>立即切换</strong> 可立即启用</li>
             <li><strong>红色：</strong>上次 rebuild 或更新失败</li>
           </ul>
+          <p><strong>更新 NiCo</strong> 也在 NiCo Tray 的菜单中（前提是 NiCo 用 <code>nix profile</code> 安装）。NiCo 正在运行时，NiCo Tray 会打开它并显示与帮助菜单相同的询问，更新在那里的监视器中进行。NiCo 未运行时，NiCo Tray 自行更新，并通知“NiCo 已更新”及新旧版本、“已是最新”或错误；输出位于 <strong>Rebuild 日志</strong>。之后 NiCo Tray 会自动以新版本重新启动，NiCo 则在下次启动时使用新版本。</p>
           <p><strong>看不到图标？</strong> 并非每个桌面都会自动显示这类图标。<strong>GNOME</strong> 需要 AppIndicator 扩展（在面板的“桌面”中点击 <strong>添加 AppIndicator</strong>，rebuild 后在“扩展”应用中启用）。在 <strong>XFCE</strong> 中，需要把面板项目“状态托盘”加入面板（右键点击面板 → 添加新项目）；在 <strong>COSMIC</strong> 中添加小程序“状态区域”（设置 → 桌面 → 面板）。没有图标时，NiCo Tray 会发出通知后退出。NiCo 本身照常工作；远程仓库的更新需在 NiCo 中手动获取。</p>
           <p>在面板的 <strong>Nix 与系统</strong> 中开启 <strong>从远程仓库更新</strong>。这样一台电脑会构建另一台电脑上传的内容：NiCo Tray 获取新状态，交由 Validator 检查，然后启动更新服务。<strong>启用新版本</strong> 决定立即生效还是下次启动时生效；开启 <strong>无需密码启动</strong> 后，电脑不会询问密码。何时检查由每台电脑自己在 <strong>设置 → NiCo 设置</strong> 中设定：</p>
           <ul class="help-list">

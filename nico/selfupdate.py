@@ -144,3 +144,42 @@ def upgrade_command(name: str) -> list[str]:
     """--refresh: without it Nix may reuse a cached copy of the branch and
     report success without fetching anything new."""
     return _NIX + ["profile", "upgrade", name, "--refresh"]
+
+
+def versions_after(name: str, store: str | None) -> dict:
+    """Old and new version after a successful upgrade, for the web monitor
+    and NiCo Tray alike; {} when the profile cannot be read. "same": the
+    profile still holds the running store path - nothing new was fetched."""
+    new_store = installed_store_path(name)
+    if not new_store:
+        return {}
+    return {"old_version": store_version(store), "new_version": store_version(new_store),
+            "same": new_store == store}
+
+
+def run_upgrade(store: str | None) -> dict:
+    """The update without the rebuild monitor (NiCo Tray while NiCo is not
+    running, Martin 2026-12-25). Same entry, same command as the help menu.
+
+    {"ok", "output", "error"} plus versions_after(); error is an error code
+    when nothing could be started. Reads `nix profile list`: the caller has
+    checked the release hostread.PROFILE."""
+    entry = profile_entry(store) if store else None
+    if entry is None:
+        return {"ok": False, "output": "",
+                "error": "ERR_NOT_FROM_PROFILE" if profile_entry(None) else "ERR_NOT_INSTALLED"}
+    cmd = upgrade_command(entry[0])
+    try:
+        res = subprocess.run(cmd, cwd=str(Path.home()), stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True, timeout=3600)
+    except FileNotFoundError:
+        return {"ok": False, "output": "", "error": "ERR_NIX_MISSING"}
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout if isinstance(exc.stdout, str) else ""
+        return {"ok": False, "output": "$ " + " ".join(cmd) + "\n" + out, "error": ""}
+    out = "$ " + " ".join(cmd) + "\n" + (res.stdout or "") + (res.stderr or "")
+    result = {"ok": res.returncode == 0, "output": out, "error": ""}
+    if result["ok"]:
+        result.update(versions_after(entry[0], store))
+    return result
+

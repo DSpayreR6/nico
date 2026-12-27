@@ -344,8 +344,12 @@ const OptionInfo = (() => {
     } catch { return null; }
   }
 
+  /** {option} or {group} for a path, or null. */
   async function lookup(path, kind, file) {
-    return (await query('/api/options/info', { path }, kind, file))?.option || null;
+    const d = await query('/api/options/info', { path }, kind, file);
+    if (d?.option) return { option: d.option };
+    if (d?.group) return { group: d.group };
+    return null;
   }
 
   // ── The window ────────────────────────────────────────────────────────
@@ -379,12 +383,24 @@ const OptionInfo = (() => {
       (opt.description ? `<div class="opt-info-desc">${renderDescription(opt.description)}</div>` : '');
   }
 
-  function show(opt, x, y, lh) {
+  /** Over a group (`services.pipewire = {`): no description from NixOS,
+   *  so how many options it holds and its direct entries. */
+  function groupHtml(g) {
+    const rows = (g.children || []).map(c =>
+      `<li><code>${escHtml(c.name)}${c.group && !c.type ? '.' : ''}</code>` +
+      (c.type ? ` <span class="opt-info-label">${escHtml(c.type)}</span>` : '') + '</li>').join('');
+    return `<div class="opt-info-name">${escHtml(g.name)}</div>` +
+      `<div class="opt-info-row"><span>${escHtml(t('optInfo.group', g.count))}</span></div>` +
+      `<ul class="opt-info-children">${rows}</ul>` +
+      (g.more ? `<div class="opt-info-row"><span>${escHtml(t('optInfo.groupMore', g.more))}</span></div>` : '');
+  }
+
+  function show(hit, x, y, lh) {
     hide();
     _pop = document.createElement('div');
     _pop.className = 'info-tip-popup opt-info';
     _pop.setAttribute('role', 'tooltip');
-    _pop.innerHTML = optHtml(opt);
+    _pop.innerHTML = hit.group ? groupHtml(hit.group) : optHtml(hit.option);
     document.body.appendChild(_pop);
     // Below the line, kept inside the window; above it when there is no room.
     const w = _pop.offsetWidth, h = _pop.offsetHeight;
@@ -403,11 +419,11 @@ const OptionInfo = (() => {
     const st = await state();
     if (!st.allowed) return;
     const file = fileOf?.() || '';
-    const opt = await lookup(hit.path, hit.kind, file);
-    if (!opt) { hide(); return; }
+    const found = await lookup(hit.path, hit.kind, file);
+    if (!found) { hide(); return; }
     const p = anchor || pointOfIndex(ta, hit.start);
     closeList();                         // never both at once
-    show(opt, p.x, p.y, p.lh);
+    show(found, p.x, p.y, p.lh);
     _popFor = key;
   }
 

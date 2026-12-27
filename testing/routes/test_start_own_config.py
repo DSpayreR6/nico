@@ -69,7 +69,7 @@ call = main.find("open_own_at_start()")
 check("main() ruft open_own_at_start", call > 0)
 restart_return = main.find("return", main.find("_restart_port()"))
 check("erst nach dem Neustart-Zweig", call > restart_return)
-running = main.find("_serve_already_running_page")
+running = main.find("_second_start(")
 check("erst nach dem Fall „läuft schon“", call > running)
 check("vor dem Start des Servers", call < main.find("create_app()", running))
 

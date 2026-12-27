@@ -118,7 +118,7 @@ For a change you are unsure about, the rebuild mode `test` activates the new sys
 
 **Editing**
 
-- **Text mode** – edit any file as plain Nix with syntax colours, search, matching brackets and unmatched ones marked; after saving, a line Nix cannot read is marked at the exact character. Option info and suggestions come from the options your config really has – NixOS, Home Manager and your own modules – evaluated offline: mouse or F1 for the info window, typing or Ctrl+Space for the list, Tab to take an entry. Ctrl+S saves in panel and text mode; *Keyboard shortcuts* in the help menu lists every key
+- **Text mode** – edit any file as plain Nix with syntax colours, search, matching brackets and unmatched ones marked; after saving, a line Nix cannot read is marked at the exact character. Option info and suggestions come from the options your config really has – NixOS, Home Manager and your own modules – evaluated offline: mouse or F1 for the info window (over a group: its options), typing or Ctrl+Space for the list, Tab to take an entry. Ctrl+S saves in panel and text mode; *Keyboard shortcuts* in the help menu lists every key
 - **Panel** – edit the options NiCo knows on the left, see the resulting `.nix` file live in the middle; the ⓘ beside a field shows the NixOS option behind it
 - **Save or discard** – one disk button (or Ctrl+S) for panel and text, with a red dot while something is unsaved; the button beside it throws the unsaved changes away after asking and loads the saved state
 - **Nix-Brix** – free Nix sections NiCo never modifies: create, rename, move, split them across hosts and modules
@@ -131,7 +131,7 @@ For a change you are unsure about, the rebuild mode `test` activates the new sys
 - **Config management** – under *Tools*: the own config of this machine on top, the configs you look after for other machines below. Switching runs every start check again; *Set up a new config* starts the assistant once more, for another machine or as the new own config of this one – made the own one only after the hardware check. With another config open, Rebuild and `/etc/nixos` are locked, the Validator leaves out the checks that read this machine, and NiCo Tray stays with the own config. A new start always opens the own config again
 - **NiCo Tray** – a small icon in the panel: grey when NiCo is not running, green when it is, yellow blinking while a rebuild or update runs, red when one failed. It opens and quits NiCo and starts with your login if you like (a setting per machine). On GNOME it needs the AppIndicator extension, which NiCo offers to add; the help says what XFCE and COSMIC need
 - **Updates from the remote repository** – a machine builds what another one uploaded: NiCo Tray fetches the new state, lets the Validator check it and starts the update service – on click, at login with a question, or automatically. *Switch now* activates a version waiting for the next start; an update cut off by switching off is noticed and offered again
-- **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
+- **Update NiCo** – installed with `nix profile`, *Update NiCo* in the help menu upgrades it, shows the old and the new version and offers a restart right away; the NiCo Tray menu has it too – with NiCo running it hands the update over, with NiCo closed it updates by itself and reports the result; with `nix run` you get the current version anyway, and as an input of your own flake it updates with the flake – on its own if you like, as a single flake input
 - **Help** – built-in help in all seven languages, ⓘ tips (some with a link into the help), and wiki links
 - **NiCo Terminal** – the console interface, see below
 - **Multi-language** – interface in EN, DE, ES, FR, JA, RU, ZH
@@ -234,7 +234,7 @@ nix profile install github:DSpayreR6/nico
 This gives you the commands `nico` and `nico-terminal` and an entry in your
 application menu.
 Update it later with `nix profile upgrade nico`, or with *Update NiCo* in the
-help menu.
+help menu or the NiCo Tray menu.
 
 Nix 2.34 renamed `nix profile install` to `nix profile add`. Both still work —
 the old name only prints a deprecation warning — but older Nix versions do not
@@ -327,7 +327,7 @@ from the unstable to the stable channel and back.
 
 **How it is tested:**
 
-- **Every change** runs through 172 headless test groups (Validator, Git
+- **Every change** runs through 174 headless test groups (Validator, Git
   layer, import paths, write guards, the rebuild routes, NiCo Terminal) and a
   roundtrip over 18 real-world configurations from public repositories —
   imported through the same paths the app uses, saved back, and checked by an

@@ -1197,8 +1197,9 @@ def checkpoint_after_write(nixos_dir: str, label: str = "",
 
       * failed: `checkpoint_error` holds the reason, nothing is uploaded and
         nothing is called unchanged - the file itself is written
-      * left out for size: `skipped_large`; the upload still runs, the file
-        is never meant for the remote (incident 2026-09-12)
+      * left out for size: `skipped_large`; the checkpoint is incomplete,
+        so nothing is called unchanged and nothing is uploaded (Codex
+        re-check 2026-12-19; incident 2026-09-12)
       * report_unchanged: `unchanged` names the existing checkpoint when no
         new one was needed (the form's "Write" button)
       * push=False: no upload at all - for writes that never uploaded

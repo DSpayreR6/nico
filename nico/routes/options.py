@@ -80,7 +80,8 @@ def register(app, ctx):
 
     @app.route("/api/options/info", methods=["POST"])
     def options_info():
-        """The option for an attribute path. `stale`: no list in memory yet –
+        """The option for an attribute path, or `group` when the path is no
+        option but holds some (OptionList.group). `stale`: no list in memory yet –
         the interface starts prepare in the background. An outdated
         list answers while the new one is built (optionlist.current)."""
         if err := _check_csrf(): return err
@@ -98,8 +99,11 @@ def register(app, ctx):
         lst = optionlist.current(nixos_dir, host, kind)
         if lst is None:
             return jsonify({"stale": True, "kind": kind})
-        return jsonify({"stale": False, "kind": kind,
-                        "option": lst.lookup(str(body.get("path") or ""))})
+        path = str(body.get("path") or "")
+        opt = lst.lookup(path)
+        # Not an option itself: a group of them, when options lie below.
+        return jsonify({"stale": False, "kind": kind, "option": opt,
+                        "group": None if opt else lst.group(path)})
 
     @app.route("/api/options/complete", methods=["POST"])
     def options_complete():

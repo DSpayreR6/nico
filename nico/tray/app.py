@@ -21,7 +21,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-import webbrowser
 from pathlib import Path
 
 from .. import config_manager, instance
@@ -39,6 +38,7 @@ M_SWITCH_NOW = 12          # b2: activate what the next start would bring
 M_UPD_OFFER = 13           # N5: no service here - "switch it on in NiCo"
 M_POWEROFF = 14            # N5b: shut down after the running build
 M_UPD_RETRY = 15           # N5b: the last update was cut off - install again
+M_SELF_UPD, M_SELF_LINE, M_SEP4 = 16, 17, 18   # update NiCo itself (2026-12-27)
 UNIT_RECHECK = 60.0       # seconds between "is the service there?"
 
 # Why an update did not happen: result kind -> text key (update.ABORTS).
@@ -81,14 +81,18 @@ def status_line(tx: dict, st: dict | None) -> str:
 def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
                upd: dict | None = None, switch: str | None = None,
                offer: bool = False, poweroff: bool | None = None,
-               retry: bool = False) -> list[tuple[int, dict]]:
+               retry: bool = False, self_upd: str | None = None,
+               self_line: str | None = None) -> list[tuple[int, dict]]:
     """upd: {"line", "busy", "available"} on a machine with updates from the
     remote repository, None elsewhere. switch: "ready" offers "switch now",
     "busy" shows it greyed out, None leaves it away. offer: no updates here -
     an entry that opens NiCo, where they are switched on (Martin: one sees
     the function exists; a greyed-out entry could not be clicked).
     poweroff: while a build runs, "shut down after" with its tick; None
-    leaves it away. retry: the last update was cut off (N5b)."""
+    leaves it away. retry: the last update was cut off (N5b).
+    self_upd: "Update NiCo" - "ready", "busy" (greyed out while it runs) or
+    None where NiCo is not installed with nix profile; self_line: its
+    progress or last result."""
     items = [(M_STATUS, {"label": ("s", status_line(tx, st)), "enabled": ("b", False)})]
     if job_line:
         items.append((M_JOB, {"label": ("s", job_line), "enabled": ("b", False)}))
@@ -120,6 +124,12 @@ def menu_items(tx: dict, st: dict | None, job_line: str | None = None,
     elif offer:
         items += [(M_UPD_OFFER, {"label": ("s", t(tx, "tray.updOffer"))}),
                   (M_SEP3, {"type": ("s", "separator")})]
+    if self_upd:
+        if self_line:
+            items.append((M_SELF_LINE, {"label": ("s", self_line), "enabled": ("b", False)}))
+        items += [(M_SELF_UPD, {"label": ("s", t(tx, "header.helpUpdate")),
+                                "enabled": ("b", self_upd == "ready")}),
+                  (M_SEP4, {"type": ("s", "separator")})]
     return items + [(M_QUIT, {"label": ("s", t(tx, "tray.quit"))})]
 
 
@@ -187,7 +197,7 @@ def open_nico(st: dict | None) -> bool:
     """Open NiCo in the browser; start it first when it is not running (it
     opens the browser itself then). True when NiCo was started."""
     if st:
-        webbrowser.open(f"http://{HOST}:{st['port']}")
+        instance.open_running(st["port"])
         return False
     # Same Python, same environment as this tray: the package wrapper sets
     # PYTHONPATH and the grammar path for both commands.
@@ -230,6 +240,12 @@ class TrayApp:
         # N5: restart into a newer installed NiCo Tray (setup.newer_installed).
         from . import setup
         self._start_store = setup.store_of(setup.stable_command())
+        # Updating NiCo itself (2026-12-27): only for a NiCo from the Nix
+        # store, as in the help menu; the entry is asked on the click.
+        from .. import selfupdate
+        self.self_store = selfupdate.running_store_path()
+        self.self_busy = False
+        self.self_line: str | None = None
 
     def refresh(self) -> None:
         from .state import ACTIVATE_UNIT, fetch_status, next_start_differs, unit_state, upgrade_state
@@ -263,9 +279,11 @@ class TrayApp:
         switch = None
         if (pending or switch_running) and self._activate_known():
             switch = "busy" if switch_running else "ready"
+        self_upd = ("busy" if self.self_busy else "ready") if self.self_store else None
         self.tray.set_menu(menu_items(self.tx, self.st, self.view.line, upd, switch,
                                       offer=not self.upd_known, poweroff=self._poweroff_state(),
-                                      retry=self.upd_interrupted and not self.upd_busy))
+                                      retry=self.upd_interrupted and not self.upd_busy,
+                                      self_upd=self_upd, self_line=self.self_line))
         self._show_icon()
 
     def _activate_known(self) -> bool:
@@ -404,6 +422,86 @@ class TrayApp:
             except OSError:
                 pass
 
+    # ── updating NiCo itself (Martin, 2026-12-25, after 0.34.0) ────────────
+    def self_update(self) -> None:
+        """Running NiCo: hand it over - it opens with the question of its
+        help menu, and the update runs in its monitor, never beside a
+        rebuild. Not running: the tray runs the same command itself and
+        tells the result by notification; it restarts into the new version
+        by itself (_restart_if_updated)."""
+        if self.self_busy:
+            return
+        title = t(self.tx, "tray.title")
+        st = status()
+        if st and st.get("ui") == "terminal":
+            self.tray.notify(title, t(self.tx, "tray.selfUpdTerminal"))
+            return
+        if st:
+            instance.open_running_page(st["port"], "?do=selfupdate")
+            return
+        from .. import hostread
+        if hostread.allowed(hostread.PROFILE):
+            self._start_self_update()
+            return
+        # The release to read the installed programs, as the web asks it.
+        def answer(key: str) -> None:
+            if key == "always":
+                config_manager.save_app_settings({hostread.PROFILE: True})
+            if key in ("always", "once"):
+                self._start_self_update()
+        self.tray.notify(title, t(self.tx, "hostRead.askProfile"),
+                         actions=[("once", t(self.tx, "hostRead.once")),
+                                  ("always", t(self.tx, "hostRead.release"))],
+                         on_action=answer)
+
+    def _start_self_update(self) -> None:
+        if self.self_busy:
+            return
+        from .. import selfupdate
+        self.self_busy = True
+        self.self_line = t(self.tx, "tray.selfUpdRunning")
+        self.tray.notify(t(self.tx, "tray.title"), self.self_line)
+        store = self.self_store
+        def work():
+            try:
+                res = selfupdate.run_upgrade(store)
+            except Exception as exc:          # never leave the entry greyed out
+                res = {"ok": False, "output": str(exc), "error": ""}
+            self._todo.put(lambda: self._self_updated(res))
+        threading.Thread(target=work, daemon=True).start()
+        self._since_poll = POLL_SECONDS
+
+    def _self_updated(self, res: dict) -> None:
+        self.self_busy = False
+        log = self._log_self_update(res)
+        if res.get("error"):
+            key = "errors." + res["error"]
+            msg = t(self.tx, "tray.selfUpdFailed", t(self.tx, key) if key in self.tx else res["error"])
+        elif not res.get("ok"):
+            msg = t(self.tx, "tray.selfUpdFailed", log or "")
+        elif res.get("same"):
+            msg = t(self.tx, "selfupdate.upToDate", res.get("new_version", ""))
+        else:
+            msg = t(self.tx, "tray.selfUpdDone", res.get("old_version", "?"), res.get("new_version", "?"))
+        self.self_line = msg
+        self.tray.notify(t(self.tx, "tray.title"), msg)
+        self._since_unit = UNIT_RECHECK          # look for the new tray soon
+        self._since_poll = POLL_SECONDS
+
+    def _log_self_update(self, res: dict) -> str:
+        """The output into the archive of run logs, as a rebuild's."""
+        if not res.get("output"):
+            return ""
+        from .. import atomic, rebuildlog
+        try:
+            rebuildlog.log_dir().mkdir(parents=True, exist_ok=True)
+            path = rebuildlog.new_path("selfupdate", "", bool(res.get("ok")))
+            atomic.write_text(path, res["output"] + "\n")
+            rebuildlog.prune()
+            return str(path)
+        except OSError:
+            return ""
+
     # ── shutting down during a build (N5b) ──────────────────────────────────
     def _poweroff_state(self) -> bool | None:
         """The tick of "shut down after", None while nothing builds."""
@@ -535,6 +633,8 @@ class TrayApp:
             self.start_install()
         elif item == M_POWEROFF:
             self.toggle_poweroff()
+        elif item == M_SELF_UPD:
+            self.self_update()
         elif item == M_QUIT:
             self.tray.stop()
 
