@@ -17,16 +17,18 @@ from nico.version import get_revision, get_version
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8794))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -42,9 +44,9 @@ try:
     rev = get_revision()
     print(f"  Commit: {rev or '(keiner ermittelbar)'}")
 
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     d.execute_script("document.getElementById('about-btn').click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     shown = d.find_element(By.ID, "about-version").text.strip()
     check(f"Dialog beginnt mit {expected}", shown.startswith(expected), shown)
     if rev:
@@ -56,7 +58,7 @@ try:
         d.execute_async_script("chooseLang(arguments[0]).then(arguments[1]);", lang)
         d.refresh(); time.sleep(3)
         d.execute_script("document.getElementById('about-btn').click();")
-        time.sleep(1)
+        uiwait.after(d, 1)
         shown = d.find_element(By.ID, "about-version").text.strip()
         check(f"{lang}: zeigt dieselbe Version", shown.startswith(expected), shown)
 

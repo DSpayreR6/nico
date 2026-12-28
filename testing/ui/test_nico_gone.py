@@ -21,6 +21,7 @@ from nico import server as nico_server
 from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 from werkzeug.serving import make_server
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8861))  # run_all.py gives each test its own
@@ -48,6 +49,7 @@ for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -70,6 +72,9 @@ def wait(cond, seconds):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
+    # A fixed pause on purpose: section 2 times the page's 5 s beat, and
+    # its phase follows the page load - settle() moved it, the message then
+    # came after 8 s instead of 5 (2026-12-28).
     time.sleep(4)
     js("window._marker = 1;")
 

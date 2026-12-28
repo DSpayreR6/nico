@@ -30,17 +30,19 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8792))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond):
@@ -72,14 +74,14 @@ def click_menu(name, label):
     for item in wrap.find_elements(By.CSS_SELECTOR, '.brix-menu-item'):
         if d.execute_script("return arguments[0].textContent", item).strip() == label:
             d.execute_script("arguments[0].click()", item)
-            time.sleep(2.5)
+            uiwait.after(d, 2.5)
             return True
     return False
 
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
 
     # Die Wegwerf-Config aus der README traegt in configuration.nix den Brick
     # "basis-brick". Ohne ihn prueft der Test nichts, also erst feststellen.

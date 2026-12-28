@@ -60,17 +60,19 @@ def local_commit(path, text, msg):
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8871))
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -102,7 +104,7 @@ try:
                ".querySelector('.git-guard-card-title').textContent")
     check("Titel aus der Sprachdatei", title == DE["git.guard.s2.mergeTitle"], title)
     js("document.querySelector('[data-card=\"merge\"]').click()")
-    time.sleep(4)
+    uiwait.after(d, 4)
     check("beide Änderungen lokal", "# milet" in (cfg / "modules/milet.nix").read_text()
           and "# desktop" in (cfg / "configuration.nix").read_text())
     check("eine Linie, lokaler obenauf", git("rev-list", "--merges", "HEAD") == ""

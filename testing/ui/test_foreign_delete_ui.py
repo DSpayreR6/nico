@@ -15,6 +15,7 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8851))  # run_all.py gives each test its own
 settings = json.loads((pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "nico" / "settings.json")
@@ -28,12 +29,13 @@ for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "sta
 
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -45,7 +47,7 @@ def js(code, *args):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     # Dialogs that may come up at start (hardware, hygiene) are not the subject.
     js("document.querySelectorAll('.overlay').forEach(o => o.remove());")
 
@@ -80,7 +82,7 @@ try:
     js("document.getElementById('ff-ok').click();")
     time.sleep(0.8)
     js("document.querySelector('[data-nd=\"ok\"]').click();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("foto.jpg gelöscht", not (cfg / "foto.jpg").exists())
     check("notiz.txt bleibt (Ausnehmen)", (cfg / "notiz.txt").exists())
     check("notiz.txt in .gitignore", "notiz.txt" in (cfg / ".gitignore").read_text(encoding="utf-8"))

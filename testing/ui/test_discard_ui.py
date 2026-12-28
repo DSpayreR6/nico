@@ -48,17 +48,19 @@ DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encodi
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 from selenium.webdriver.common.keys import Keys
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8862))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -75,7 +77,7 @@ def state():
 
 def open_file(rel):
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[0].split('/').pop(), {force: true});", rel)
-    time.sleep(2.5)
+    uiwait.after(d, 2.5)
 
 def type_into(el_id, value, event="input"):
     d.execute_script("""
@@ -97,7 +99,7 @@ def answer(which):
     d.execute_script("""
       const o = [...document.querySelectorAll('.overlay')].find(e => e.querySelector('[data-nd="ok"]'));
       o.querySelector('[data-nd="' + arguments[0] + '"]').click();""", which)
-    time.sleep(2)
+    uiwait.after(d, 2)
 
 def click_discard():
     d.execute_script("document.getElementById('discard-tab-btn').click();")
@@ -108,7 +110,7 @@ def value(el_id):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("1. Ohne Änderung")
     open_file("configuration.nix")

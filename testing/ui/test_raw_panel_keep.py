@@ -42,16 +42,18 @@ data["_flake_mode"] = False
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8814))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -66,16 +68,16 @@ def toggle():
     """Since 2026-11-18 raw → panel asks first when the panel would change the
     file (Fall A); here the answer is always "restructure"."""
     d.execute_script("document.getElementById('panel-toggle-check').click();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     if d.execute_script("return !document.getElementById('restructure-overlay').classList.contains('hidden');"):
         asked.append(True)
         d.execute_script("document.getElementById('restructure-ok-btn').click();")
-        time.sleep(2)
+        uiwait.after(d, 2)
 
 def user_path(rel, stmt, name):
     print(f"\n{name}")
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[0].split('/').pop(), {force: true});", rel)
-    time.sleep(2)
+    uiwait.after(d, 2)
     toggle()
     check("Raw-Modus an", mode() == "r", mode())
     ok = d.execute_script("""
@@ -95,7 +97,7 @@ def user_path(rel, stmt, name):
     check("Panel-Modus an", mode() == "p", mode())
     check("… nach Rückfrage (Panel würde umbauen)", bool(asked))
     saved = d.execute_script("return saveConfig();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("im Formular gespeichert", saved is True, saved)
     text = (cfg / rel).read_text()
     check("Einstellung überlebt", key in text)
@@ -108,7 +110,7 @@ def panel_to_raw():
     print("\n3. Panel ändern → Raw: erst speichern, dann umschalten")
     rel = "configuration.nix"
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[0], {force: true});", rel)
-    time.sleep(2)
+    uiwait.after(d, 2)
     check("Panel-Modus", mode() == "p", mode())
     d.execute_script("""
       const el = document.getElementById('hostname');
@@ -139,7 +141,7 @@ def switch_without_change():
     print("\n4. Panel → Raw ohne Änderung: Raw zeigt, was die Vorschau zeigte")
     rel = "configuration.nix"
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[0], {force: true});", rel)
-    time.sleep(2)
+    uiwait.after(d, 2)
     if mode() == "p":
         toggle()
     check("Raw-Modus", mode() == "r", mode())
@@ -169,7 +171,7 @@ def switch_without_change():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     user_path("configuration.nix", "  services.uiraw.enable = true;\n", "1. configuration.nix")
     user_path("hosts/h1/default.nix", "  services.uihost.enable = true;\n", "2. Host-Datei")
     panel_to_raw()

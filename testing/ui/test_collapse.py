@@ -6,17 +6,19 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8799))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond):
@@ -26,7 +28,7 @@ def check(label, cond):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     brix = lambda: d.find_elements(By.CSS_SELECTOR, ".code-brix[data-brick-name]")
     collapsed = lambda els: [e for e in els if "collapsed" in e.get_attribute("class")]
@@ -37,12 +39,12 @@ try:
         print("ABBRUCH: keine Brix gerendert"); sys.exit(2)
 
     print("\n1. 'Alles aufklappen'")
-    d.find_element(By.ID, "expand-all-btn").click(); time.sleep(1)
+    d.find_element(By.ID, "expand-all-btn").click(); uiwait.after(d, 1)
     check("alle Brix offen", len(collapsed(brix())) == 0)
     check("alle Sektionen offen", len(collapsed(sections())) == 0)
 
     print("\n2. 'Alles einklappen'")
-    d.find_element(By.ID, "collapse-all-btn").click(); time.sleep(1)
+    d.find_element(By.ID, "collapse-all-btn").click(); uiwait.after(d, 1)
     check("alle Sektionen zu", len(collapsed(sections())) == len(sections()))
     check("alle Brix zu (der gemeldete Fehler)", len(collapsed(brix())) == len(brix()))
     check("Zustand gemerkt", len(d.execute_script(
@@ -52,7 +54,7 @@ try:
     first = brix()[0]
     name = first.get_attribute("data-brick-name")
     d.execute_script("arguments[0].querySelector('.code-brix-head').click()", first)
-    time.sleep(1)
+    uiwait.after(d, 1)
     els = {e.get_attribute("data-brick-name"): e for e in brix()}
     sec = els[name].find_element(By.XPATH, "ancestor::div[contains(@class,'code-section')]")
     check(f"Sektion von '{name}' offen", "collapsed" not in sec.get_attribute("class"))
@@ -64,12 +66,12 @@ try:
 
     print("\n4. Nochmal klicken → derselbe Brick zu")
     d.execute_script("arguments[0].querySelector('.code-brix-head').click()", els[name])
-    time.sleep(1)
+    uiwait.after(d, 1)
     els = {e.get_attribute("data-brick-name"): e for e in brix()}
     check(f"'{name}' wieder zu", "collapsed" in els[name].get_attribute("class"))
 
     print("\n5. Brick einzeln zuklappen, dann seine Sektion – dann Klick auf den Brick")
-    d.find_element(By.ID, "expand-all-btn").click(); time.sleep(1)
+    d.find_element(By.ID, "expand-all-btn").click(); uiwait.after(d, 1)
     els = {e.get_attribute("data-brick-name"): e for e in brix()}
     target = els[name]
     d.execute_script("arguments[0].querySelector('.code-brix-head').click()", target)
@@ -80,7 +82,7 @@ try:
     els = {e.get_attribute("data-brick-name"): e for e in brix()}
     check("Ausgangslage: Brick und Sektion zu", "collapsed" in els[name].get_attribute("class"))
     d.execute_script("arguments[0].querySelector('.code-brix-head').click()", els[name])
-    time.sleep(1)
+    uiwait.after(d, 1)
     els = {e.get_attribute("data-brick-name"): e for e in brix()}
     sec = els[name].find_element(By.XPATH, "ancestor::div[contains(@class,'code-section')]")
     check("Sektion offen", "collapsed" not in sec.get_attribute("class"))

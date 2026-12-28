@@ -42,16 +42,18 @@ LANG = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(enco
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8835))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,1000"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -65,7 +67,7 @@ def groups():
 def open_tab():
     d.execute_script("closeAdmin(); openAdmin(); _switchAdminTab('einstellungen');"
                      "document.querySelector('[data-subtab=config]').click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
 def open_group(name):
     d.execute_script(f"""[...document.querySelectorAll("{PANEL} .settings-group")]
       .find(g => g.querySelector('.settings-group-toggle').textContent.trim() === arguments[0])
@@ -87,9 +89,9 @@ def cfgjson():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden) .btn-primary').forEach(b => b.click());")
-    time.sleep(1)
+    uiwait.after(d, 1)
     open_tab()
 
     print("1. Kopf und Rubriken")
@@ -191,7 +193,7 @@ try:
     exists = (cfg / ".gitignore").exists()
     check("Knopf passt zur Datei (Anlegen/Bearbeiten)", st["btn"] == ("Bearbeiten" if exists else "Anlegen"), st["btn"])
     if not exists:
-        d.find_element(By.ID, "git-gitignore-edit-btn").click(); time.sleep(1)
+        d.find_element(By.ID, "git-gitignore-edit-btn").click(); uiwait.after(d, 1)
         check(".gitignore angelegt, Knopf heißt jetzt „Bearbeiten“", (cfg / ".gitignore").exists() and
               d.execute_script("return document.getElementById('git-gitignore-edit-btn').textContent.trim()") == "Bearbeiten")
     d.find_element(By.ID, "git-gitignore-edit-btn").click(); time.sleep(0.8)
@@ -207,15 +209,15 @@ try:
     # Until 2026-11-25 the buttons were bound when the time machine tab
     # opened – after the move into the settings a click did nothing. And
     # "nothing found" was a green toast that looked like "done".
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden):not(#admin-overlay) .btn-primary').forEach(b => b.click());")
-    time.sleep(1)
+    uiwait.after(d, 1)
     open_tab(); open_group("Versionierung")
     labels = d.execute_script("return ['git-foreign-cleanup-btn','git-large-cleanup-btn'].map(id => document.getElementById(id).textContent.trim())")
     check("beide Knöpfe heißen „Prüfen“", labels == ["Prüfen", "Prüfen"], labels)
     for btn, none_key in (("git-foreign-cleanup-btn", "git.foreign.cleanupNone"),
                           ("git-large-cleanup-btn", "git.large.none")):
-        d.find_element(By.ID, btn).click(); time.sleep(1.5)
+        d.find_element(By.ID, btn).click(); uiwait.after(d, 1.5)
         st = flow()
         check(f"{btn}: nichts gefunden → Fenster mit Schließen", st and LANG[none_key] in
               d.execute_script("return document.querySelector('.flow-dialog .flow-body').textContent"), st)
@@ -225,7 +227,7 @@ try:
     git("config", "user.email", "t@t"); git("config", "user.name", "t")
     (cfg / "skript.sh").write_text("echo hallo\n", encoding="utf-8")
     git("add", "-f", "skript.sh"); git("commit", "-q", "-m", "skript")
-    d.find_element(By.ID, "git-foreign-cleanup-btn").click(); time.sleep(1.5)
+    d.find_element(By.ID, "git-foreign-cleanup-btn").click(); uiwait.after(d, 1.5)
     st = d.execute_script("""const m = [...document.querySelectorAll('.overlay .modal')].pop();
       return m ? { list: m.textContent.includes('skript.sh'),
                    btns: [...m.querySelectorAll('.dialog-actions button')].map(b => [b.id, b.className, b.textContent.trim()]) } : null;""")
@@ -235,14 +237,14 @@ try:
     d.find_element(By.ID, "ff-cancel").click(); time.sleep(0.5)
     tracked = lambda: "skript.sh" in subprocess.run(["git", "-C", str(cfg), "ls-files"], capture_output=True, text=True).stdout
     check("Abbrechen ändert nichts", tracked())
-    d.find_element(By.ID, "git-foreign-cleanup-btn").click(); time.sleep(1.5)
-    d.find_element(By.ID, "ff-ok").click(); time.sleep(1.5)
+    d.find_element(By.ID, "git-foreign-cleanup-btn").click(); uiwait.after(d, 1.5)
+    d.find_element(By.ID, "ff-ok").click(); uiwait.after(d, 1.5)
     check("Aufräumen trägt aus, Datei bleibt auf der Platte",
           not tracked() and (cfg / "skript.sh").exists() and "skript.sh" in (cfg / ".gitignore").read_text(encoding="utf-8"))
 
     with open(cfg / "gross.bin", "wb") as fh:   # sparse, costs no disk space
         fh.truncate(60 * 1024 * 1024)
-    d.find_element(By.ID, "git-large-cleanup-btn").click(); time.sleep(1.5)
+    d.find_element(By.ID, "git-large-cleanup-btn").click(); uiwait.after(d, 1.5)
     st = d.execute_script("""const m = [...document.querySelectorAll('.overlay .modal')].pop();
       return m ? { list: m.textContent.includes('gross.bin'), del: document.getElementById('lf-delete')?.checked,
                    btns: [...m.querySelectorAll('.dialog-actions button')].map(b => [b.id, b.textContent.trim()]) } : null;""")
@@ -332,7 +334,7 @@ try:
     # from a preview field the server no longer sent – always "no flake".
     d.execute_script("closeValidationSettings()")
     (cfg / "flake.nix").write_text('{ inputs = { }; outputs = { self }: { }; }\n', encoding="utf-8")
-    d.find_element(By.ID, "validation-settings-btn").click(); time.sleep(1)
+    d.find_element(By.ID, "validation-settings-btn").click(); uiwait.after(d, 1)
     fl = d.execute_script("""return { badges: [...document.querySelectorAll('#validation-rules-list .toggle-row')]
         .filter(r => r.style.display !== 'none' && r.querySelector('.rule-badge')).length,
       legend: !document.getElementById('validator-legend-flake').classList.contains('hidden') }""")

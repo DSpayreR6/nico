@@ -45,17 +45,19 @@ git("config", "user.name", "t"); git("config", "user.email", "t@t")
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8866))  # run_all.py gives each test its own
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -67,14 +69,14 @@ def js(code, *args):
 
 def open_dialog():
     js("closeWriteConfirm(); openWriteConfirm();")
-    time.sleep(1.2)
+    uiwait.after(d, 1.2)
 
 def push_shown():
     return js("return !document.getElementById('write-push-btn').classList.contains('hidden');")
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
 
     print("1. Mit Remote, Abgleich an, automatisches Hochladen aus")
     open_dialog()
@@ -90,7 +92,7 @@ try:
     js("""document.getElementById('write-dryrun-check').checked = false;
           document.getElementById('write-label-input').value = 'mit Hochladen';
           document.getElementById('write-push-btn').click();""")
-    time.sleep(5)
+    uiwait.after(d, 5)
     js("document.querySelectorAll('.overlay:not(.hidden) button').forEach(b => {"
        " if (/OK|Schließen/.test(b.textContent)) b.click(); });")
     local, remote = git("rev-parse", "HEAD"), git("rev-parse", "main", cwd=bare)

@@ -34,6 +34,7 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 HW = '{ ... }: { fileSystems."/" = { device = "/dev/sda1"; fsType = "ext4"; }; }\n'
 data = config_manager.get_defaults()
@@ -44,12 +45,13 @@ data.update({"hostname": "kiste", "hardware_config": True})
 PORT = int(os.environ.get("NICO_UI_PORT", 8798))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1400"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -67,7 +69,7 @@ def clear_startup_dialogs():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
     clear_startup_dialogs()
 
     print("1. Klassische Config")
@@ -80,7 +82,7 @@ try:
     check("Schaltfläche ist beschriftet", btn == "flake.nix anlegen", btn)
     d.execute_script("document.getElementById('flakes').click();")
     ok = d.execute_script("return _autoSave().then(a => a && _writeNix());")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("Schalter an und geschrieben", ok is True, ok)
     check("das legt keine flake.nix an", not (cfg / "flake.nix").exists())
     check("aber die Zeile steht in der Config",
@@ -166,7 +168,7 @@ try:
           info.get("flake_mode") is True
           and [h["name"] if isinstance(h, dict) else h for h in info.get("hosts") or []] == ["werkbank"], info)
     d.execute_script("window._rbo = null; _showRebuildOptions({flake_mode: true}, {hostname: 'werkbank'});")
-    time.sleep(1)
+    uiwait.after(d, 1)
     cmd = d.execute_script("return document.getElementById('_rbo-cmd')?.textContent || '';")
     check("der Rebuild-Befehl baut mit --flake", "--flake" in cmd and "#werkbank" in cmd, cmd)
     d.execute_script("document.getElementById('_rbo-cancel')?.click();")
@@ -176,7 +178,7 @@ try:
     # The test never releases it: that would really go to the network.
     print("\n4. Channel-Liste ohne Freigabe")
     d.execute_script("document.querySelector('.tree-file[data-path=\"flake.nix\"]')?.click();")
-    time.sleep(2)
+    uiwait.after(d, 2)
     opts = d.execute_script("return [...document.querySelectorAll('#flake_nixpkgs_channel option')].map(o => o.value);")
     check("eingebaute Liste mit nixos-26.11", "nixos-26.11" in opts, opts)
     check("Hinweis mit Knopf unter der Auswahl sichtbar",

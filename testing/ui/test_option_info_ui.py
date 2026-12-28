@@ -21,6 +21,7 @@ from nico import optionlist
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 NIXOS = [
     {"name": "services.openssh.enable", "type": "boolean",
@@ -41,13 +42,14 @@ optionlist.subprocess.run = fake_run
 PORT = int(os.environ.get("NICO_UI_PORT", 8812))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,800"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, info=""):
@@ -79,7 +81,7 @@ HM_SAMPLE = "{\n  home-manager.users.anna = {\n    programs.gi|\n  };\n}\n"
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("1. Option an der Cursorstelle")
     for label, s, want in SAMPLES:
@@ -106,13 +108,13 @@ try:
     def open_editor():
         wrap = d.execute_script("return document.querySelector(`.code-brix[data-brick-name='opt-brick']`)")
         if d.execute_script("return arguments[0].closest('.code-section').classList.contains('collapsed')", wrap):
-            d.execute_script("arguments[0].querySelector('.code-brix-head').click()", wrap); time.sleep(1)
+            d.execute_script("arguments[0].querySelector('.code-brix-head').click()", wrap); uiwait.after(d, 1)
             wrap = d.execute_script("return document.querySelector(`.code-brix[data-brick-name='opt-brick']`)")
         d.execute_script("arguments[0].scrollIntoView({block:'center'})", wrap); time.sleep(0.3)
         pre = wrap.find_element(By.CSS_SELECTOR, "pre.code-view")
         d.execute_script("""const p = arguments[0], r = p.getBoundingClientRect();
           p.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.left + 40, clientY: r.top + 10}));""", pre)
-        time.sleep(1)
+        uiwait.after(d, 1)
         return wrap.find_element(By.CSS_SELECTOR, "textarea.brix-inline-textarea")
 
     def dialog_text():

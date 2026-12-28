@@ -23,16 +23,18 @@ from nico.server import create_app
 from nico import config_manager, hostread
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8882))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -47,12 +49,12 @@ def store(value):
     f.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 def shown():
-    d.execute_script("_loadAdminSettings();"); time.sleep(1)
+    d.execute_script("_loadAdminSettings();"); uiwait.after(d, 1)
     return d.execute_script(
         "return document.querySelector('input[data-setting=\"read_host_profile\"]')?.checked ?? null")
 
 try:
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
 
     print("1. Wert \"true\" als Text")
     store("true")
@@ -69,7 +71,7 @@ try:
     shown()
     d.execute_script("""const cb = document.querySelector('input[data-setting="read_host_profile"]');
       cb.checked = true; cb.dispatchEvent(new Event('change', {bubbles: true}));""")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     raw = json.loads(config_manager.APP_SETTINGS_FILE.read_text(encoding="utf-8")).get("read_host_profile")
     check("true gespeichert", raw is True, raw)
 finally:

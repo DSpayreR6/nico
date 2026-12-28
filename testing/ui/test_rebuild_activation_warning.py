@@ -21,6 +21,7 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 cfg_dir = config_manager.get_nixos_config_dir()
 if not (pathlib.Path(cfg_dir) / ".git").exists():
@@ -31,12 +32,13 @@ if not (pathlib.Path(cfg_dir) / ".git").exists():
 PORT = int(os.environ.get("NICO_UI_PORT", 8797))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -51,7 +53,7 @@ def play(done):
     d.execute_script(FAKE + "attachRebuildMonitor(0);")
     time.sleep(0.5)
     d.execute_script("window._fakeES.onmessage({data: arguments[0]});", json.dumps(done))
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
 
 def state():
     return d.execute_script("""
@@ -83,7 +85,7 @@ BASE = {"type": "done", "success": False, "exit_code": 1, "log_written": True,
         "error_lines": ["Failed to restart network-addresses-vboxnet0.service"]}
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("1. Status 4 mit benanntem Dienst")
     play({**BASE, "activated_with_warnings": True,
@@ -117,7 +119,7 @@ try:
     check("Ergebnis ist ohne Rollen zu sehen", s["resultVisible"] is True, s)
 
     print("\n2. Status 4 ohne erkannten Dienst")
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     play({**BASE, "activated_with_warnings": True, "unrestarted_units": []})
     s = state()
     check("weiter gelb", "result-warning" in s["cls"], s["cls"])
@@ -126,7 +128,7 @@ try:
     check("dann bleiben die Fehlerzeilen sichtbar", s["errors"] is True)
 
     print("\n3. Ein echter Fehler bleibt rot")
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     play({**BASE, "activated_with_warnings": False, "unrestarted_units": [],
           "error_lines": ["error: builder for '/nix/store/x-foo.drv' failed with exit code 1"]})
     s = state()
@@ -135,7 +137,7 @@ try:
     check("kein Sicherungspunkt", s["push"] is False)
 
     print("\n4. Ein gelungener Rebuild bleibt grün")
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     play({**BASE, "success": True, "exit_code": 0, "error_lines": [],
           "activated_with_warnings": False, "unrestarted_units": []})
     s = state()
@@ -147,7 +149,7 @@ try:
     # throw "<img src=x onerror=…>". The first error line and the text of an
     # error event went into innerHTML as they were.
     EVIL = 'error: <img src=x onerror="window._xss=1">'
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     d.execute_script(FAKE + "attachRebuildMonitor(0);")
     time.sleep(0.5)
     d.execute_script("window._fakeES.onmessage({data: arguments[0]});",
@@ -159,7 +161,7 @@ try:
           not d.find_elements(By.CSS_SELECTOR, "#rebuild-result img"))
     check("der Text steht wörtlich da",
           "<img src=x" in d.find_element(By.ID, "rebuild-result").text)
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     d.execute_script(FAKE + "attachRebuildMonitor(0);")
     time.sleep(0.5)
     d.execute_script("window._fakeES.onmessage({data: arguments[0]});",
@@ -188,14 +190,14 @@ try:
                   outcomeAtTop: Math.abs(o.top - wb.top) < 3,
                   outcomeTaller: o.height > wb.height,
                   lines: document.getElementById('rebuild-log').childElementCount};""")
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     play_long({**BASE, "activated_with_warnings": True,
                "unrestarted_units": ["network-addresses-vboxnet0.service"]})
     w = window_state()
     check("das Fenster rollt", w["scrolls"] is True and w["lines"] == 300, w)
     check("kurzes Ergebnis: ans Ende gerollt, Ergebnis ganz zu sehen",
           w["atEnd"] is True and w["resultVisible"] is True, w)
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     play_long({**BASE, "activated_with_warnings": False, "unrestarted_units": [],
                "error_lines": [f"error: builder for '/nix/store/x-{i}.drv' failed with exit code 1"
                                for i in range(120)]})
@@ -232,7 +234,7 @@ try:
     # Headline of a real failure with "show all messages" on: the debug line
     # and the traceback come first, the cause is the nix error behind them.
     def headline(lines):
-        d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+        d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
         d.execute_script(FAKE + "attachRebuildMonitor(0);")
         time.sleep(0.5)
         for ln in lines:
@@ -253,7 +255,7 @@ try:
           "debug:" not in text and "CalledProcessError" not in text and not text.endswith(":"), text)
 
     if len(sys.argv) > 1:
-        d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+        d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
         play_long({**BASE, "activated_with_warnings": True,
                    "unrestarted_units": ["network-addresses-vboxnet0.service"]}, 40)
         # Start-up dialogs (git hygiene of the throwaway config) would cover it.

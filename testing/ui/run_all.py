@@ -10,8 +10,8 @@ Green or red is the exit code of the test, never its text.
 
     export CHROMEDRIVER=$ENV/bin/chromedriver CHROME_BIN=$ENV/bin/chromium
     export TREE_SITTER_NIX_GRAMMAR=$GRAMMAR
-    $ENV/bin/python3 testing/ui/run_all.py              # all, 4 at once
-    $ENV/bin/python3 testing/ui/run_all.py -j 6         # 6 at once
+    $ENV/bin/python3 testing/ui/run_all.py              # all, 6 at once
+    $ENV/bin/python3 testing/ui/run_all.py -j 4         # 4 at once
     $ENV/bin/python3 testing/ui/run_all.py test_toast test_i18n
 
 Exit code 0 = all green. The output of every red test is printed, the
@@ -73,7 +73,7 @@ def run_one(name: str, logs: pathlib.Path, attempt: int) -> tuple[str, int, floa
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("tests", nargs="*", help="test names (default: all)")
-    ap.add_argument("-j", "--jobs", type=int, default=4, help="tests at once (default 4)")
+    ap.add_argument("-j", "--jobs", type=int, default=6, help="tests at once (default 6)")
     args = ap.parse_args()
     for var in ("CHROMEDRIVER", "CHROME_BIN", "TREE_SITTER_NIX_GRAMMAR"):
         if not os.environ.get(var):

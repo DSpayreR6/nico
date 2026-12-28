@@ -13,17 +13,19 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8797))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -48,7 +50,7 @@ def blocks_for(path):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.set_script_timeout(20)
 
     print("\n1. Endpunkt liefert die Bricks der angefragten Datei")
@@ -68,7 +70,7 @@ try:
         ftype = "hm" if path.startswith("home/") else "co"
         d.execute_script("_brixContextFile = arguments[0]; _brixContextFtype = arguments[1];", path, ftype)
         d.execute_script("openBrixMove(arguments[0]);", expected[-1])
-        time.sleep(1)
+        uiwait.after(d, 1)
         shown = d.find_element(By.ID, "brix-move-source-name").text
         check(f"{path}: Dialog zeigt '{expected[-1]}'", expected[-1] in shown, shown)
         d.execute_script("document.getElementById('brix-move-overlay').classList.add('hidden');")
@@ -78,7 +80,7 @@ try:
         ftype = "hm" if path.startswith("home/") else "co"
         d.execute_script("_brixContextFile = arguments[0]; _brixContextFtype = arguments[1];", path, ftype)
         d.execute_script("openBrixDelete();")
-        time.sleep(1)
+        uiwait.after(d, 1)
         sel = d.find_elements(By.CSS_SELECTOR, "#brix-delete-select option")
         got = sorted(o.get_attribute("value") for o in sel)
         check(f"{path}: Auswahl = {expected}", got == sorted(expected), got)
@@ -97,7 +99,7 @@ try:
         ctx = d.execute_script("return [_brixContextFile, _brixTargetFile, _brixContextFtype];")
         check(f"{path}: Oberfläche meldet diese Datei", ctx[0] == path, ctx)
         d.execute_script("openBrixMove();")
-        time.sleep(1)
+        uiwait.after(d, 1)
         shown = d.find_element(By.ID, "brix-move-source-name").text
         hit = any(b in shown for b in expected)
         check(f"{path}: Verschieben zeigt einen Brick dieser Datei", hit, shown)

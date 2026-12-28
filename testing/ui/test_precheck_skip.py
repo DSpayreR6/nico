@@ -33,16 +33,18 @@ prebuild.dry_build_cmd = lambda *a, **k: ["sh", "-c", f"sleep 60 & echo $! > {pi
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8833))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,900"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -70,7 +72,7 @@ def start_precheck():
     return int(pidfile.read_text().strip()) if ok else None
 
 try:
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(2.5)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 2.5)
 
     print("1. Überspringen")
     child = start_precheck()

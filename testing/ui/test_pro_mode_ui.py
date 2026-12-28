@@ -33,6 +33,7 @@ from nico.server import create_app                        # noqa: E402
 from selenium import webdriver                            # noqa: E402
 from selenium.webdriver.common.by import By               # noqa: E402
 from selenium.webdriver.chrome.service import Service     # noqa: E402
+import uiwait
 
 CONF = cfg / "configuration.nix"
 start = config_manager.get_defaults()
@@ -46,13 +47,14 @@ CONF.write_text(generator.generate_configuration_nix(start), encoding="utf-8")
 PORT = int(os.environ.get("NICO_UI_PORT", 8859))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 d.set_script_timeout(20)
 
 fails = []
@@ -75,7 +77,7 @@ def dismiss_dialogs():
 
 def load():
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
     dismiss_dialogs()
 
 def shown(selector):
@@ -127,33 +129,33 @@ try:
 
     print("\n3. Einstellungen")
     js("openAdmin(); _switchAdminTab('einstellungen');")
-    time.sleep(2)
+    uiwait.after(d, 2)
     check("Auswahl steht auf Profi", lambda: js(
         "return document.getElementById('setting-panel-default').value;") == "x")
     js("""const s = document.getElementById('setting-panel-default'); s.value = 'p';
           s.dispatchEvent(new Event('change'));""")
-    time.sleep(4)
+    uiwait.after(d, 4)
     check("config.json: p", lambda: json.loads((cfg / "config.json").read_text())
           .get("panel_default") == "p")
     check("body ohne pro-mode", lambda: not js("return document.body.classList.contains('pro-mode');"))
     js("closeAdmin();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("linke Spalte wieder da", lambda: shown("aside.settings-panel"))
     check("Formular sichtbar", lambda: shown("#config-form"))
     check("Panel-Schalter sichtbar", lambda: shown("#panel-toggle"))
     js("openAdmin(); _switchAdminTab('einstellungen');")
-    time.sleep(2)
+    uiwait.after(d, 2)
     js("""const s = document.getElementById('setting-panel-default'); s.value = 'x';
           s.dispatchEvent(new Event('change'));""")
-    time.sleep(4)
+    uiwait.after(d, 4)
     js("closeAdmin();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("zurück auf Profi: linke Spalte weg", lambda: not shown("aside.settings-panel"))
     check("zurück auf Profi: Texteditor", lambda: "profi-test" in (editor() or ""))
 
     print("\n4. Importfrage")
     js("window._askRes = 'pending'; askImportEditMode().then(v => { window._askRes = v; });")
-    time.sleep(1)
+    uiwait.after(d, 1)
     modes = js("return [...document.querySelectorAll('.overlay [data-mode]')].map(b => b.dataset.mode);")
     check("vier Knöpfe untereinander: Panel-Modus, Textmodus / Panel optional, ohne Panel, Abbrechen", lambda: modes == ["p", "r", "x", ""])
     check("Knöpfe untereinander", lambda: js(
@@ -165,7 +167,7 @@ try:
         "return getComputedStyle(document.querySelector('.overlay .dialog-info')).whiteSpace;")
         == "pre-line")
     js("document.querySelector('.overlay [data-mode=\"x\"]').click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("Profi gewählt → x", lambda: js("return window._askRes;") == "x")
 finally:
     d.quit()

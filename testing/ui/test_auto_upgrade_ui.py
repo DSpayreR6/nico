@@ -33,17 +33,19 @@ data["_flake_mode"] = False
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8864))  # run_all.py gives each test its own
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -64,7 +66,7 @@ def click_toggle(el_id):
 
 def save():
     js("document.getElementById('save-tab-btn').click();")
-    time.sleep(2.5)
+    uiwait.after(d, 2.5)
     return (cfg / "configuration.nix").read_text(encoding="utf-8")
 
 def open_nixs():
@@ -74,7 +76,7 @@ def open_nixs():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     open_nixs()
 
     print("1. Schalter aus")
@@ -90,7 +92,7 @@ try:
     check("Unteroptionen sichtbar", visible("auto-upgrade-options"))
     check("Art: boot", js("return document.getElementById('auto_upgrade_operation').value;") == "boot")
     check("Ohne Passwort: an", js("return document.getElementById('auto_upgrade_nopass').checked;"))
-    time.sleep(1)
+    uiwait.after(d, 1)
     hint = js("return document.getElementById('auto-upgrade-missing').textContent;")
     path = f"{DE['admin.title']} → {DE['admin.settings.rubrikGeneral']} → {DE['admin.adm.symlinkLabel']}"
     check("Hinweis /etc/nixos mit Weg", visible("auto-upgrade-missing") and path in hint, hint)

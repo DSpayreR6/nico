@@ -27,6 +27,7 @@ from nico import optionlist
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 NIXOS = [{"name": "services.openssh.enable", "type": "boolean", "default": False}]
 HM = [{"name": "programs.git.enable", "type": "boolean", "default": False},
@@ -48,13 +49,14 @@ optionlist.subprocess.run = fake_run
 PORT = int(os.environ.get("NICO_UI_PORT", 8818))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,800"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, info=""):
@@ -68,19 +70,19 @@ def start(path, brick):
     optionlist.clear()
     calls.clear()
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("""return csrfFetch('/api/app/settings', {method:'PATCH', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({options_asked: true, read_host_options: true})})""")
     d.execute_script("""OptionInfo._reset();
       window._flows = 0; const of = openFlowDialog; window.openFlowDialog = (...a) => { window._flows++; return of(...a); };
       window._toasts = []; const st = showToast; window.showToast = (m, ty) => { window._toasts.push([ty, m]); return st(m, ty); };""")
     el = d.execute_script("return document.querySelector(`.tree-file[data-path='${arguments[0]}']`)", path)
-    d.execute_script("arguments[0].click()", el); time.sleep(2.5)
+    d.execute_script("arguments[0].click()", el); uiwait.after(d, 2.5)
     d.execute_script("openBrixInsert()"); time.sleep(0.3)
     d.execute_script("""document.getElementById('brix-name-input').value = arguments[0];
         document.getElementById('brix-section-select').value = 'TAIL';
         document.getElementById('brix-insert-confirm-btn').click();""", brick)
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     return d.execute_script("return document.querySelector('.brix-inline-editor textarea.brix-inline-textarea')")
 
 def type_slowly(ta, text):
@@ -101,7 +103,7 @@ try:
     check("Fokus bleibt im Editor", d.execute_script("return document.activeElement === arguments[0]", ta))
     check("alles Getippte angekommen", d.execute_script("return arguments[0].value", ta).startswith("programs.gi"),
           d.execute_script("return arguments[0].value", ta))
-    time.sleep(3.5)
+    uiwait.after(d, 3.5)
     got = toasts()
     check("„wird erstellt“ einmal", [m for _, m in got].count(said("optInfo.building")) == 1, got)
     check("„bereit“ einmal", [m for _, m in got].count(said("optInfo.ready")) == 1, got)

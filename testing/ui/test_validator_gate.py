@@ -17,16 +17,18 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8796))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -43,7 +45,7 @@ FINDINGS = """[
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("1. Rote Funde: Ausgabe kommt, Knopf sitzt unten")
     d.execute_script(f"window._gate = null;"
@@ -102,7 +104,7 @@ try:
 
     print("\n5. Syntax-Prüfung bekommt ihren eigenen Knopfnamen")
     d.execute_script(f"showValidationGate({FINDINGS}, 'dryrun');")
-    time.sleep(1)
+    uiwait.after(d, 1)
     dry = d.find_element(By.ID, "validation-gate-force").text
     check("nicht der Rebuild-Text", "system" not in dry.lower(), dry)
     check("übersetzt", "__TODO__" not in dry and "validator.gate" not in dry, dry)

@@ -66,16 +66,18 @@ git_manager.auto_commit(str(cfg), label="start")
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8817))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -103,10 +105,10 @@ def disk():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     # Close whatever the start shows for the placeholder config.
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden) .btn-primary').forEach(b => b.click());")
-    time.sleep(1)
+    uiwait.after(d, 1)
 
     print("1. Import über den Admin-Weg, Frage beantworten")
     d.execute_script("""
@@ -122,10 +124,10 @@ try:
         "return [...document.querySelectorAll('.dialog-title, .flow-body')].map(e => e.textContent);")
     check("Frage „Wie willst du …“ erscheint", any("bearbeiten" in t for t in titles), titles)
     d.execute_script("document.querySelector('.flow-dialog [data-flow=\"r\"]').click();")
-    time.sleep(2)
+    uiwait.after(d, 2)
     # The target is not empty: the backup question, then the import itself.
     d.execute_script("window.__imp2 = new Promise(r => { const b = document.querySelector('.flow-dialog [data-flow=\"ok\"]'); if (!b) { r('keine Rückfrage'); return; } b.click(); setTimeout(() => r('fertig'), 4000); });")
-    time.sleep(5)
+    uiwait.after(d, 5)
     check("Rückfrage zum Backup beantwortet",
           d.execute_script("return await window.__imp2;") == "fertig")
     errs = d.execute_script("return window.__errors;")
@@ -137,7 +139,7 @@ try:
     check("Datei unverändert", disk() == ORIG)
     check("kein Dialog offen", overlays() == [], overlays())
     d.execute_script("Sidebar.selectFile('configuration.nix', 'configuration.nix', {force: true});")
-    time.sleep(3)
+    uiwait.after(d, 3)
     check("kein Dialog beim Öffnen", overlays() == [], overlays())
     check("Texteditor offen", raw_open())
     check("Editor zeigt das Original, ohne NiCo-Zeile", raw_text().strip() == ORIG.strip(),
@@ -146,7 +148,7 @@ try:
 
     print("3. Seite neu laden")
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
     check("kein Dialog nach dem Laden", overlays() == [], overlays())
     check("Texteditor offen nach dem Laden", raw_open())
     time.sleep(6)
@@ -154,13 +156,13 @@ try:
 
     print("4. Aufs Panel umschalten")
     d.execute_script("document.getElementById('panel-toggle-check').click();")
-    time.sleep(3)
+    uiwait.after(d, 3)
     asked = d.execute_script(
         "return !document.getElementById('restructure-overlay').classList.contains('hidden');")
     check("NiCo fragt „Umbauen?“", asked)
     check("solange gefragt wird: Datei unverändert", disk() == ORIG)
     d.execute_script("document.getElementById('restructure-ok-btn').click();")
-    time.sleep(4)
+    uiwait.after(d, 4)
     check("nach „Umbauen“: NiCo-Zeile mit #p", "#p#f" in disk(), disk()[:200])
     check("… und Panel bleibt an", toggle_panel_on() is True, toggle_panel_on())
 finally:

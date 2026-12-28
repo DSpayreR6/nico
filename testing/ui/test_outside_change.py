@@ -34,16 +34,18 @@ data["hostname"] = "alt"
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8815))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -69,7 +71,7 @@ def dialog_open():
 def start(js):
     """Start a save without waiting for it – it waits for the dialog."""
     d.execute_script(f"window.__res = undefined; ({js}).then(r => window.__res = r);")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
 
 def result():
     time.sleep(1.5)
@@ -77,7 +79,7 @@ def result():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'))")
 
     print("1. Speichern im Formular → Unterschiede → Neu laden")
@@ -89,7 +91,7 @@ try:
     check("nennt die Datei", d.execute_script(
         "return document.getElementById('outside-file').textContent;") == "configuration.nix")
     d.execute_script("document.getElementById('outside-diff-btn').click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     diff = d.execute_script("return document.getElementById('outside-diff').innerText;")
     check("Unterschiede zeigen alt und neu", "alt" in diff and "vonaussen" in diff, diff[:200])
     check("Dialog bleibt dabei offen", dialog_open())

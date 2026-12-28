@@ -25,16 +25,18 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8812))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -47,11 +49,11 @@ CLICK = "document.getElementById('rebuild-verbose-toggle').click();"
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("1. Der Schalter im Monitor")
     d.execute_script("attachRebuildMonitor();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("Monitor ist offen",
           "hidden" not in d.find_element(By.ID, "rebuild-overlay").get_attribute("class"))
     box = d.find_elements(By.ID, "rebuild-verbose-toggle")
@@ -83,7 +85,7 @@ try:
     d.execute_script("document.getElementById('_rbo-cancel').click();")
     time.sleep(0.3)
     d.execute_script("_showRebuildOptions({flake_mode: false}, {mode: 'switch'});")
-    time.sleep(1)
+    uiwait.after(d, 1)
     dlg = d.find_elements(By.ID, "_rbo-verbose")
     check("Bereich offen: Dialog-Schalter ist an", bool(dlg) and dlg[0].is_selected())
     d.execute_script("document.getElementById('_rbo-cancel').click();")
@@ -91,7 +93,7 @@ try:
 
     print("\n4. Erneut geöffnet: gemerkt, und zurücknehmen")
     d.execute_script("attachRebuildMonitor();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("Monitor zeigt: an", d.find_element(By.ID, "rebuild-verbose-toggle").is_selected())
     d.execute_script(CLICK)
     time.sleep(0.8)

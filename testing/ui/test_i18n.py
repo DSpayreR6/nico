@@ -13,17 +13,19 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 from nico import git_manager as _gm
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8798))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond):
@@ -33,7 +35,7 @@ def check(label, cond):
 EXPECT = {"de": "eingeklappt", "en": "collapsed", "es": "plegado",
           "fr": "replié", "ja": "折りたたみ中", "ru": "свёрнуто", "zh": "已折叠"}
 try:
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     for lang, word in EXPECT.items():
         d.execute_async_script("chooseLang(arguments[0]).then(arguments[1]);", lang)
         d.refresh(); time.sleep(3)
@@ -76,7 +78,7 @@ try:
     def saved_lang():
         return json.loads(_cm.APP_SETTINGS_FILE.read_text(encoding="utf-8")).get("language")
     check(f"Gewählte Sprache steht in settings.json ({saved_lang()})", saved_lang() == "zh")
-    d.execute_script("localStorage.clear();"); d.refresh(); time.sleep(3)
+    d.execute_script("localStorage.clear();"); d.refresh(); uiwait.after(d, 3)
     check("Ohne Browserdaten gilt die Sprache aus settings.json",
           d.execute_script("return currentLang") == "zh")
     # Alte Installation: Wahl nur im Browser, settings.json mit altem Standard
@@ -85,12 +87,12 @@ try:
     d.refresh(); time.sleep(3)
     check("Alte Browser-Wahl gewinnt einmal", d.execute_script("return currentLang") == "fr")
     check(f"…und steht danach in settings.json ({saved_lang()})", saved_lang() == "fr")
-    d.execute_script("localStorage.setItem('nico_lang','ja');"); d.refresh(); time.sleep(3)
+    d.execute_script("localStorage.setItem('nico_lang','ja');"); d.refresh(); uiwait.after(d, 3)
     check("Danach entscheidet settings.json, nicht der Browser",
           d.execute_script("return currentLang") == "fr")
     # Nichts gewählt: Browsersprache
     _cm.save_app_settings({"language": ""})
-    d.execute_script("localStorage.clear();"); d.refresh(); time.sleep(3)
+    d.execute_script("localStorage.clear();"); d.refresh(); uiwait.after(d, 3)
     want = d.execute_script("return browserLang(['de','en','es','fr','ja','ru','zh'])")
     check(f"Leer in settings.json → Browsersprache ({want})",
           d.execute_script("return currentLang") == want)

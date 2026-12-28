@@ -48,17 +48,19 @@ for h in HOSTS:
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8872))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, info=""):
@@ -74,7 +76,7 @@ def hint():
 
 def open_file(path, name):
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[1])", path, name)
-    time.sleep(4)
+    uiwait.after(d, 4)
 
 try:
     print("0. Ausgangslage in den Dateien")
@@ -85,7 +87,7 @@ try:
     check("Updates stehen nicht im Host", "autoUpgrade" not in vm)
 
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
 
     print("\n1. Host nix-vm offen (GNOME hier, Updates in der Haupt-Config)")
     open_file("hosts/nix-vm/default.nix", "default.nix")

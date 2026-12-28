@@ -23,6 +23,7 @@ from nico import generations
 from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 FAKE = [
     generations.Generation(3, "2026-11-21 09:52", "26.11.3", "6.18.63", True, False, True),
@@ -37,13 +38,14 @@ generations.switch_commands = lambda *a, **k: (switched.append(a), _orig_cmds(*a
 PORT = int(os.environ.get("NICO_UI_PORT", 8833))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.set_capability("goog:loggingPrefs", {"browser": "SEVERE"})
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -52,8 +54,8 @@ def check(label, cond, got=None):
 
 
 try:
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
-    d.execute_script("openAdmin(); _switchAdminTab('zeitmaschine');"); time.sleep(1)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
+    d.execute_script("openAdmin(); _switchAdminTab('zeitmaschine');"); uiwait.after(d, 1)
 
     print("1. Unterreiter System | Config")
     order = d.execute_script("""return [...document.querySelectorAll(
@@ -72,7 +74,7 @@ try:
     btn = d.execute_script("return document.querySelector('#generations-body [data-host-read=\"read_host_generations\"]');")
     check("Hinweis mit Knopf 'Freigeben'", btn is not None)
     if btn:
-        d.execute_script("arguments[0].click();", btn); time.sleep(1.5)
+        d.execute_script("arguments[0].click();", btn); uiwait.after(d, 1.5)
 
     print("3. Liste")
     nums = d.execute_script("return [...document.querySelectorAll('#generations-body .rollback-hash')].map(e => e.textContent);")
@@ -106,7 +108,7 @@ try:
     print("4b. Anderer Stand für den nächsten Start gewählt")
     FAKE[0] = generations.Generation(3, "2026-11-21 09:52", "26.11.3", "6.18.63", True, True, False)
     FAKE[1] = generations.Generation(2, "2026-11-20 20:08", "26.11.2", "6.18.60", False, False, True)
-    d.execute_script("loadGenerations();"); time.sleep(1)
+    d.execute_script("loadGenerations();"); uiwait.after(d, 1)
     nxt = d.execute_script("const e=document.querySelector('#generations-body .gen-state-next');"
                            "return e ? e.closest('.rollback-item').querySelector('.rollback-hash').textContent : null;")
     check("#2 gelb (nächster Start)", nxt == "#2", nxt)

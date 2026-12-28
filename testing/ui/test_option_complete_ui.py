@@ -37,6 +37,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 NIXOS = [
     {"name": "services.openssh.enable", "type": "boolean",
@@ -60,13 +61,14 @@ optionlist.subprocess.run = fake_run
 PORT = int(os.environ.get("NICO_UI_PORT", 8816))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,800"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, info=""):
@@ -96,7 +98,7 @@ HM = ("{\n  home-manager.users.anna = {\n    programs.gi|\n  };\n}", {"prefix": 
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("1. Was getippt wird")
     for label, s, want in SAMPLES:
@@ -120,9 +122,9 @@ try:
     time.sleep(1)
     wrap = d.execute_script("return [...document.querySelectorAll(`.code-brix[data-brick-name='tipp-brick']`)].find(e => e.offsetParent)")
     if d.execute_script("return arguments[0].closest('.code-section').classList.contains('collapsed')", wrap):
-        d.execute_script("arguments[0].querySelector('.code-brix-head').click()", wrap); time.sleep(1)
+        d.execute_script("arguments[0].querySelector('.code-brix-head').click()", wrap); uiwait.after(d, 1)
     d.execute_script("arguments[0].scrollIntoView({block:'center'}); arguments[0].querySelector('.brix-editable').click()", wrap)
-    time.sleep(1)
+    uiwait.after(d, 1)
     ta = wrap.find_element(By.CSS_SELECTOR, "textarea.brix-inline-textarea")
     # Martin, 2026-12-19: the hint in a new brick is a placeholder, no text.
     check("neuer Brick: leer", d.execute_script("return arguments[0].value", ta) == "",

@@ -30,6 +30,10 @@ Exit-Code 0 = alles grün.
 
 Vor einem Release laufen alle Tests, und zwar nebeneinander statt
 nacheinander: 71 Tests in rund 7 statt 20–25 Minuten (4 gleichzeitig).
+Seit 2026-12-28 mit `uiwait.py` (unten): 81 Tests in 3,6 statt 8,4 Minuten.
+Standard seit 2026-12-28: **6 gleichzeitig**, 2,5 Minuten (Martin; die
+Tests laufen nur am Desktop). Regel: Nennt die Zusammenfassung bei 6 immer
+wieder Wackelkandidaten, die allein grün sind, zurück auf `-j 4`.
 Gleiche Umgebung wie oben, aber ohne BASE und ohne `make_test_config.py`.
 Beides erledigt das Skript für jeden Test selbst, dazu eigene
 XDG-Verzeichnisse und einen eigenen freien Port (`NICO_UI_PORT`; einzeln
@@ -37,8 +41,8 @@ gestartet nimmt jeder Test seinen alten festen Port):
 
     export CHROMEDRIVER=$ENV/bin/chromedriver CHROME_BIN=$ENV/bin/chromium
     export TREE_SITTER_NIX_GRAMMAR=$GRAMMAR
-    $ENV/bin/python3 testing/ui/run_all.py                    # alle, 4 gleichzeitig
-    $ENV/bin/python3 testing/ui/run_all.py -j 6               # 6 gleichzeitig
+    $ENV/bin/python3 testing/ui/run_all.py                    # alle, 6 gleichzeitig
+    $ENV/bin/python3 testing/ui/run_all.py -j 4               # 4 gleichzeitig
     $ENV/bin/python3 testing/ui/run_all.py test_toast test_i18n
 
 Grün oder rot entscheidet der Exit-Code des Tests, nicht sein Text. Ein
@@ -49,6 +53,26 @@ die Protokolle aller Tests liegen im genannten Verzeichnis.
 
 Ein neuer Test braucht dafür nur eine Zeile:
 `PORT = int(os.environ.get("NICO_UI_PORT", <fester Port>))`.
+
+## Warten: `uiwait.py` (seit 2026-12-28)
+
+Feste Pausen kosteten rund zwei Drittel der Laufzeit (757 `time.sleep`).
+Ein neuer Test wartet nicht pauschal, sondern bis die Seite bereit ist:
+
+    import uiwait
+    uiwait.wait_port(PORT)      # nach dem Start des Servers
+    uiwait.install(d)           # einmal nach webdriver.Chrome(...)
+    d.get(url); uiwait.settle(d, 4)   # Seite geladen, 0,3 s keine Anfrage offen
+    ...click()...; uiwait.after(d, 2) # nach einer Aktion: erst 0,5 s, dann ruhig
+
+Die Zahl ist die Obergrenze, die alte Pause – kein Test wird langsamer.
+`install` zählt die offenen fetch/XHR-Anfragen der Seite. Eine feste Pause
+bleibt, wo ein Test auf einen Zeitgeber von NiCo selbst wartet oder ihn
+misst (`test_nico_gone`: der 5-s-Takt der Seite), und wo Arbeit nur im
+Server läuft (davon sieht der Browser nichts). Gemessen 2026-12-28, 4
+gleichzeitig: vorher 8,4 min / 1833 s Rechenzeit, Stufe 2a (Start + Laden)
+6,4 min / 1270 s, Stufe 2b (nach Aktionen) 3,6 min / 833 s; mit `-j 6`
+2,5 min.
 
 ## Wegwerf-Config: `make_test_config.py`
 

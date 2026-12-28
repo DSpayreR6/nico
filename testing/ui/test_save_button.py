@@ -42,18 +42,20 @@ data["_flake_mode"] = False
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.action_chains import ActionChains
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8817))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -72,7 +74,7 @@ def state():
 
 def open_file(rel):
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[0].split('/').pop(), {force: true});", rel)
-    time.sleep(2.5)
+    uiwait.after(d, 2.5)
 
 def type_into(el_id, value):
     """Like typing: set the value and fire the input event the form listens to."""
@@ -85,11 +87,11 @@ def type_into(el_id, value):
 
 def ctrl_s():
     ActionChains(d).key_down(Keys.CONTROL).send_keys("s").key_up(Keys.CONTROL).perform()
-    time.sleep(2)
+    uiwait.after(d, 2)
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     print("0. Direkt nach dem Start (configuration.nix ohne Klick im Dateibaum)")
     st = state()
@@ -100,7 +102,7 @@ try:
     st = state()
     check("nach Änderung: roter Punkt", st["visible"] and st["dot"], st)
     d.execute_script("document.getElementById('save-tab-btn').click();")
-    time.sleep(2.5)
+    uiwait.after(d, 2.5)
     check("gespeichert: Punkt weg", not state()["dot"], state())
 
     print("\n1. Kopfzeile")
@@ -117,7 +119,7 @@ try:
     check("nach Tippen: roter Punkt", st["dot"], st)
     check("nach Tippen: Stern", st["star"], st)
     d.execute_script("document.getElementById('save-tab-btn').click();")
-    time.sleep(2.5)
+    uiwait.after(d, 2.5)
     st = state()
     check("nach Diskette: Punkt und Stern weg", not st["dot"] and not st["star"], st)
     check("Datei geschrieben", "Europe/Lisbon" in (cfg / "configuration.nix").read_text(encoding="utf-8"))

@@ -54,16 +54,18 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8831))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,900"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -119,9 +121,9 @@ def disk():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden):not(#admin-overlay) .btn-primary').forEach(b => b.click());")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("keine alten Zeilen im Admin-Bereich", inline_rows() == [], inline_rows())
 
     print("0. Aufbau der Administration")
@@ -241,7 +243,7 @@ try:
         if d.execute_script("return window._marker === undefined"):
             break
     check("übernommen, Seite lädt neu", d.execute_script("return window._marker === undefined"))
-    time.sleep(3)
+    uiwait.after(d, 3)
 
     print("5. Config-Pfad ändern")
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden):not(#admin-overlay) .btn-primary').forEach(b => b.click());")
@@ -274,15 +276,15 @@ try:
     press("ok")
     wait_flow(lambda s: s and s["input"] is None)
     press("ok")
-    time.sleep(2)
+    uiwait.after(d, 2)
     check("Übernehmen schreibt den neuen Pfad",
           json.loads(SETTINGS.read_text(encoding="utf-8"))["nixos_config_dir"] == str(newdir))
 
     print("6. Config verschieben")
     time.sleep(2)
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden):not(#admin-overlay) .btn-primary').forEach(b => b.click());")
-    time.sleep(1)
+    uiwait.after(d, 1)
     src = pathlib.Path(json.loads(SETTINGS.read_text(encoding="utf-8"))["nixos_config_dir"])
     (src / "merkmal.nix").write_text("{ }\n", encoding="utf-8")
     admin("administration")

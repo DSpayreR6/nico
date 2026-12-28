@@ -44,16 +44,18 @@ data = config_manager.get_defaults(); data["_flake_mode"] = False
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8847))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,900"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -79,7 +81,7 @@ def open_settings():
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
     wait(lambda: d.execute_script("return typeof openAdmin === 'function'"))
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     open_settings()
 
     print("1. Zeilen aus der Beschreibung")
@@ -119,7 +121,7 @@ try:
           stored(SETTINGS).get("theme"))
     check("Seite lädt neu", wait(lambda: d.execute_script("return window.__vorher === undefined")))
     wait(lambda: d.execute_script("return typeof openAdmin === 'function'"))
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     open_settings()
 
     print("\n3. Code ohne Farben")
@@ -134,7 +136,7 @@ try:
     d.execute_script("document.getElementById('git-push-settings-row').classList.remove('hidden')")
     d.execute_script("""_SETTING_BEFORE_ON.check_write = async () => false;
       document.querySelector('label[for=setting-push-after-rebuild]').click();""")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("Prüfung fehlgeschlagen: Schalter bleibt aus",
           d.execute_script("return document.getElementById('setting-push-after-rebuild').checked") is False)
     check("Prüfung fehlgeschlagen: nichts gespeichert", "push_after_rebuild" not in stored(CONFIG),
@@ -169,7 +171,7 @@ try:
     d.execute_script("window.__save = Sidebar.saveActive; Sidebar.saveActive = async () => false;")
     d.execute_script("""const s = document.getElementById('setting-panel-default');
       s.value = 'r'; s.dispatchEvent(new Event('change', {bubbles: true}));""")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("Speichern scheitert: Wert bleibt p", d.execute_script(
         "return document.getElementById('setting-panel-default').value") == "p")
     check("Speichern scheitert: config.json bleibt bei p", stored(CONFIG).get("panel_default", "p") == "p",

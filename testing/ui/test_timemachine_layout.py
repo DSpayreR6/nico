@@ -36,16 +36,18 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8839))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,1000"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -64,11 +66,11 @@ GEO = """const l = document.querySelector('#generations-body .rollback-list'),
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay:not(.hidden):not(#admin-overlay) .btn-primary').forEach(b => b.click());")
-    time.sleep(1)
+    uiwait.after(d, 1)
     d.execute_script("openAdmin(); _switchAdminTab('zeitmaschine');")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
 
     print("1. Überschrift mit ⓘ")
     paras = d.execute_script("return document.querySelectorAll('#tm-system .admin-hint').length")
@@ -99,7 +101,7 @@ try:
     d.set_window_size(1400, 1000); time.sleep(0.4)
     d.execute_script("closeAdmin(); openAdmin(); _switchAdminTab('zeitmaschine');"
                      "document.querySelector('[data-subtab=tm-config]').click();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     st = d.execute_script("""const p = document.getElementById('tm-config');
       return { titles: p.querySelectorAll('.admin-section-title').length,
                groups: [...p.querySelectorAll('.settings-group')].map(g =>
@@ -135,7 +137,7 @@ try:
         git("add", "-A"); git("commit", "-q", "-m", f"Stand {i}")
     d.execute_script("closeAdmin(); openAdmin(); _switchAdminTab('zeitmaschine');"
                      "document.querySelector('[data-subtab=tm-config]').click();")
-    time.sleep(2)
+    uiwait.after(d, 2)
     g = d.execute_script("""const l = document.getElementById('admin-git-log'),
            p = document.querySelector('[data-admin-panel=zeitmaschine]');
       const lr = l.getBoundingClientRect(), pr = p.getBoundingClientRect();
@@ -149,7 +151,7 @@ try:
           g["panelBottom"] - g["listBottom"] < 40 and g["scrolls"] and not g["panelScroll"], g)
     more = d.execute_script("return !!document.querySelector('#admin-git-log .git-log-more')")
     check("„Mehr laden“ am Ende der Liste", more)
-    d.execute_script("document.querySelector('#admin-git-log .git-log-more').click()"); time.sleep(1.5)
+    d.execute_script("document.querySelector('#admin-git-log .git-log-more').click()"); uiwait.after(d, 1.5)
     st = d.execute_script("""return { rows: document.querySelectorAll('#admin-git-log .rollback-item').length,
       more: !!document.querySelector('#admin-git-log .git-log-more'),
       opts: document.getElementById('diff-from-select').options.length };""")

@@ -34,16 +34,18 @@ MOD.write_text("{ ... }:\n{\n  # erste Fassung\n}\n", encoding="utf-8")
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8841))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,900"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -66,13 +68,13 @@ def dialog():
 
 def start_save():
     d.execute_script("window.__res = undefined; Sidebar.saveActive().then(r => window.__res = r);")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("Sidebar.selectFile('modules/m.nix', 'm.nix', {force: true});")
-    time.sleep(3)
+    uiwait.after(d, 3)
     # The file-type question for a file without a NiCo line is not the subject.
     d.execute_script("document.querySelectorAll('.overlay').forEach(e => e.classList.add('hidden'))")
     check("Textmodus-Editor offen", d.execute_script("return !!document.getElementById('raw-file-editor')"))
@@ -86,7 +88,7 @@ try:
     check("… mit Abbrechen statt Neu laden", st["cancel"] and not st["reload"], st)
     check("… Text für den Textmodus", "Textmodus" in st["info"], st["info"])
     d.execute_script("document.getElementById('outside-cancel-btn').click()")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("Fenster zu", not dialog()["open"])
     check("Platte: Kate-Fassung", "aus Kate" in MOD.read_text())
     check("Editor: eigener Text",
@@ -96,7 +98,7 @@ try:
     start_save()
     check("Frage erscheint erneut", dialog()["open"])
     d.execute_script("document.getElementById('outside-overwrite-btn').click()")
-    time.sleep(2)
+    uiwait.after(d, 2)
     check("Platte: eigener Text", "aus NiCo" in MOD.read_text(), MOD.read_text())
 
     print("\n3. Danach ohne fremde Änderung: keine Frage")

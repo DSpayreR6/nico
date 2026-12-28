@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8853))  # run_all.py gives each test its own
 settings = json.loads((pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "nico" / "settings.json")
@@ -24,12 +25,13 @@ cfg = pathlib.Path(settings["nixos_config_dir"])
 
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -55,12 +57,12 @@ def clear_overlays():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     clear_overlays()
     tab_a = d.current_window_handle
     d.switch_to.new_window("tab")
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     clear_overlays()
     tab_b = d.current_window_handle
     ids = [js("return NICO_TAB;")]
@@ -84,7 +86,7 @@ try:
           and '"vontabB"' not in (cfg / "configuration.nix").read_text(encoding="utf-8"))
     if shown:
         js("document.getElementById('outside-reload-btn').click();")
-        time.sleep(1.5)
+        uiwait.after(d, 1.5)
         check("Neu laden: Tab B zeigt den Stand von Tab A",
               js("return document.getElementById('hostname').value;") == "vontabA",
               js("return document.getElementById('hostname').value;"))

@@ -34,6 +34,7 @@ from nico.server import create_app                        # noqa: E402
 from selenium import webdriver                            # noqa: E402
 from selenium.webdriver.common.by import By               # noqa: E402
 from selenium.webdriver.chrome.service import Service     # noqa: E402
+import uiwait
 
 CONF = cfg / "configuration.nix"
 start = config_manager.get_defaults()
@@ -47,13 +48,14 @@ CONF.write_text(generator.generate_configuration_nix(start), encoding="utf-8")
 PORT = int(os.environ.get("NICO_UI_PORT", 8858))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 d.set_script_timeout(20)
 
 fails = []
@@ -76,7 +78,7 @@ def dismiss_dialogs():
 
 def load():
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
     dismiss_dialogs()
 
 def val(element_id):
@@ -88,13 +90,13 @@ def hidden(element_id):
 def select(element_id, value):
     js("""const s = document.getElementById(arguments[0]); s.value = arguments[1];
           s.dispatchEvent(new Event('change', {bubbles: true}));""", element_id, value)
-    time.sleep(2)            # the preview is debounced
+    uiwait.after(d, 2)            # the preview is debounced
 
 def tick(de, on=True):
     js("""const cb = document.querySelector('.de-check[value="' + arguments[0] + '"]');
           cb.checked = arguments[1];
           cb.dispatchEvent(new Event('change', {bubbles: true}));""", de, on)
-    time.sleep(2)
+    uiwait.after(d, 2)
 
 def ticked():
     return js("return [...document.querySelectorAll('.de-check:checked')].map(c => c.value);")

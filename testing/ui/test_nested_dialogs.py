@@ -18,18 +18,20 @@ from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8793))  # run_all.py gives each test its own
 CFG = pathlib.Path(os.environ["XDG_CONFIG_HOME"]).parent / "cfg"
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 d.set_script_timeout(30)
 
 fails = []
@@ -50,7 +52,7 @@ def click(sel):
     time.sleep(0.6)
 
 try:
-    d.get(f"http://127.0.0.1:{PORT}/"); time.sleep(4)
+    d.get(f"http://127.0.0.1:{PORT}/"); uiwait.settle(d, 4)
 
     # ── 1. refused ───────────────────────────────────────────────────────────
     print("\n1. Neu eingeführte Verschachtelung wird abgelehnt")

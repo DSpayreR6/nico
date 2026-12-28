@@ -15,17 +15,19 @@ sys.path.insert(0, str(ROOT))
 from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8815))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,800"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -36,7 +38,7 @@ def check(label, cond, got=None):
 def open_file(path):
     el = d.execute_script("return document.querySelector(`.tree-file[data-path='${arguments[0]}']`)", path)
     d.execute_script("arguments[0].click()", el)
-    time.sleep(2.5)
+    uiwait.after(d, 2.5)
 
 def insert(name, section):
     d.execute_script("openBrixInsert()")
@@ -45,7 +47,7 @@ def insert(name, section):
         const s = document.getElementById('brix-section-select'); s.value = arguments[1];
         if (s.value !== arguments[1]) throw new Error('Abschnitt fehlt: ' + arguments[1]);
         document.getElementById('brix-insert-confirm-btn').click();""", name, section)
-    time.sleep(3)
+    uiwait.after(d, 3)
     return d.execute_script("""
         const name = arguments[0];
         const wraps = [...document.querySelectorAll('.code-brix[data-brick-name]')]
@@ -63,7 +65,7 @@ def insert(name, section):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
 
     for path, name, section in (("configuration.nix", "neu-tail", "TAIL"),
                                 ("configuration.nix", "neu-dienste", "SERV"),

@@ -21,17 +21,19 @@ from nico import config_manager
 from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8873))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 CFG = pathlib.Path(config_manager.get_app_settings()["nixos_config_dir"])
@@ -81,11 +83,11 @@ def wait_for(js, timeout=20):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
 
     print("1. Start-Dialog: Wege als Zeilen")
     d.execute_script("showImportOverlay(false);")
-    time.sleep(1)
+    uiwait.after(d, 1)
     rows = d.execute_script("""return [...document.querySelectorAll('#import-main-buttons .settings-action-row')]
         .map(r => [r.querySelector('.settings-label').innerText.trim(), !!r.querySelector('.info-tip'),
                    [...r.querySelectorAll('button:not(.info-tip)')].filter(b => !b.classList.contains('hidden')).map(b => b.id)]);""")
@@ -135,13 +137,13 @@ try:
                 % json.dumps(DE["restructure.rawBtn"]), 30):
         d.execute_script("""[...document.querySelectorAll('.overlay button')]
             .find(b => b.textContent.trim() === arguments[0]).click();""", DE["restructure.rawBtn"])
-        time.sleep(1)
+        uiwait.after(d, 1)
     # Reading this machine's hardware is not released in the test config: NiCo asks.
     wait_for("return document.body.innerText.includes(%s)" % json.dumps(DE["import.gitAskHardware"][:30]), 30)
     check("fragt nach dem Lesen der Hardware", DE["import.gitAskHardware"][:30] in dialog_text(),
           dialog_text()[-300:] + " | " + str([l["message"][:200] for l in d.get_log("browser")][-5:]))
     click_button(DE["dialog.cancel"])
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("geholt: Datei aus dem Repository", "aus-dem-repo" in (CFG / "configuration.nix").read_text())
     check("Remote ist das Repository", git("remote", "get-url", "origin", cwd=CFG) == str(bare))
     check("kein .nico-clone übrig", not (CFG / ".nico-clone").exists())
@@ -172,7 +174,7 @@ try:
       s.dispatchEvent(new Event('change'));""")
     time.sleep(0.3)
     d.execute_script("document.getElementById('hw-apply').click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     calls = [c for c in d.execute_script("return window._calls")
              if c[0] in ("/api/flake/host/add", "/api/hardware/apply")]
     urls = [c[0] for c in calls]

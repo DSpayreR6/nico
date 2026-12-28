@@ -38,6 +38,7 @@ from nico.server import create_app                        # noqa: E402
 from selenium import webdriver                            # noqa: E402
 from selenium.webdriver.common.by import By               # noqa: E402
 from selenium.webdriver.chrome.service import Service     # noqa: E402
+import uiwait
 
 NAME = brix.INACTIVE_PKG_BRICK
 CONF = cfg / "configuration.nix"
@@ -55,13 +56,14 @@ CONF.write_text(generator.generate_configuration_nix(start), encoding="utf-8")
 PORT = int(os.environ.get("NICO_UI_PORT", 8811))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 d.set_script_timeout(20)
 
 fails = []
@@ -91,7 +93,7 @@ def item(attr):
 def toggle(attr):
     js("""[...document.querySelectorAll('#packages-list .pkg-item')]
             .find(e => e.dataset.attr === arguments[0]).querySelector('.pkg-toggle').click();""", attr)
-    time.sleep(2)            # the preview is debounced
+    uiwait.after(d, 2)            # the preview is debounced
 
 def preview():
     return js("return document.getElementById('preview-configuration').dataset.sourceCode || '';")
@@ -115,7 +117,7 @@ def hidden(element_id):
 
 def load():
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
     dismiss_dialogs()
 
 try:
@@ -228,7 +230,7 @@ try:
     time.sleep(0.5)
     # The question is a NiCo dialog since 2026-11-21, not the browser's confirm().
     js("document.querySelector('.overlay [data-nd=\"ok\"]').click();")
-    time.sleep(3)
+    uiwait.after(d, 3)
     check("Brick ist aus der Vorschau", lambda: NAME not in preview())
     check("Brick ist aus der Datei", lambda: NAME not in disk())
     check("die deaktivierten Pakete sind aus der Liste",

@@ -48,16 +48,18 @@ data["brick_blocks"] = {
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8816))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -84,7 +86,7 @@ def click(name, label):
     for item in w.find_elements(By.CSS_SELECTOR, '.brix-menu-item'):
         if d.execute_script("return arguments[0].textContent", item).strip() == label:
             d.execute_script("arguments[0].click()", item)
-            time.sleep(3)
+            uiwait.after(d, 3)
             return True
     return False
 
@@ -93,7 +95,7 @@ def toasts():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(5)
+    uiwait.settle(d, 5)
     print("1. Menüeintrag")
     check("Brick „druck“ ist da", wrap("druck") is not None)
     check("Eintrag „Ins Panel übernehmen“ beim aktiven Brick",

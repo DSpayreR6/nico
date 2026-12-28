@@ -15,6 +15,7 @@ from nico import prebuild, rebuildsummary
 from nico.routes import rebuild as rb
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8855))  # run_all.py gives each test its own
 settings = json.loads((pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "nico" / "settings.json")
@@ -32,12 +33,13 @@ rebuildsummary.diff_closures = lambda old, new: rebuildsummary.parse_diff_closur
 
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -56,7 +58,7 @@ def fill(job, allowed):
 
 def close_monitor():
     js("_summaryPending = true; closeRebuild();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
 
 def dialog_text():
     return js("const m = [...document.querySelectorAll('.overlay .modal')].find(x => x.querySelector('#_sum-close'));"
@@ -69,7 +71,7 @@ def setting():
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     js("document.querySelectorAll('.overlay:not(.hidden)').forEach(o => { if (!o.id) o.remove(); });")
 
     print("1. Ohne Freigabe: Zahlen und Knopf")
@@ -90,7 +92,7 @@ try:
           abs(pos["textTop"] - pos["switchTop"]) < 12 and pos["switchLeft"] >= pos["textRight"], pos)
     print("1b. Einmal erlauben: Versionen im selben Fenster")
     js("document.querySelector('.overlay [data-host-read-once=\"read_host_generations\"]').click();")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     txt = dialog_text() or ""
     check("Versionen erscheinen ohne neuen Rebuild", "firefox" in txt and "142.0" in txt and "143.0" in txt, txt)
     js("document.getElementById('_sum-close').click();")
@@ -117,7 +119,7 @@ try:
 
     print("3. Künftig nicht mehr anzeigen")
     js("document.getElementById('_sum-off').click(); document.getElementById('_sum-close').click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("Einstellung aus", setting() is False, setting())
     fill("j3", False)
     close_monitor()
@@ -130,7 +132,7 @@ try:
        "if (!e.dataset.listenerAttached) { openAdmin(); }")
     time.sleep(1.5)
     js("const e = document.getElementById('setting-rebuild-summary'); if (!e.checked) e.click();")
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("Administration schaltet wieder ein", setting() is True, setting())
 finally:
     d.quit()

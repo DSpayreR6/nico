@@ -45,18 +45,20 @@ config_manager.save_host_config(str(cfg), "h1", {})
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.action_chains import ActionChains
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8823))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -65,7 +67,7 @@ def check(label, cond, got=None):
 
 def open_file(rel):
     d.execute_script("Sidebar.selectFile(arguments[0], arguments[0].split('/').pop(), {force: true});", rel)
-    time.sleep(3)
+    uiwait.after(d, 3)
 
 def search(q):
     d.execute_script("""
@@ -100,7 +102,7 @@ def expect_hits(name, rel, q, n, kind):
 
 try:
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay').forEach(e => e.classList.add('hidden'))")
 
     expect_hits("Panel-Vorschau configuration.nix", "configuration.nix", "experimental-features", 1, "code")

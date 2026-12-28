@@ -54,16 +54,18 @@ selfupdate.store_version = lambda s: {"/nix/store/abc-nico-0.25.0": "0.25.0 (aaa
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8829))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,900"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, got=None):
@@ -87,10 +89,10 @@ STUB = """
 
 def load_text_file():
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("document.querySelectorAll('.overlay').forEach(e => e.classList.add('hidden'))")
     d.execute_script("Sidebar.selectFile('modules/text.nix', 'text.nix', {force: true});")
-    time.sleep(2)
+    uiwait.after(d, 2)
     d.execute_script(STUB)
 
 def type_text(s):
@@ -126,7 +128,7 @@ try:
     type_text("  services.beenden.enable = true;")
     check("ungespeichert markiert", d.execute_script("return Sidebar.hasUnsaved()"))
     d.find_element(By.ID, "quit-btn").click(); time.sleep(0.4)
-    press("ok"); time.sleep(1.5)
+    press("ok"); uiwait.after(d, 1.5)
     check("Datei gespeichert", "services.beenden.enable" in MOD.read_text(encoding="utf-8"))
     check("danach /api/shutdown", calls() == ["/api/shutdown"],
           calls())

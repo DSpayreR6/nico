@@ -25,17 +25,19 @@ from nico import config_manager
 from nico.server import create_app
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 PORT = int(os.environ.get("NICO_UI_PORT", 8874))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1600,1200"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 DE = json.loads((ROOT / "nico" / "static" / "lang" / "de.json").read_text(encoding="utf-8"))
 OWN = pathlib.Path(config_manager.get_app_settings()["nixos_config_dir"])
@@ -65,7 +67,7 @@ def click_row(path, act):
     d.execute_script("""const r = [...document.querySelectorAll('.cfgmgr-row')]
         .find(r => r.querySelector('.cfgmgr-path').textContent === arguments[0]);
         r.querySelector(`button[data-cfg-act="${arguments[1]}"]`).click();""", path, act)
-    time.sleep(1)
+    uiwait.after(d, 1)
 
 def wait_for(js, timeout=20):
     end = time.time() + timeout
@@ -110,7 +112,7 @@ try:
     d.execute_script("document.getElementById('misc-btn').click()")
     time.sleep(0.3)
     d.execute_script("document.getElementById('cfgmgr-btn').click()")
-    time.sleep(1.2)
+    uiwait.after(d, 1.2)
     r = rows()
     check("eine Zeile, die eigene, oben abgesetzt", len(r) == 1 and r[0]["own"] and r[0]["path"] == str(OWN), r)
     txt = dialog_text()
@@ -151,7 +153,7 @@ try:
 
     print("\n4. Rebuild bei fremder Config")
     d.execute_script("openRebuild('switch')")
-    time.sleep(1)
+    uiwait.after(d, 1)
     txt = dialog_text()
     check("Meldung statt Rebuild-Dialog", DE["errors.ERR_NOT_OWN_CONFIG"] in txt, txt[-200:])
     d.execute_script("[...document.querySelectorAll('.overlay:not(.hidden) .dialog-actions button')].pop()?.click()")
@@ -159,7 +161,7 @@ try:
 
     print("\n5. Fenster bei fremder Config")
     d.execute_script("openConfigManager()")
-    time.sleep(1.2)
+    uiwait.after(d, 1.2)
     r = rows()
     other_row = next((x for x in r if x["path"] == str(OTHER)), None)
     own_row = next((x for x in r if x["path"] == str(OWN)), None)
@@ -179,12 +181,12 @@ try:
 
     print("\n6. Entfernen")
     d.execute_script("openConfigManager()")
-    time.sleep(1.2)
+    uiwait.after(d, 1.2)
     check("fremde: „Öffnen“ und „Entfernen“",
           next(x for x in rows() if x["path"] == str(OTHER))["btns"] == ["open", "remove"], rows())
     click_row(str(OTHER), "remove")
     click_flow(DE["cfgmgr.remove"])
-    time.sleep(1)
+    uiwait.after(d, 1)
     check("aus der Liste", [x["path"] for x in rows()] == [str(OWN)], rows())
     check("Dateien bleiben", (OTHER / "configuration.nix").is_file())
     click_flow(DE["dialog.close"])
@@ -193,7 +195,7 @@ try:
     NEWOWN = pathlib.Path(tempfile.mkdtemp(prefix="nico-neu-"))
     (NEWOWN / "configuration.nix").write_text("{ ... }: { }\n")
     d.execute_script("openConfigManager()")
-    time.sleep(1.2)
+    uiwait.after(d, 1.2)
     click_flow(DE["cfgmgr.add"])
     click_flow(DE["cfgmgr.addForOwn"])
     check("Hinweis „neue eigene“", d.execute_script(

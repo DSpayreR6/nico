@@ -24,6 +24,7 @@ from nico.server import create_app
 from nico import config_manager, optionlist
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+import uiwait
 
 NIXOS = [{"name": "services.openssh.enable", "type": "boolean", "default": False}]
 MODE = {"slow": 0.2, "fail": False}
@@ -42,13 +43,14 @@ optionlist.subprocess.run = fake_run
 PORT = int(os.environ.get("NICO_UI_PORT", 8881))  # run_all.py gives each test its own
 app = create_app()
 threading.Thread(target=lambda: app.run(port=PORT, threaded=True), daemon=True).start()
-time.sleep(2)
+uiwait.wait_port(PORT)
 
 opts = webdriver.ChromeOptions()
 for f in ("--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--window-size=1400,800"):
     opts.add_argument(f)
 opts.binary_location = os.environ["CHROME_BIN"]
 d = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=opts)
+uiwait.install(d)
 
 fails = []
 def check(label, cond, info=""):
@@ -66,17 +68,17 @@ def start(allowed=True):
     calls.clear()
     config_manager.save_app_settings({"options_asked": True, "read_host_options": allowed})
     d.get(f"http://127.0.0.1:{PORT}/")
-    time.sleep(4)
+    uiwait.settle(d, 4)
     d.execute_script("""OptionInfo._reset();
       window._flows = 0; const of = openFlowDialog; window.openFlowDialog = (...a) => { window._flows++; return of(...a); };""")
     el = d.execute_script("return document.querySelector(`.tree-file[data-path='configuration.nix']`)")
-    d.execute_script("arguments[0].click()", el); time.sleep(2.5)
+    d.execute_script("arguments[0].click()", el); uiwait.after(d, 2.5)
     d.execute_script("openBrixInsert()"); time.sleep(0.3)
     _n[0] += 1
     d.execute_script("""document.getElementById('brix-name-input').value = arguments[0];
         document.getElementById('brix-section-select').value = 'TAIL';
         document.getElementById('brix-insert-confirm-btn').click();""", f"hilfe-{'abcdefg'[_n[0]]}")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     ta = d.execute_script("return document.querySelector('.brix-inline-editor textarea.brix-inline-textarea')")
     d.execute_script("""const ta = arguments[0], s = arguments[1];
       ta.focus(); ta.value = s; ta.dispatchEvent(new Event('input', {bubbles:true}));
@@ -116,7 +118,7 @@ try:
     time.sleep(1.5)
     d.execute_script("""const ta = arguments[0], r = ta.getBoundingClientRect();
       ta.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX: r.left + 60, clientY: r.top + 10}));""", ta)
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("kein Fenster beim Ruhen der Maus", pop() == "", pop())
 
     print("\n3. Liste entsteht noch: F1 sagt es")
@@ -136,7 +138,7 @@ try:
     check("Frage erscheint", flows() == 1, flows())
     d.execute_script("""[...document.querySelectorAll('.overlay:not(.hidden) button')]
       .find(b => b.textContent.trim() === t('optInfo.askYes'))?.click()""")
-    time.sleep(1.5)
+    uiwait.after(d, 1.5)
     check("„Ja“ schaltet die Freigabe ein",
           config_manager.get_app_settings().get("read_host_options") is True,
           config_manager.get_app_settings().get("read_host_options"))
