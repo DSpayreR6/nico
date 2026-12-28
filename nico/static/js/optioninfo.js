@@ -289,7 +289,7 @@ const OptionInfo = (() => {
    *  in a message at the bottom right and again when it is ready; a failed
    *  one says why, once, and is not tried again until the page reloads. */
   const _builds = new Map();    // key → promise of the running build
-  const _failed = new Set();    // keys whose build failed on this page
+  const _failed = new Map();    // key → error code of a build that failed on this page
   function _key(kind, file) { return `${kind}|${kind === 'auto' ? file : ''}|${_host()}`; }
 
   function prepare(kind, file) {
@@ -306,7 +306,7 @@ const OptionInfo = (() => {
           body: JSON.stringify({ kind, file, host: _host() }) });
         const d = await r.json();
         if (d.error) {
-          _failed.add(key);
+          _failed.set(key, d.error);
           if (d.error === 'ERR_HOST_READ_OFF') _fail(d.error);
           else showToast(tErr(d.error), 'error');
           return false;
@@ -315,7 +315,7 @@ const OptionInfo = (() => {
         if (told) showToast(t('optInfo.ready'), 'success');
         return true;
       } catch {
-        _failed.add(key);
+        _failed.set(key, '');
         showToast(tErr(''), 'error');
         return false;
       } finally {
@@ -400,7 +400,9 @@ const OptionInfo = (() => {
     _pop = document.createElement('div');
     _pop.className = 'info-tip-popup opt-info';
     _pop.setAttribute('role', 'tooltip');
-    _pop.innerHTML = hit.group ? groupHtml(hit.group) : optHtml(hit.option);
+    _pop.innerHTML = hit.note != null
+      ? `<div class="opt-info-row"><span>${escHtml(hit.note)}</span></div>`
+      : hit.group ? groupHtml(hit.group) : optHtml(hit.option);
     document.body.appendChild(_pop);
     // Below the line, kept inside the window; above it when there is no room.
     const w = _pop.offsetWidth, h = _pop.offsetHeight;
@@ -411,17 +413,38 @@ const OptionInfo = (() => {
     _pop.style.top = `${top}px`;
   }
 
-  async function showAt(ta, pos, fileOf, anchor) {
+  /** explicit: F1. It never stays silent (Martin, 2026-12-28: F1 showed
+   *  nothing on the laptop, the reason was told once when the editor
+   *  opened): release off = the one question again; a failed list = its
+   *  reason, and the next F1 tries again; a list being built = says so.
+   *  Resting the mouse stays quiet in these cases. */
+  async function showAt(ta, pos, fileOf, anchor, explicit = false) {
     const hit = pathAt(ta.value, pos);
     if (!hit) { hide(); return; }
     const key = `${hit.path}|${hit.start}`;
     if (_pop && _popFor === key) return;
-    const st = await state();
-    if (!st.allowed) return;
+    let st = await state();
+    if (!st.allowed) {
+      if (!explicit || !(await ask())) return;
+      if (ta.isConnected) { ta.focus({ preventScroll: true }); ta.setSelectionRange(pos, pos); }
+      st = await state();
+    }
     const file = fileOf?.() || '';
-    const found = await lookup(hit.path, hit.kind, file);
-    if (!found) { hide(); return; }
     const p = anchor || pointOfIndex(ta, hit.start);
+    const bkey = _key(hit.kind, file);
+    if (explicit && _failed.has(bkey)) {
+      const code = _failed.get(bkey);
+      _failed.delete(bkey);                // the next F1 builds again
+      show({ note: code ? tErr(code) : t('toast.error') }, p.x, p.y, p.lh);
+      return;                            // a note never blocks the next F1
+    }
+    const found = await lookup(hit.path, hit.kind, file);
+    if (!found) {
+      if (explicit && _builds.has(bkey)) {
+        show({ note: t('optInfo.building') }, p.x, p.y, p.lh);
+      } else hide();
+      return;
+    }
     closeList();                         // never both at once
     show(found, p.x, p.y, p.lh);
     _popFor = key;
@@ -680,7 +703,7 @@ const OptionInfo = (() => {
         clearTimeout(timer);
         const pos = ta.selectionStart;
         const p = pointOfIndex(ta, pos);
-        showAt(ta, pos, fileOf, p);
+        showAt(ta, pos, fileOf, p, true);
         return;
       }
       if (e.key === 'Escape' && _pop) { e.preventDefault(); e.stopPropagation(); hide(); return; }
