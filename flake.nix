@@ -41,7 +41,7 @@
             pname = "nico";
             # dev branch: the version being worked towards, with -dev.
             # Dropped when merging into main for a release (see vorgaben.txt).
-            version = "0.38.0";
+            version = "0.39.0-dev";
 
             src = ./.;
 
