@@ -1027,7 +1027,14 @@ async function runValidation() {
   _isFlakeConfig = !!hostInfo.flake_mode;
   if (_isFlakeConfig) {
     if (hostInfo.hosts && hostInfo.hosts.length > 1) {
-      host = await _showHostPicker(hostInfo.hosts, { allowAll: false });
+      // This machine first, as before a rebuild (Martin, 2026-12-28: the
+      // first host of the list was preselected, not this machine).
+      let defaultHost = null;
+      try {
+        const dh = await csrfFetch('/api/rebuild/default-host').then(r => r.json());
+        defaultHost = dh.default_host || null;
+      } catch { /* no default: the first host */ }
+      host = await _showHostPicker(hostInfo.hosts, { allowAll: false, defaultHost });
       if (host === null) return; // cancelled
     } else if (hostInfo.hosts && hostInfo.hosts.length === 1) {
       host = typeof hostInfo.hosts[0] === 'object' ? hostInfo.hosts[0].name : hostInfo.hosts[0];
@@ -1121,6 +1128,14 @@ function _showValidationResults(findings, opts = {}) {
       const detail = detailText
         ? `<div class="git-guard-card-desc" style="margin-top:4px;white-space:pre-line">${_esc(detailText)}</div>`
         : '';
+      // The names behind one finding: the message holds the first five,
+      // more come as a list to unfold (validator.FINDING_ITEMS_SHOWN).
+      const items = Array.isArray(f.items) && f.items.length > 5
+        ? `<details class="vr-items" style="margin-top:4px;font-size:12px">
+             <summary>${_esc(t('admin.validation.showAll', f.items.length))}</summary>
+             <div class="git-guard-card-desc" style="white-space:pre-line">${_esc(f.items.join('\n'))}</div>
+           </details>`
+        : '';
       // Checks that need to read this machine and were not released
       // (hostread.py): the release right here; the next run checks them.
       const action = f.rule_id === 'git_missing_gitignore'
@@ -1137,7 +1152,7 @@ function _showValidationResults(findings, opts = {}) {
         <span style="color:${color};font-size:16px;flex-shrink:0;margin-top:1px">${icon}</span>
         <div class="git-guard-card-info">
           <div class="git-guard-card-title">${_esc(counter)}</div>
-          <div style="font-size:13px">${_esc(tOr(f.message_key, f.message, ...secParams(f.params)))}</div>${detail}${action}
+          <div style="font-size:13px">${_esc(tOr(f.message_key, f.message, ...secParams(f.params)))}</div>${detail}${items}${action}
         </div>
       </div>`;
     }).join('') + '</div>';

@@ -203,6 +203,7 @@ FULL_BASE = {
     "desktop_environment": "gnome", "autologin_user": "nico",
     "pipewire": True, "pipewire_32bit": True,
     "username": "nico", "user_description": "NiCo Test", "user_initial_password": "x",
+    "user_initial_hashed_password": "$y$j9T$abcdefghijklmnop$qrstuvwxyz0123456789ABCDEF",
     "user_uid": "1000", "user_groups": ["wheel", "networkmanager"],
     "user_groups_extra": "audio", "user_shell": "zsh", "user_extra_nix": "linger = true;",
     "guest_user": True,

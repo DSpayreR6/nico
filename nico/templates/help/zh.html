@@ -172,7 +172,7 @@
           <h3><span class="sub-num">3.4</span><span>读取本机</span></h3>
           <p>默认只读取配置目录。需要读取本机的功能可在<strong>设置 → NiCo → 读取此计算机</strong> 中逐项授权，也可在功能所在处直接授权：<strong>仅本次允许</strong> 在重新加载页面前有效，<strong>始终允许</strong> 会被保存。访问为只读，数据留在本机，随时可在设置中撤销授权。</p>
           <ul class="help-list">
-            <li><strong>Validator</strong>检查用户和组（<code>/etc/passwd</code>、<code>/etc/group</code>）、当前 NixOS 版本、安装日期、交换空间、文件系统，以及配置使用的 nixpkgs（Nix 存储或 channel，用于检查已移除的选项）。未授权时仍会执行其余检查，并一次列出跳过的项目，包括账户锁定检查。</li>
+            <li><strong>Validator</strong>检查用户和组（<code>/etc/passwd</code>、<code>/etc/group</code>、<code>/var/lib/nixos/declarative-users</code>）、当前 NixOS 版本、安装日期、交换空间、文件系统，以及配置使用的 nixpkgs（Nix 存储或 channel，用于检查已移除的选项）。未授权时仍会执行其余检查，并一次列出跳过的项目，包括账户锁定检查。</li>
             <li><strong>硬件</strong>读取 <code>/etc/nixos/hardware-configuration.nix</code> 和驱动器信息。未授权时不检查硬件或搜索硬件文件，但仍可手动输入路径。</li>
             <li><strong>Generations：</strong>此计算机的 generation 列表——用于时间机器的“系统”一侧。</li>
             <li><strong>选项建议：</strong>为文本模式和 Nix-Brick 编辑器中的信息窗口和建议，离线读取 Nix 存储中的 nixpkgs 和配置的其他来源（3.6）。首次打开其中任一编辑器时仅询问一次。未授权时不显示选项信息和建议。</li>
@@ -400,7 +400,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
           <h3><span class="sub-num">5.6</span><span>把配置获取到新电脑</span></h3>
           <p>另一台电脑从第一台上传到的仓库获取你的配置。首次启动时，在“你的配置从哪里来？”中选择<strong>一个仓库</strong>；之后在管理区域的“迁移 config”中也有同样的方式。填写平台、GitHub 用户名和仓库，或者在“自定义 URL”中粘贴浏览器里的地址，NiCo 会把它转换为 SSH 地址。<strong>检查并获取</strong>首先只读取仓库；如果失败，会显示原因，不会有任何更改。</p>
           <p>NiCo 把仓库获取到配置内的单独目录（<code>.nico-clone</code>），并在那里检查顶层是否有 <code>configuration.nix</code> 或 <code>flake.nix</code>，以及 Nix 能否读取每个文件。之后才进行替换。如果已经有配置，NiCo 会先询问，并把它连同检查点备份为配置目录中的 ZIP 文件。文件原样到达，包括检查点、远程仓库和分支——上传和下载可以立即使用。</p>
-          <p>然后 NiCo 会询问这台电脑是哪个主机，并把它的硬件文件放到那里。如果还没有，<strong>新主机 …</strong> 会把它添加到 <code>flake.nix</code>（仅限由 NiCo 管理的 <code>flake.nix</code>）。下次 rebuild 后，电脑会使用该主机的名称，例如 <code>nixos</code> 变为 <code>nix-vm</code>。如果配置中的某个用户在这里已以不同编号存在，Validator 会在构建前提示。</p>
+          <p>然后 NiCo 会询问这台电脑是哪个主机，并把它的硬件文件放到那里。如果还没有，<strong>新主机 …</strong> 会把它添加到 <code>flake.nix</code>（仅限由 NiCo 管理的 <code>flake.nix</code>）。下次 rebuild 后，电脑会使用该主机的名称，例如 <code>nixos</code> 变为 <code>nix-vm</code>。如果配置中的某个用户在这里已以不同编号存在，Validator 会在构建前提示。如果配置中缺少这台电脑上已有的用户，Validator 会警告 rebuild 将删除该用户——其主目录保留。</p>
           <p>关于访问：私有仓库需要 SSH 密钥（5.5）。公开仓库也可以不用密钥获取——在“自定义 URL”中填写以 <code>.git</code> 结尾的 HTTPS 地址（GitHub 上在 Code → HTTPS 下）；这样无法上传。Deploy key 需要“Allow write access”，否则可以下载但不能上传。NiCo 和 NiCo Tray 无法询问密码短语：带密码短语的密钥只有在 ssh-agent 中已加载时才能使用；否则创建密钥时请把密码短语留空。</p>
         </div>
       </section>

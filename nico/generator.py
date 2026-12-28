@@ -496,6 +496,7 @@ USER_BLOCK_FIELDS = frozenset({
     "description",
     "uid",
     "initialPassword",
+    "initialHashedPassword",
     "extraGroups",
     "shell",
 })
@@ -515,13 +516,18 @@ def _extra_nix_lines(extra_nix: str, indent: str = "    ") -> "list[str]":
 
 
 def _user_block_lines(name: str, description: str, uid: str, password: str,
-                      groups: "list[str]", shell: str, extra_nix: str) -> "list[str]":
+                      groups: "list[str]", shell: str, extra_nix: str,
+                      hashed: str = "") -> "list[str]":
     groups_str = " ".join(f'"{nix_esc(g)}"' for g in groups)
     lines = [f"  users.users.{nix_attr(name)} = {{", "    isNormalUser = true;"]
     if description:
         lines += [f'    description = "{nix_esc(description)}";']
     if uid.isdigit():
         lines += [f"    uid = {uid};"]
+    # As hash (userpass.py, Martin 2026-12-28) or as plain text - the form
+    # decides; both only when a file had both, nothing is dropped.
+    if hashed:
+        lines += [f'    initialHashedPassword = "{nix_esc(hashed)}";']
     if password:
         lines += [f'    initialPassword = "{nix_esc(password)}";']
     # No groups: no line – the NixOS default is the empty list, and the
@@ -555,6 +561,7 @@ def _sec_users(data: dict, brix: dict) -> "list[str]":
         user_all_groups,
         data.get("user_shell", "bash") or "bash",
         (data.get("user_extra_nix") or "").strip(),
+        (data.get("user_initial_hashed_password") or "").strip(),
     )
     if data.get("guest_user", False):
         # Guest user block (no password, no sudo)
@@ -581,6 +588,7 @@ def _sec_extra_users(data: dict) -> "list[str]":
             eu.get("groups") or [],
             (eu.get("shell") or "bash").strip(),
             (eu.get("extra_nix") or "").strip(),
+            (eu.get("hashed_password") or "").strip(),
         )
     return lines
 

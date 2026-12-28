@@ -172,7 +172,7 @@
           <h3><span class="sub-num">3.4</span><span>このコンピューターを読み取る</span></h3>
           <p>通常 NiCo が読むのは設定ディレクトリだけです。端末を読む必要がある機能は <strong>設定 → NiCo → このコンピューターの読み取り</strong> または機能を使うその場で個別に許可します。<strong>今回だけ許可</strong> はページを再読み込みするまで有効で、<strong>常に許可</strong> は保存されます。読み取り専用で、データは端末内にとどまります。許可は設定で取り消せます。</p>
           <ul class="help-list">
-            <li><strong>Validator</strong> ユーザーとグループ（<code>/etc/passwd</code>、<code>/etc/group</code>）、実行中の NixOS のバージョン、インストール日、スワップ、ファイルシステム、設定の nixpkgs（削除済みオプションの確認に使う Nix ストアまたは channel）を調べます。許可がなくても他の検査は実行し、アカウントのロック検査など省略した項目をまとめて一度表示します。</li>
+            <li><strong>Validator</strong> ユーザーとグループ（<code>/etc/passwd</code>、<code>/etc/group</code>、<code>/var/lib/nixos/declarative-users</code>）、実行中の NixOS のバージョン、インストール日、スワップ、ファイルシステム、設定の nixpkgs（削除済みオプションの確認に使う Nix ストアまたは channel）を調べます。許可がなくても他の検査は実行し、アカウントのロック検査など省略した項目をまとめて一度表示します。</li>
             <li><strong>ハードウェア</strong> <code>/etc/nixos/hardware-configuration.nix</code> とドライブを読みます。許可がなければ照合とファイル検索は行いませんが、パスは手入力できます。</li>
             <li><strong>Generations：</strong> このコンピューターの generation の一覧。タイムマシンの「システム」側に使います。</li>
             <li><strong>オプションの候補：</strong> テキストモードと Nix-Brick エディターで情報と候補を表示するため、設定の nixpkgs と他のソースを Nix ストアからオフラインで読みます（3.6）。初めてどちらかのエディターを開くときに一度だけ確認します。許可しない場合、情報や候補は表示されません。</li>
@@ -400,7 +400,7 @@ git clone git@github.com:NAME/REPO.git ~/.nixos-config</pre>
           <h3><span class="sub-num">5.6</span><span>新しいマシンに設定を取得する</span></h3>
           <p>別のマシンは、最初のマシンがアップロードしたリポジトリから設定を受け取ります。初回起動時に「設定はどこから取り込みますか？」で <strong>リポジトリ</strong> を選びます。後からは管理エリアの「config の移行」に同じ方法があります。プラットフォーム、GitHub の名前、リポジトリを入力するか、「独自の URL」にブラウザのアドレスを貼り付けます。NiCo が SSH アドレスに直します。<strong>確認して取得</strong> は、まずリポジトリを読むだけです。失敗したら理由が表示され、何も変わりません。</p>
           <p>NiCo はリポジトリを設定内の専用ディレクトリ（<code>.nico-clone</code>）に取得し、最上位に <code>configuration.nix</code> か <code>flake.nix</code> があるか、Nix がすべてのファイルを読めるかをそこで確認します。それから初めて入れ替えます。既に設定がある場合は先に確認し、チェックポイントごと ZIP ファイルとして設定ディレクトリにバックアップします。ファイルはそのまま届き、チェックポイント、リモートリポジトリ、ブランチも引き継ぐので、アップロードとダウンロードはすぐに使えます。</p>
-          <p>続いて NiCo は、このマシンがどのホストかを尋ね、そこにハードウェアファイルを置きます。まだ無い場合は <strong>新しいホスト …</strong> で <code>flake.nix</code> に追加します（NiCo が管理する <code>flake.nix</code> の場合のみ）。次の rebuild でマシンはそのホストの名前になります。たとえば <code>nixos</code> が <code>nix-vm</code> になります。設定のユーザーがここに別の番号で既にいる場合は、Validator が build の前に知らせます。</p>
+          <p>続いて NiCo は、このマシンがどのホストかを尋ね、そこにハードウェアファイルを置きます。まだ無い場合は <strong>新しいホスト …</strong> で <code>flake.nix</code> に追加します（NiCo が管理する <code>flake.nix</code> の場合のみ）。次の rebuild でマシンはそのホストの名前になります。たとえば <code>nixos</code> が <code>nix-vm</code> になります。設定のユーザーがここに別の番号で既にいる場合は、Validator が build の前に知らせます。このマシンにあるユーザーが設定にない場合、Validator は rebuild でそのユーザーが削除されることを警告します。ホームディレクトリは残ります。</p>
           <p>アクセスについて: 非公開リポジトリには SSH 鍵が必要です（5.5）。公開リポジトリは鍵なしでも取得できます。「独自の URL」に <code>.git</code> で終わる HTTPS アドレスを入力します（GitHub では Code → HTTPS）。この場合アップロードはできません。Deploy key には「Allow write access」が必要で、無いとダウンロードはできてもアップロードはできません。NiCo と NiCo Tray はパスフレーズを尋ねられません。パスフレーズ付きの鍵は ssh-agent に読み込まれているときだけ使えます。そうでなければ、鍵を作るときにパスフレーズを空にしてください。</p>
         </div>
       </section>

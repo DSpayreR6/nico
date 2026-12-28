@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILE_FOR = {
     "test_nested_dialogs": "nested",
     "test_state_version_hint": "state-version",
+    "test_validate_host_ui": "state-version",
 }
 
 HW = """{ config, lib, pkgs, modulesPath, ... }:

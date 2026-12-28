@@ -1,5 +1,18 @@
 # NiCo – Changelog
 
+## Unreleased
+
+### New Features
+
+- *Store as hash* under a user's password (on by default): the password is written as a yescrypt hash (`initialHashedPassword`) instead of plain text, the field then says *set*; with the switch off the password is shown readable instead of as dots; a plain-text password already in the file is shown as before with the switch off – NiCo changes nothing by itself. Same in NiCo Terminal
+- Validator hint *Password in plain text*: a password standing as plain text in the config (`initialPassword`, `password`); with versioning it advises a new password, the old one stays in older checkpoints
+- Validator warning *User removed*: the users of this machine the rebuild removes because the config lacks them – created from a config before, or any user with `users.mutableUsers = false`; the home directory stays. One warning for all of them, more than five names as a list to unfold. Needs *Read this machine → Validator*, which now also reads `/var/lib/nixos/declarative-users`
+- User cards in the panel start closed, also the first one; a card just added opens. Same in NiCo Terminal
+
+### Bug Fixes
+
+- The Validator's host choice preselected the first host of the list instead of this machine; it now preselects the same host as the rebuild. Same in NiCo Terminal
+
 ## 0.37.0 (2026-12-28)
 
 ### New Features

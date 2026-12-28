@@ -589,7 +589,7 @@ function bindUI() {
   // Weiteren Benutzer hinzufügen
   on('add-user-btn', 'click', () => {
     const current = getAllUsers();
-    current.push({ username: '', description: '', initial_password: '', uid: '',
+    current.push({ username: '', description: '', initial_password: '', hashed_password: '', uid: '',
                    groups: [...DEFAULT_EXTRA_USER_GROUPS], shell: 'bash', extra_nix: '' });
     renderAllUsers(current);
     schedulePreviewUpdate();

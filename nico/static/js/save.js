@@ -447,6 +447,7 @@ async function saveConfig() {
     showToast(t('toast.error'), 'error');
     return false;
   }
+  await flushPasswordHashes();               // users.js: never plain text by accident
   const payload = getFormData();
   const isHostMode = !!_activeHost;
   if (isHostMode) delete payload._host;
@@ -479,6 +480,7 @@ async function _autoSave({ required = false } = {}) {
     showToast(tErr('ERR_FORM_NOT_LOADED'), 'error');
     return false;
   }
+  await flushPasswordHashes();
   const payload = getFormData();
   const isHostMode = !!_activeHost;
   if (isHostMode) delete payload._host;

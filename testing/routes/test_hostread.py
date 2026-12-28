@@ -117,7 +117,7 @@ check("je Freigabe ein Hinweis",
       == ["validator.f.host_read_off_generations",      # since 2026-12-06
           "validator.f.host_read_off_hardware", "validator.f.host_read_off_validator"], off)
 check("Hinweis ist info", all(f["severity"] == "info" for f in off))
-skipped_ids = {"user_no_password", "user_uid_system", "group_gid_system", "hardware_matches",
+skipped_ids = {"user_no_password", "user_removed", "user_uid_system", "group_gid_system", "hardware_matches",
                "state_version_future", "snapper_btrfs", "btrfs_without_btrfs", "swap_in_snapshot",
                "removed_options"}
 check("übersprungene Regeln liefern nichts",

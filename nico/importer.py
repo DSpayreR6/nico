@@ -546,8 +546,24 @@ def _user_rest_text(inner: str) -> str:
     from .generator import USER_BLOCK_FIELDS  # local: generator imports us
 
     rest = [_dedent_stmt(stmt) for stmt in _split_top_level_stmts(inner)
-            if _stmt_attr_name(stmt) not in USER_BLOCK_FIELDS]
+            if _stmt_attr_name(stmt) not in USER_BLOCK_FIELDS
+            or (_stmt_attr_name(stmt) == 'initialHashedPassword'
+                and _hashed_pw_value(stmt) is None)]
     return '\n'.join(rest).strip()
+
+
+_RE_HASHED_PW = re.compile(r'initialHashedPassword\s*=\s*"([^"\\]*)"\s*;?')
+
+
+def _hashed_pw_value(text: str) -> str | None:
+    """The hash of `initialHashedPassword = "…";` when it is one plain
+    string - the form holds nothing else. A variable, a function call or an
+    interpolation stays in the free-text field instead of being dropped
+    (vorgaben.txt; Martin 2026-12-28)."""
+    m = _RE_HASHED_PW.search(text)
+    if not m or "${" in m.group(1):
+        return None
+    return m.group(1) or None
 
 # ── shared field map ──────────────────────────────────────────────────────────
 
@@ -1220,6 +1236,8 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
             if v: r['user_description'] = v
             v = _ue(r'initialPassword\s*=\s*"([^"]*)"')
             if v: r['user_initial_password'] = v
+            v = _hashed_pw_value(inner)
+            if v: r['user_initial_hashed_password'] = v
             v = _ue(r'\buid\s*=\s*(\d+)')
             if v: r['user_uid'] = v
             v = _ue(r'\bshell\s*=\s*(pkgs\.\w+)')
@@ -1238,6 +1256,8 @@ def _extract_fields(kv: 'dict[str, str]', clean: str) -> 'tuple[dict, set[str]]'
             if v: eu['description'] = v
             v = _ue(r'initialPassword\s*=\s*"([^"]*)"')
             if v: eu['initial_password'] = v
+            v = _hashed_pw_value(inner)
+            if v: eu['hashed_password'] = v
             v = _ue(r'\buid\s*=\s*(\d+)')
             if v: eu['uid'] = int(v)
             v = _ue(r'\bshell\s*=\s*(pkgs\.\w+)')

@@ -15,7 +15,8 @@ function needs it and all of them in the settings:
 
   VALIDATOR    /etc/passwd, /etc/group, /run/current-system/nixos-version,
                /etc/os-release, install markers (/etc/machine-id, ssh host
-               keys, /var/lib/nixos), /proc/swaps, /proc/self/mounts, findmnt
+               keys, /var/lib/nixos), /var/lib/nixos/declarative-users,
+               /proc/swaps, /proc/self/mounts, findmnt
   HARDWARE     /etc/nixos/hardware-configuration.nix, /dev/disk/by-*, lsblk,
                the search in /etc/nixos, /run/current-system,
                /nix/var/nix/profiles

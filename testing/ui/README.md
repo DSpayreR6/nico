@@ -9,7 +9,7 @@ Umgebung bauen:
       with (builtins.getFlake "git+file://$PWD").inputs.nixpkgs.legacyPackages.x86_64-linux;
       buildEnv { name = "ui-test-env"; paths = [
         (python3.withPackages (ps: [ ps.flask ps.tree-sitter ps.selenium ]))
-        chromium chromedriver
+        chromium chromedriver mkpasswd
       ]; }'
 
 Starten (ENV = der ausgegebene Pfad, BASE = ein leeres Verzeichnis, GRAMMAR =
@@ -31,9 +31,11 @@ Exit-Code 0 = alles grün.
 Vor einem Release laufen alle Tests, und zwar nebeneinander statt
 nacheinander: 71 Tests in rund 7 statt 20–25 Minuten (4 gleichzeitig).
 Seit 2026-12-28 mit `uiwait.py` (unten): 81 Tests in 3,6 statt 8,4 Minuten.
-Standard seit 2026-12-28: **6 gleichzeitig**, 2,5 Minuten (Martin; die
-Tests laufen nur am Desktop). Regel: Nennt die Zusammenfassung bei 6 immer
-wieder Wackelkandidaten, die allein grün sind, zurück auf `-j 4`.
+Standard: **4 gleichzeitig**, rund 3,5 Minuten. Am 2026-12-28 kurz 6
+gleichzeitig (2,5 Minuten), aber in drei Läufen hintereinander wackelte
+unter Last je ein anderer Test, allein waren alle grün – nach der Regel
+zurück auf 4 (Martin). `-j 6` bleibt möglich, Wackler dann allein
+nachprüfen.
 Gleiche Umgebung wie oben, aber ohne BASE und ohne `make_test_config.py`.
 Beides erledigt das Skript für jeden Test selbst, dazu eigene
 XDG-Verzeichnisse und einen eigenen freien Port (`NICO_UI_PORT`; einzeln
@@ -41,8 +43,8 @@ gestartet nimmt jeder Test seinen alten festen Port):
 
     export CHROMEDRIVER=$ENV/bin/chromedriver CHROME_BIN=$ENV/bin/chromium
     export TREE_SITTER_NIX_GRAMMAR=$GRAMMAR
-    $ENV/bin/python3 testing/ui/run_all.py                    # alle, 6 gleichzeitig
-    $ENV/bin/python3 testing/ui/run_all.py -j 4               # 4 gleichzeitig
+    $ENV/bin/python3 testing/ui/run_all.py                    # alle, 4 gleichzeitig
+    $ENV/bin/python3 testing/ui/run_all.py -j 6               # 6 gleichzeitig, wackliger
     $ENV/bin/python3 testing/ui/run_all.py test_toast test_i18n
 
 Grün oder rot entscheidet der Exit-Code des Tests, nicht sein Text. Ein

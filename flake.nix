@@ -67,14 +67,16 @@
               makeWrapper ${pythonEnv}/bin/python $out/bin/nico \
                 --add-flags "-m nico.main" \
                 --set PYTHONPATH "$out/lib/nico" \
-                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
+                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser" \
+                --set NICO_MKPASSWD "${pkgs.mkpasswd}/bin/mkpasswd"
 
               # NiCo Tray, the tray satellite: same Python, same code, so
               # it can start this NiCo and never runs a different version.
               makeWrapper ${pythonEnv}/bin/python $out/bin/nico-tray \
                 --add-flags "-m nico.tray" \
                 --set PYTHONPATH "$out/lib/nico" \
-                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
+                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser" \
+                --set NICO_MKPASSWD "${pkgs.mkpasswd}/bin/mkpasswd"
 
               # NiCo Terminal, the console interface (2026-12-25): same
               # Python, same code; runs its own NiCo server, never next to a
@@ -82,7 +84,8 @@
               makeWrapper ${pythonEnv}/bin/python $out/bin/nico-terminal \
                 --add-flags "-m nico.terminal" \
                 --set PYTHONPATH "$out/lib/nico" \
-                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser"
+                --set TREE_SITTER_NIX_GRAMMAR "${grammar}/parser" \
+                --set NICO_MKPASSWD "${pkgs.mkpasswd}/bin/mkpasswd"
 
               # Desktop entry and icons (freedesktop layout, picked up by any DE)
               mkdir -p $out/share/applications

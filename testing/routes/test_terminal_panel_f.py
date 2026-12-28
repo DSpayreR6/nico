@@ -25,7 +25,8 @@ async def users():
         node.expand(); await p.pause(0.2)
         tree.select_node(node.children[0]); await p.pause(0.5)
         card = app.query_one("#us-card-0")
-        check("eine Karte „nico“, offen", card.title == "nico" and not card.collapsed, card.title)
+        # Every card starts closed (Martin, 2026-12-28)
+        check("eine Karte „nico“, zu", card.title == "nico" and card.collapsed, card.title)
         check("letzter Benutzer: ✕ gesperrt", app.query_one("#us-del-0").disabled)
         check("ohne Passwort: Feld verborgen", not app.query_one("#us-initial_password-0").display)
 
@@ -48,28 +49,51 @@ async def users():
         # Reading sorts the users by name (importer, as in the web): anna is
         # the form's primary user now, nico the extra one.
         by = {u["username"]: u for u in app.values["users"]}
-        extra = {**by.get("anna", {}), "initial_password": fresh.get("user_initial_password")
-                 if fresh.get("username") == "anna" else by.get("anna", {}).get("initial_password")}
+        extra = by.get("anna", {})
         check("nico: Beschreibung getrimmt geschrieben", by.get("nico", {}).get("description")
               == "Nico N.", by.get("nico"))
         check("anna: Gruppen, zsh, Passwort",
               extra.get("username") == "anna" and extra.get("groups") == ["wheel", "audio"]
-              and extra.get("shell") == "zsh" and extra.get("initial_password") == "geheim", extra)
+              and extra.get("shell") == "zsh" and extra.get("initial_password") == ""
+              and (extra.get("hashed_password") or "").startswith("$y$"), extra)
+        # Store as hash is on for a new user (Martin, 2026-12-28): the typed
+        # password never reaches the file, only its hash.
+        check("Passwort nicht im Klartext geschrieben",
+              "geheim" not in str(fresh) and extra.get("_hash") is True, fresh)
         check("Gastzugang geschrieben", fresh.get("guest_user") is True)
         check("Terminal danach ohne ungespeicherte Änderungen", not app._real_changes(),
               app._real_changes())
 
         await p.press("escape"); await p.pause(0.3)
         tree.select_node(node.children[0]); await p.pause(0.5)
-        check("frisch gelesen: zwei Karten, die erste offen",
-              bool(app.query("#us-card-1")) and not app.query_one("#us-card-0").collapsed
+        check("frisch gelesen: zwei Karten, beide zu",
+              bool(app.query("#us-card-1")) and app.query_one("#us-card-0").collapsed
               and app.query_one("#us-card-1").collapsed)
         i_anna = [u["username"] for u in app.values["users"]].index("anna")
         check("Passwort da: Schalter an", app.query_one(f"#us-haspw-{i_anna}").value)
+        pw = app.query_one(f"#us-initial_password-{i_anna}")
+        check("als Hash: Feld zeigt Punkte, ist leer",
+              app.query_one(f"#us-hash-{i_anna}").value and pw.password and pw.value == "")
+        # Hash off: plain text is meant to be read (Martin, 2026-12-28)
+        app.query_one(f"#us-hash-{i_anna}").value = False; await p.pause(0.3)
+        pw = app.query_one(f"#us-initial_password-{i_anna}")
+        check("Hash aus: Passwort lesbar statt Punkte", pw.password is False)
+        pw.value = "klar"; await p.pause(0.3)
+        fresh = await save(app, p)
+        text = CO.read_text(encoding="utf-8")
+        check("Hash aus: Klartext geschrieben, kein Hash mehr",
+              'initialPassword = "klar";' in text and "initialHashedPassword" not in text, text)
+        await p.press("escape"); await p.pause(0.3)
+        tree.select_node(node.children[0]); await p.pause(0.5)
+        i_anna = [u["username"] for u in app.values["users"]].index("anna")
+        check("Klartext aus der Datei: Hash-Schalter aus",
+              app.query_one(f"#us-hash-{i_anna}").value is False
+              and app.query_one(f"#us-initial_password-{i_anna}").value == "klar")
         app.query_one(f"#us-haspw-{i_anna}").value = False; await p.pause(0.3)
         fresh = await save(app, p)
+        text = CO.read_text(encoding="utf-8")
         check("Schalter aus: Passwort nicht mehr geschrieben",
-              "geheim" not in CO.read_text(encoding="utf-8"))
+              "klar" not in text and "initialHashedPassword" not in text, text)
 
         await p.press("escape"); await p.pause(0.3)
         tree.select_node(node.children[0]); await p.pause(0.5)

@@ -1933,6 +1933,7 @@ async function _validationGate(hosts, mode) {
 
 async function _buildDryRunBody(hostInfo = null) {
   if (!hostInfo) hostInfo = await _fetchFlakeHosts();
+  await flushPasswordHashes();
   const base = getFormData();
 
   if (!hostInfo.flake_mode) return base;

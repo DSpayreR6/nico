@@ -361,7 +361,7 @@ DEFAULT_USER_GROUPS = ["networkmanager"]
 USER_SHELLS = ("bash", "zsh", "fish", "nushell")
 NEW_USER = {"username": "", "description": "", "initial_password": "", "uid": "",
             "groups": list(DEFAULT_USER_GROUPS), "shell": "bash", "extra_nix": "",
-            "_has_pw": False}
+            "_has_pw": False, "hashed_password": "", "_hash": True, "_both": False}
 FLATHUB = {"name": "flathub", "url": "https://flathub.org/repo/flathub.flatpakrepo"}
 GNOME_INDICATOR_PKG = "gnomeExtensions.appindicator"   # form.js
 # Chapters in the order of the web form (index.html).
@@ -904,6 +904,12 @@ class ValidationResults(ModalScreen[bool]):
                                      f"{escape_markup(msg)}"
                                      + (f"\n[$text-muted]{escape_markup(detail)}[/]"
                                         if detail else ""))
+                        items = f.get("items") or []
+                        if len(items) > 5:      # admin.js: more than five unfold
+                            with Collapsible(title=T["admin.validation.showAll"]
+                                             .replace("{0}", str(len(items))),
+                                             collapsed=True, id=f"vr-items-{i}"):
+                                yield Static(escape_markup("\n".join(items)))
                         kind = self._read_kind(f)
                         if kind:
                             with Horizontal(classes="vr-actions", id=f"vr-read-{i}"):
@@ -7741,6 +7747,7 @@ class NicoTerminal(App):
         primary = {"username": form.get("username") or "",
                    "description": form.get("user_description") or "",
                    "initial_password": form.get("user_initial_password") or "",
+                   "hashed_password": form.get("user_initial_hashed_password") or "",
                    "uid": str(form.get("user_uid") or ""),
                    "groups": list(DEFAULT_USER_GROUPS if groups is None else groups),
                    "shell": form.get("user_shell") or "bash",
@@ -7749,9 +7756,14 @@ class NicoTerminal(App):
         for u in users:
             u["uid"] = str(u.get("uid") or "")
             u["groups"] = list(DEFAULT_USER_GROUPS if u.get("groups") is None else u["groups"])
-            u["_has_pw"] = bool(u.get("initial_password"))     # users.js hasPw
+            # users.js _userCard: a password or a hash; store as hash on
+            # unless the file has the password as plain text.
+            u["hashed_password"] = u.get("hashed_password") or ""
+            u["_has_pw"] = bool(u.get("initial_password") or u["hashed_password"])
+            u["_hash"] = not u.get("initial_password")
+            u["_both"] = bool(u["hashed_password"] and u.get("initial_password"))
         self.saved["users"] = self.values["users"] = users
-        self.user_open = {0}            # the first card starts open
+        self.user_open = set()          # users.js: every card starts closed
         # As form.js populateFormFromData: a font without a switch goes to
         # "Weitere" (otherwise the next save drops it, fixed 2026-12-26).
         known = {value for value, _label in FONTS}
@@ -7791,7 +7803,7 @@ class NicoTerminal(App):
                                 if not k.startswith(("de_", "font_")) and k != "users"}}
         users = [{"username": u.get("username", "").strip(),
                   "description": u.get("description", "").strip(),
-                  "initial_password": u.get("initial_password", "") if u.get("_has_pw") else "",
+                  **self._user_passwords(u),
                   "uid": str(u.get("uid", "")).strip(),
                   "groups": list(u.get("groups") or []),
                   "shell": u.get("shell") or "bash",
@@ -7801,6 +7813,7 @@ class NicoTerminal(App):
         form.update(username=primary.get("username", ""),
                     user_description=primary.get("description", ""),
                     user_initial_password=primary.get("initial_password", ""),
+                    user_initial_hashed_password=primary.get("hashed_password", ""),
                     user_uid=primary.get("uid", ""),
                     user_groups=primary.get("groups", list(DEFAULT_USER_GROUPS)),
                     user_groups_extra="", user_shell=primary.get("shell", "bash"),
@@ -8327,7 +8340,7 @@ class NicoTerminal(App):
             users = self.values.get("users") or []
             for i, u in enumerate(users):
                 rows.append(self._user_card(i, u, only=len(users) <= 1,
-                                            open_=i in getattr(self, "user_open", {0})))
+                                            open_=i in getattr(self, "user_open", set())))
         elif key == "snapper_configs":
             for i, c in enumerate(self.values.get("snapper_configs") or []):
                 rows.append(self._snapper_card(i, c, open_=i in getattr(self, "sn_open", ())))
@@ -8396,8 +8409,16 @@ class NicoTerminal(App):
             Horizontal(Label(T["field.userPass"], classes="field-label"),
                        Switch(value=bool(u.get("_has_pw")), id=f"us-haspw-{i}"), classes="field-row"),
             hint("field.userPassHint"),
-            Input(u.get("initial_password", ""), password=True,
-                  placeholder=T["field.userPassPlaceholder"], id=f"us-initial_password-{i}"),
+            Input("" if u.get("_hash", True) else u.get("initial_password", ""),
+                  password=bool(u.get("_hash", True)),
+                  placeholder=T["field.userPassSet" if u.get("hashed_password") and u.get("_hash", True)
+                                else "field.userPassPlaceholder"],
+                  id=f"us-initial_password-{i}"),
+            Horizontal(Label(T["field.userPassHash"], classes="field-label"),
+                       Switch(value=bool(u.get("_hash", True)), id=f"us-hash-{i}"),
+                       classes="field-row", id=f"us-hashrow-{i}"),
+            Static(T["field.userPassHashInfo"], classes="sn-hint", id=f"us-hashinfo-{i}"),
+            Static(T["field.userPassHashOff"], classes="sn-hint", id=f"us-hashoff-{i}"),
             Label(T["field.uid"]), hint("field.uidHint"),
             Input(str(u.get("uid", "")), placeholder="1000", id=f"us-uid-{i}"),
             Label(T["field.groups"]), hint("field.groupsExtraHint"),
@@ -8421,8 +8442,43 @@ class NicoTerminal(App):
         for i, u in enumerate(self.values.get("users") or []):
             for w in box.query(f"#us-card-{i}"):
                 w.title = u.get("username") or T["field.newUser"]
-            for w in box.query(f"#us-initial_password-{i}"):
-                w.display = bool(u.get("_has_pw"))
+            for sel in ("us-initial_password", "us-hashrow", "us-hashinfo"):
+                for w in box.query(f"#{sel}-{i}"):
+                    w.display = bool(u.get("_has_pw"))
+            # users.js: off with a hash and nothing typed - the hash stays
+            for w in box.query(f"#us-hashoff-{i}"):
+                w.display = (bool(u.get("_has_pw")) and not u.get("_hash", True)
+                             and bool(u.get("hashed_password")) and not u.get("initial_password"))
+
+    @staticmethod
+    def _user_passwords(u: dict) -> dict:
+        """users.js _cardPasswords: never the typed text when it is to be a
+        hash; an existing hash stays until a new password replaces it."""
+        if not u.get("_has_pw"):
+            return {"initial_password": "", "hashed_password": ""}
+        typed, hashed = u.get("initial_password", ""), u.get("hashed_password", "")
+        if u.get("_hash", True) or not typed:
+            return {"initial_password": "", "hashed_password": hashed}
+        return {"initial_password": typed, "hashed_password": hashed if u.get("_both") else ""}
+
+    def _hash_typed_passwords(self) -> bool:
+        """users.js flushPasswordHashes, before writing: what was typed for
+        a hash becomes the hash (POST /api/users/hash). False when hashing
+        failed - then nothing is written, never the plain text instead."""
+        cur = [dict(u) for u in self.values.get("users") or []]
+        changed = False
+        for u in cur:
+            if u.get("_has_pw") and u.get("_hash", True) and u.get("initial_password"):
+                try:
+                    res = self.client.post("/api/users/hash", {"password": u["initial_password"]})
+                except ApiError as err:
+                    self.notify(tr("term.notSavedErr", t_err(err.code)), severity="error")
+                    return False
+                u["hashed_password"], u["initial_password"], u["_both"] = res["hash"], "", False
+                changed = True
+        if changed:
+            self.values["users"] = cur
+        return True
 
     def _user_field(self, i: int, field: str, value) -> None:
         cur = [dict(u) for u in self.values.get("users") or []]
@@ -8433,6 +8489,8 @@ class NicoTerminal(App):
             value = value.split() if value.strip() else []
         if cur[i].get(field) != value:
             cur[i][field] = value
+            if field in ("initial_password", "_hash"):
+                cur[i]["_both"] = False        # users.js: something changed
             self._apply_list("users", cur)
             self._sync_users()
 
@@ -8517,6 +8575,8 @@ class NicoTerminal(App):
         afterwards everything is read again."""
         self.values["hostname"] = host
         if self._real_changes():
+            if not self._hash_typed_passwords():
+                return
             try:
                 self.client.save_form(self._form_out(), self.current_file,
                                       host=self._host_of(self.current_file))
@@ -8616,7 +8676,7 @@ class NicoTerminal(App):
             cur = list(self.values.get("users") or [])
             if len(cur) > 1:
                 del cur[int(bid[7:])]
-                self.user_open = {0}
+                self.user_open = set()
                 await self._set_list("users", cur)
         elif bid == "sn-add":
             cur = self.values.get("snapper_configs") or []
@@ -8742,6 +8802,12 @@ class NicoTerminal(App):
             return
         if sid.startswith("us-haspw-"):
             self._user_field(int(sid[9:]), "_has_pw", event.value)
+            return
+        if sid.startswith("us-hash-"):
+            i = int(sid[8:])
+            for w in self.m("#fields").query(f"#us-initial_password-{i}"):
+                w.password = event.value        # users.js: plain text is shown
+            self._user_field(i, "_hash", event.value)
             return
         if sid.startswith("pkg-on-"):
             # preview.js togglePackage: off stays in the list, greyed
@@ -9620,6 +9686,8 @@ class NicoTerminal(App):
         (save.js _postCoForm). Changed outside meanwhile: askChangedOutside
         - reload takes the disk state and stops, overwrite writes. True
         when it is on disk."""
+        if not self._hash_typed_passwords():
+            return False
         form = self._form_out()
         path = self.current_file
         try:
@@ -9840,7 +9908,12 @@ class NicoTerminal(App):
         info = self._flake_hosts()
         if info.get("flake_mode"):
             if len(info["hosts"]) > 1:
-                host = await self._ask(HostPicker(info["hosts"]))
+                # admin.js runValidation: this machine first, as the rebuild
+                try:
+                    dh = self.client.request("GET", "/api/rebuild/default-host").get("default_host")
+                except ApiError:
+                    dh = None
+                host = await self._ask(HostPicker(info["hosts"], default=dh))
                 if host is None:
                     return
             elif len(info["hosts"]) == 1:

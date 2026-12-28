@@ -16,10 +16,16 @@ function _userCard(idx, user, isOnly) {
   const groups = escHtml(groupsArr.join(' '));
   const shell  = user.shell || 'bash';
   const extra  = escHtml(user.extra_nix || '');
-  const hasPw  = !!user.initial_password;
+  const hash   = user.hashed_password || '';
+  const hasPw  = !!(user.initial_password || hash);
+  // Store as hash (Martin, 2026-12-28): on for a hash and for a new user,
+  // off for a plain password in the file - shown as it is, NiCo changes
+  // nothing by itself. A hash cannot be shown: the field says "set".
+  const hashOn = !user.initial_password;
+  const both   = !!(hash && user.initial_password);
   const delTitle = isOnly ? escHtml(t('field.lastUser')) : escHtml(t('field.removeUser'));
 
-  return `<div class="extra-user-card" data-eu-idx="${idx}">
+  return `<div class="extra-user-card" data-eu-idx="${idx}" data-hash="${escHtml(hash)}"${both ? ' data-both="1"' : ''}>
     <div class="extra-user-header eu-toggle" data-eu-idx="${idx}">
       <span class="extra-user-label">${uname || t('field.newUser')}</span>
       <span class="eu-header-actions">
@@ -48,9 +54,21 @@ function _userCard(idx, user, isOnly) {
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </span>
       </label>
-      <input type="password" class="eu-password${hasPw ? '' : ' hidden'}" data-eu-idx="${idx}"
-             value="${pass}" autocomplete="new-password" style="margin-top:6px"
-             placeholder="${escHtml(t('field.userPassPlaceholder') || '')}">
+      <div class="eu-password-box${hasPw ? '' : ' hidden'}" data-eu-idx="${idx}">
+        <input type="${hashOn ? 'password' : 'text'}" class="eu-password" data-eu-idx="${idx}"
+               value="${hashOn ? '' : pass}" autocomplete="new-password" style="margin-top:6px"
+               placeholder="${escHtml(t(hash && hashOn ? 'field.userPassSet' : 'field.userPassPlaceholder'))}">
+        <label class="toggle-row" style="margin-top:6px">
+          <span>${escHtml(t('field.userPassHash'))}
+            <button type="button" class="info-tip" data-tip="field.userPassHashInfo" aria-label="${escHtml(t('info.label'))}">${niIcon('info')}</button>
+          </span>
+          <span class="toggle-wrap">
+            <input type="checkbox" class="eu-hash" data-eu-idx="${idx}"${hashOn ? ' checked' : ''}>
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </span>
+        </label>
+        <div class="hint eu-hash-off hidden" data-eu-idx="${idx}">${escHtml(t('field.userPassHashOff'))}</div>
+      </div>
 
       <label>${escHtml(t('field.uid'))}
         <span class="hint">${escHtml(t('field.uidHint'))}</span></label>
@@ -82,12 +100,9 @@ function renderAllUsers(users) {
   list.innerHTML = users.map((u, i) => _userCard(i, u, isOnly)).join('');
   updateSectionVisibility();
 
-  // First card starts expanded
-  const firstCard = list.querySelector('.extra-user-card');
-  if (firstCard) {
-    firstCard.querySelector('.extra-user-body')?.classList.add('open');
-    firstCard.querySelector('.eu-toggle')?.classList.add('open');
-  }
+  // Every card starts closed (Martin, 2026-12-28: with many users the open
+  // first one is in the way of finding the one sought). A card just added
+  // opens - ui.js, the name is typed next.
 
   // Collapse/expand toggle
   list.querySelectorAll('.eu-toggle').forEach(header => {
@@ -114,9 +129,30 @@ function renderAllUsers(users) {
   // Password toggle per Karte
   list.querySelectorAll('.eu-has-password').forEach(cb => {
     const idx   = cb.dataset.euIdx;
-    const pwInp = list.querySelector(`.eu-password[data-eu-idx="${idx}"]`);
+    const pwBox = list.querySelector(`.eu-password-box[data-eu-idx="${idx}"]`);
     cb.addEventListener('change', () => {
-      pwInp?.classList.toggle('hidden', !cb.checked);
+      pwBox?.classList.toggle('hidden', !cb.checked);
+      schedulePreviewUpdate();
+    });
+  });
+  // As hash: made when the password is entered, never at saving (a hash
+  // has a random salt - the file would change on every save).
+  list.querySelectorAll('.extra-user-card').forEach(card => {
+    const idx  = card.dataset.euIdx;
+    const pw   = card.querySelector(`.eu-password[data-eu-idx="${idx}"]`);
+    const sw   = card.querySelector(`.eu-hash[data-eu-idx="${idx}"]`);
+    const note = card.querySelector(`.eu-hash-off[data-eu-idx="${idx}"]`);
+    pw?.addEventListener('input', () => { delete card.dataset.both; });
+    pw?.addEventListener('change', () => { if (sw?.checked && pw.value) _hashCardPassword(card); });
+    sw?.addEventListener('change', () => {
+      delete card.dataset.both;
+      // Plain text is meant to be read: no dots without the hash (Martin).
+      if (pw) pw.type = sw.checked ? 'password' : 'text';
+      if (sw.checked && pw?.value) _hashCardPassword(card);
+      // Off with a hash and nothing typed: the hash stays until a new
+      // password is entered - it cannot be turned back into the password.
+      note?.classList.toggle('hidden', sw.checked || !card.dataset.hash || !!pw?.value);
+      if (sw.checked && card.dataset.hash && pw) pw.placeholder = t('field.userPassSet');
       schedulePreviewUpdate();
     });
   });
@@ -139,17 +175,72 @@ function renderAllUsers(users) {
   });
 }
 
+const _pendingHashes = new Set();
+
+/** Replace the typed password of `card` by its hash (POST /api/users/hash);
+ *  the field then says "set". On failure the typed text stays, nothing is
+ *  written as plain text in its place (getAllUsers), and a message says why. */
+function _hashCardPassword(card) {
+  const pw = card.querySelector('.eu-password');
+  const typed = pw?.value || '';
+  if (!typed) return Promise.resolve();
+  const job = csrfFetch('/api/users/hash', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: typed }) })
+    .then(r => r.json())
+    .then(d => {
+      if (!d?.hash) { showToast(tErr(d?.error) || t('toast.error'), 'error'); return; }
+      if (pw.value !== typed) return;          // typed on meanwhile: the next change hashes
+      card.dataset.hash = d.hash;
+      delete card.dataset.both;
+      pw.value = '';
+      pw.placeholder = t('field.userPassSet');
+      card.querySelector('.eu-hash-off')?.classList.add('hidden');
+      schedulePreviewUpdate();
+    })
+    .catch(() => showToast(t('toast.error'), 'error'))
+    .finally(() => _pendingHashes.delete(job));
+  _pendingHashes.add(job);
+  return job;
+}
+
+/** Before anything is written: hash what was typed but not yet hashed
+ *  (Ctrl+S while the cursor is still in the field - no change event yet). */
+async function flushPasswordHashes() {
+  document.querySelectorAll('#users-list .extra-user-card').forEach(card => {
+    const hasPw = card.querySelector('.eu-has-password')?.checked;
+    if (hasPw && card.querySelector('.eu-hash')?.checked && card.querySelector('.eu-password')?.value) {
+      _hashCardPassword(card);
+    }
+  });
+  await Promise.all([..._pendingHashes]);
+}
+
+function _cardPasswords(card, idx) {
+  const hasPw = card.querySelector(`.eu-has-password[data-eu-idx="${idx}"]`)?.checked;
+  if (!hasPw) return { initial_password: '', hashed_password: '' };
+  const typed = card.querySelector(`.eu-password[data-eu-idx="${idx}"]`)?.value || '';
+  const hash  = card.dataset.hash || '';
+  if (card.querySelector(`.eu-hash[data-eu-idx="${idx}"]`)?.checked) {
+    // Never the typed text: until its hash is there the old hash stays.
+    return { initial_password: '', hashed_password: hash };
+  }
+  // Plain text. Nothing typed: an existing hash stays (it cannot become the
+  // password again); a file with both keeps both until something changes.
+  if (!typed) return { initial_password: '', hashed_password: hash };
+  return { initial_password: typed, hashed_password: card.dataset.both ? hash : '' };
+}
+
 function getAllUsers() {
   const list = document.getElementById('users-list');
   if (!list) return [];
   return [...list.querySelectorAll('.extra-user-card')].map(card => {
     const idx = card.dataset.euIdx;
-    const hasPw = card.querySelector(`.eu-has-password[data-eu-idx="${idx}"]`)?.checked;
     const groupsRaw = card.querySelector(`.eu-groups[data-eu-idx="${idx}"]`)?.value?.trim() || '';
     return {
       username:         card.querySelector(`.eu-username[data-eu-idx="${idx}"]`)?.value?.trim()  || '',
       description:      card.querySelector(`.eu-description[data-eu-idx="${idx}"]`)?.value?.trim() || '',
-      initial_password: hasPw ? (card.querySelector(`.eu-password[data-eu-idx="${idx}"]`)?.value || '') : '',
+      ..._cardPasswords(card, idx),
       uid:              card.querySelector(`.eu-uid[data-eu-idx="${idx}"]`)?.value?.trim()        || '',
       // An emptied field means no groups, not the preset.
       groups:           groupsRaw ? groupsRaw.split(/\s+/) : [],

@@ -32,6 +32,10 @@ class Finding:
     params: "tuple | list" = ()      # positional params for {0},{1},… in the key
     detail_key: str = ""             # i18n key (validator.d.*) for `detail`
     detail_params: "tuple | list" = ()
+    # A list of names behind the finding (e.g. users): the message names the
+    # first few, more than FINDING_ITEMS_SHOWN come as a list to unfold
+    # (Martin, 2026-12-28: 34 single findings drowned everything else).
+    items: "tuple | list" = ()
     # Findings whose detail is pure data (a path, an exception, a list of file
     # names) carry no detail_key – there is nothing to translate in them.
 
@@ -50,6 +54,15 @@ class Rule:
     # when it reads only the config. Without the release it is skipped and
     # the run says so once, with a button (Martin, 2026-11-21).
     reads: str = ""
+
+
+FINDING_ITEMS_SHOWN = 5
+
+
+def _names_shown(items: list) -> str:
+    """The first FINDING_ITEMS_SHOWN names for the message, "…" for more."""
+    head = ", ".join(items[:FINDING_ITEMS_SHOWN])
+    return head + (", …" if len(items) > FINDING_ITEMS_SHOWN else "")
 
 
 from .hostread import HARDWARE as _RH, VALIDATOR as _RV, GENERATIONS as _RG  # noqa: E402
@@ -124,6 +137,17 @@ ALL_RULES: list[Rule] = [
          "Prüft ob jeder Benutzer, den der Rebuild neu anlegt, ein Passwort oder einen "
          "SSH-Schlüssel hat – ohne beides legt NixOS das Konto gesperrt an.",
          "error", host_local=True, reads=_RV),
+    Rule("user_plain_password",
+         "Passwort im Klartext",
+         "Meldet ein Passwort, das im Klartext in der Config steht (initialPassword, "
+         "password) – lesbar für jeden mit Zugriff auf die Config, im Nix-Store und im "
+         "Repository.",
+         "info"),
+    Rule("user_removed",
+         "Benutzer entfernt",
+         "Warnt, wenn der Rebuild einen Benutzer dieses Rechners entfernt, weil er in der "
+         "Config fehlt. Das Home-Verzeichnis bleibt, die Anmeldung nicht.",
+         "warning", host_local=True, reads=_RV),
     Rule("no_admin_user",
          "Admin vorhanden",
          "Prüft ob mindestens ein Benutzer in der Gruppe wheel ist – ohne sie darf "
@@ -410,7 +434,8 @@ def run_validation(
          "message": f.message, "detail": f.detail,
          "message_key": f.message_key, "params": [str(p) for p in f.params],
          "detail_key": f.detail_key,
-         "detail_params": [str(p) for p in f.detail_params]}
+         "detail_params": [str(p) for p in f.detail_params],
+         "items": [str(p) for p in f.items]}
         for f in findings
     ]
 
@@ -1399,6 +1424,138 @@ def _rule_user_no_password(nixos_dir: str, config: dict, is_flake: bool,
     return findings
 
 
+_PLAIN_PW_ATTRS = ("initialPassword", "password")
+
+
+def _rule_user_plain_password(nixos_dir: str, config: dict, is_flake: bool,
+                              host: str | None = None) -> list[Finding]:
+    """Report a password standing as plain text in the config (Martin,
+    2026-12-28). Every host's files: the text is readable wherever the
+    config is, whichever machine it builds. An empty one (the guest
+    account) is no secret and stays silent; a value that is not a plain
+    string (a variable, a file) says nothing about plain text.
+
+    Versioned config: the password also stays in the older checkpoints,
+    switching to a hash does not take it out of them - the detail says so.
+    """
+    from . import nix_parser as _np
+    versioned = (Path(nixos_dir) / ".git").exists()
+    findings = []
+    for nix_file in configfiles.nix_files(nixos_dir):
+        if ".git" in nix_file.parts:
+            continue
+        try:
+            content = configfiles.read_text(nix_file)
+        except OSError:
+            continue
+        rel = str(nix_file.relative_to(Path(nixos_dir)))
+        for a in _np.assignments(content):
+            p = a.path
+            if len(p) != 4 or p[:2] != ("users", "users") or p[3] not in _PLAIN_PW_ATTRS:
+                continue
+            m = re.fullmatch(r'\s*"((?:[^"\\$]|\\.|\$(?!\{))*)"\s*', _active_value(a.value_text))
+            if not m or not m.group(1):
+                continue
+            name = p[2].strip('"')
+            findings.append(Finding(
+                rule_id="user_plain_password",
+                severity="info",
+                message=f'Das Passwort von "{name}" ({rel} Zeile {a.line}) steht im '
+                        f"Klartext in der Config.",
+                message_key="validator.f.user_plain_password",
+                params=[name, rel, a.line],
+                detail="Jeder mit Zugriff auf die Config kann es lesen, auch im "
+                       "Nix-Store dieses Rechners. Im Panel unter Benutzer „Als Hash "
+                       "speichern“ einschalten und das Passwort neu eingeben.",
+                detail_key=("validator.d.user_plain_password_git" if versioned
+                            else "validator.d.user_plain_password"),
+                detail_params=[name],
+            ))
+    return findings
+
+
+def _declarative_users_here() -> set:
+    """The users NixOS created from a config on this machine
+    (/var/lib/nixos/declarative-users, update-users-groups.pl). The next
+    rebuild removes those of them the new config no longer declares."""
+    try:
+        return set(Path("/var/lib/nixos/declarative-users").read_text(  # outside-config
+            encoding="utf-8").split())
+    except OSError:
+        return set()
+
+
+def _declared_user_names(nixos_dir: str, host: str | None) -> tuple[set, bool]:
+    """Every users.users.<name> of the files that build `host` (strict, as
+    the rules reading this machine), guest included; and whether a name is
+    only known to Nix (`users.users.${username}`)."""
+    from . import nix_parser as _np
+    names: set = set()
+    templated = False
+    for _nix_file, _rel, content in _scoped_nix_files(nixos_dir, host, strict=True):
+        for a in _np.assignments(content):
+            p = a.path
+            if len(p) >= 3 and p[0] == "users" and p[1] == "users":
+                name = p[2].strip('"')
+                if "${" in name or not name:
+                    templated = True
+                else:
+                    names.add(name)
+    return names, templated
+
+
+def _rule_user_removed(nixos_dir: str, config: dict, is_flake: bool,
+                       host: str | None = None) -> list[Finding]:
+    """Warn about users of this machine the rebuild removes (Martin,
+    2026-12-28: a config imported and built, and a user of the machine was
+    gone - no_admin_user is silent as long as one admin is left).
+
+    NixOS (update-users-groups.pl) removes a user missing from the new
+    config when it was created from a config before (declarative-users) or
+    when users.mutableUsers = false - then even one made with useradd. The
+    home directory stays, and the uid is remembered (uid-map): declared
+    again under the same name, the user owns it again. So a warning, not an
+    error (Martin).
+
+    Silent when the config cannot be judged: no user found for this host,
+    or a user name only Nix knows (`${username}`) - every real user would
+    look missing.
+    """
+    this_host = running_host()
+    if host and this_host and host != this_host:
+        return [_other_host_finding("user_removed", host, this_host)]
+    declared, templated = _declared_user_names(nixos_dir, host or this_host)
+    if not declared or templated:
+        return []
+    immutable = _mutable_users_off(nixos_dir)
+    before = _declarative_users_here()
+    # Normal accounts only, the range NixOS gives them (update-users-groups.pl
+    # allocUid: 1000-29999). System users come and go with their services,
+    # and the build users nixbld1… (30001 and up) are declared by NixOS
+    # itself, never in the config - counted from 1000 to 65533 they made 32
+    # false findings on Martin's desktop (2026-12-28).
+    gone = sorted(name for name, uid in _system_uids().items()
+                  if 1000 <= uid < 30000 and name not in declared
+                  and (immutable or name in before))
+    if not gone:
+        return []
+    # One finding for all of them (Martin, 2026-12-28).
+    return [Finding(
+        rule_id="user_removed",
+        severity="warning",
+        message=f"Der Rebuild entfernt {len(gone)} Benutzer, die nicht in der Config "
+                f"stehen: {_names_shown(gone)}",
+        message_key="validator.f.user_removed", params=[len(gone), _names_shown(gone)],
+        detail="Sie können sich danach nicht mehr anmelden. Die Home-Verzeichnisse "
+               "bleiben; wird ein Benutzer unter demselben Namen wieder angelegt, "
+               "gehört es ihm wieder.",
+        detail_key=("validator.d.user_removed_immutable"
+                    if immutable and any(n not in before for n in gone)
+                    else "validator.d.user_removed"),
+        items=gone,
+    )]
+
+
 _RE_WHEEL_MEMBERS = re.compile(r'\[\s*"[^"]+"')
 
 
@@ -1977,7 +2134,7 @@ _FIELD_SECTION: dict[str, str] = {
     "pipewire": "AUDI", "pipewire_32bit": "AUDI",
     # Benutzer
     "username": "USER", "user_description": "USER",
-    "user_initial_password": "USER", "user_uid": "USER",
+    "user_initial_password": "USER", "user_initial_hashed_password": "USER", "user_uid": "USER",
     "user_groups": "USER", "user_groups_extra": "USER",
     "user_shell": "USER", "user_extra_nix": "USER",
     # Programme
@@ -4238,6 +4395,8 @@ _RULE_FNS: dict[str, object] = {
     "user_name_valid":       _rule_user_name_valid,
     "user_extra_conflict":   _rule_user_extra_conflict,
     "user_no_password":      _rule_user_no_password,
+    "user_plain_password":   _rule_user_plain_password,
+    "user_removed":          _rule_user_removed,
     "no_admin_user":         _rule_no_admin_user,
     "user_uid_duplicate":    _rule_user_uid_duplicate,
     "user_uid_system":       _rule_user_uid_system,

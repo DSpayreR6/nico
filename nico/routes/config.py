@@ -209,6 +209,22 @@ def register(app, ctx):
         skip = request.args.get("file") or None
         return jsonify(_val.gnome_indicator_flags(nixos_dir, host, skip))
 
+    @app.route("/api/users/hash", methods=["POST"])
+    def hash_user_password():
+        """The yescrypt hash of a typed initial password (userpass.py). Made
+        once when the password is entered; the form keeps only the hash.
+        Nothing is stored or logged here."""
+        if err := _check_csrf(): return err
+        from .. import userpass
+        body = request.get_json(silent=True) or {}
+        password = body.get("password")
+        if not isinstance(password, str) or not password:
+            return jsonify({"error": userpass.ERR_HASH}), 400
+        try:
+            return jsonify({"hash": userpass.hash_password(password)})
+        except userpass.PasswordHashError as e:
+            return jsonify({"error": str(e)}), 500
+
     @app.route("/api/app/settings", methods=["GET"])
     def get_app_settings():
         """Return current app settings (language, theme, config path)."""

@@ -294,6 +294,7 @@ EMPTY_FORM = {
     "user_groups": ['networkmanager'],
     "user_groups_extra": '',
     "user_initial_password": '',
+    "user_initial_hashed_password": '',
     "user_shell": 'bash',
     "user_uid": '',
     "username": '',
@@ -350,6 +351,7 @@ DEFAULT_NIXOS_CONFIG = {
     "username":              "",
     "user_description":      "",
     "user_initial_password": "",
+    "user_initial_hashed_password": "",
     "user_uid":              "",
     # wheel is never preset – it has to be chosen (revision 2026-11-18,
     # finding 14); the Validator reports a config without any admin.
