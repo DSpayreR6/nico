@@ -72,7 +72,11 @@ function _settingValue(el) {
 }
 
 function _setSettingValue(el, value) {
-  if (el.type === 'checkbox') el.checked = !!value;
+  // On only for a stored true - the rule of the server (hostread.allowed:
+  // `is True`). With `!!value` a switch showed on while the release asked
+  // again (laptop 2026-12-28, Martin); now a wrong value shows off and
+  // switching it on repairs it.
+  if (el.type === 'checkbox') el.checked = value === true;
   else if (el.tagName === 'SELECT') {
     // A saved value without an option (e.g. theme "auto") keeps the first.
     if ([...el.options].some(o => o.value === value)) el.value = value;

@@ -12,6 +12,7 @@
 
 - A second start found a running NiCo only on port 8421: with NiCo on another port, a second NiCo was started
 - F1 in text mode no longer stays silent: it asks for the release, tells why the option list failed (and tries again on the next F1), or that it is being built
+- A switch in the settings could show on while NiCo still asked for that release (e.g. *Update NiCo*): the switch now shows on only for a stored on, the same rule NiCo checks
 
 ## 0.36.0 (2026-12-27)
 
