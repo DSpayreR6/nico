@@ -184,10 +184,12 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     const hint = await csrfFetch('/api/rebuild/safe-suggest').then(r => r.json()).catch(() => null);
     if (hint && Number.isInteger(hint.jobs) && Number.isInteger(hint.cores)) safeHint = hint;
     safeHint.fetched = true;
+    // No release to read this machine: the fallback, with the button that asks.
+    safeHint.readOff = hint?.error === 'ERR_HOST_READ_OFF';
   };
   const _safeHintText = () => safeHint.measured
     ? t('rebuild.safeHint', safeHint.jobs, safeHint.cores, Math.round(safeHint.available / 1024 ** 3))
-    : t('rebuild.safeHintFallback', safeHint.jobs, safeHint.cores);
+    : t(safeHint.readOff ? 'rebuild.safeHintOff' : 'rebuild.safeHintFallback', safeHint.jobs, safeHint.cores);
   let storedJobs  = null;
   let storedCores = null;
   let configDir = '';
@@ -202,9 +204,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
     if (Array.isArray(inp?.inputs)) flakeInputs = inp.inputs.filter(n => typeof n === 'string');
     if (inp?.modified && typeof inp.modified === 'object') inputModified = inp.modified;
     moreOpen           = !!app.rebuild_more_open;
-    // The suggestion reads /proc/meminfo – only once the safe rebuild is
-    // chosen, which is the user's consent (Martin, 2026-11-21); the line
-    // under it says so. Off, it is fetched when the switch goes on.
+    // The suggestion is fetched once the safe rebuild is chosen; the server
+    // measures only with the release read_host_hardware (2026-12-29).
     if (app.rebuild_safe) await _fetchSafeHint();
     if (Number.isInteger(app.rebuild_safe_jobs))  storedJobs  = app.rebuild_safe_jobs;
     if (Number.isInteger(app.rebuild_safe_cores)) storedCores = app.rebuild_safe_cores;
@@ -318,7 +319,8 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
                    placeholder="${safeHint.cores}" value="${storedCores ?? ''}" style="${numStyle}">
           </div>
           <div id="_rbo-safe-hint" class="hint" style="margin:0;padding-left:2px">${escHtml(_safeHintText())}</div>
-          <div class="hint" style="margin:2px 0 0;padding-left:2px">${escHtml(t('rebuild.safeReadsMem'))}</div>
+          <button type="button" id="_rbo-safe-measure" class="btn-surface btn-small"
+                  style="margin:6px 0 0;display:${safeHint.readOff ? '' : 'none'}">${escHtml(t('rebuild.safeMeasure'))}</button>
         </div>
         <label class="toggle-row" style="margin:0 0 10px;cursor:pointer">
           <span>${t('rebuild.optVerbose')}</span>
@@ -451,14 +453,24 @@ async function _showRebuildOptions(hostInfo, { hostname = '', mode = 'switch' } 
       safeOptsEl.style.display = safeToggle.checked ? 'block' : 'none';
       safeLineEl.style.display = safeToggle.checked ? 'block' : 'none';
       safeRowEl.style.marginBottom = safeToggle.checked ? '2px' : '10px';
-      if (safeToggle.checked && !safeHint.fetched) {
-        await _fetchSafeHint();
-        safeJobsEl.placeholder  = safeHint.jobs;
-        safeCoresEl.placeholder = safeHint.cores;
-        safeJobsEl.max = safeCoresEl.max = safeHint.cpus;
-        overlay.querySelector('#_rbo-safe-hint').textContent = _safeHintText();
-      }
+      if (safeToggle.checked && !safeHint.fetched) await applySafeHint();
       updateCmd();
+    });
+    // The suggestion measures only with the release "hardware and system
+    // values" (Martin, 2026-12-29); without it the fallback and a button
+    // that asks - nothing opens by itself.
+    const safeMeasureBtn = overlay.querySelector('#_rbo-safe-measure');
+    async function applySafeHint() {
+      await _fetchSafeHint();
+      safeJobsEl.placeholder  = safeHint.jobs;
+      safeCoresEl.placeholder = safeHint.cores;
+      safeJobsEl.max = safeCoresEl.max = safeHint.cpus;
+      overlay.querySelector('#_rbo-safe-hint').textContent = _safeHintText();
+      safeMeasureBtn.style.display = safeHint.readOff ? '' : 'none';
+      updateCmd();
+    }
+    safeMeasureBtn.addEventListener('click', async () => {
+      if (await askHostRead('read_host_hardware', t('rebuild.safeAskRead'))) await applySafeHint();
     });
     for (const el of [safeJobsEl, safeCoresEl]) {
       el.addEventListener('input', updateCmd);
@@ -813,6 +825,74 @@ async function _gitCapabilities() {
   }
 }
 
+// ── Load bars of the rebuild monitor (Martin, 2026-12-29) ───────────────────
+// CPU, memory and swap of this machine next to the phases, like an
+// equalizer: the bar shows the value now, a line holds the highest value of
+// this rebuild. At the end the bars drop to zero and the lines stay, with
+// "max. N %" below. Nothing is stored; a reload starts the lines anew.
+// Behind the release read_host_hardware; without it only a button that asks.
+const _rebuildLoad = (() => {
+  const KINDS = ['cpu', 'ram', 'swap'];
+  let timer = null, running = false, peaks = {}, zram = false;
+  // CPU at 100 % is normal while building, so only memory turns yellow/red.
+  const level = (kind, v) => (kind === 'cpu' || v == null) ? ''
+                             : v >= 95 ? 'crit' : v >= 80 ? 'warn' : '';
+  const col = k => document.querySelector(`#rebuild-load .rload-col[data-kind="${k}"]`);
+  const show = bars => {
+    document.getElementById('rebuild-load-bars')?.classList.toggle('hidden', !bars);
+    document.getElementById('rebuild-load-ask')?.classList.toggle('hidden', bars);
+  };
+  function render(vals, done) {
+    for (const k of KINDS) {
+      const c = col(k);
+      if (!c) continue;
+      const v = done ? null : vals?.[k];
+      const p = peaks[k];
+      const fill = c.querySelector('.rload-fill');
+      const peak = c.querySelector('.rload-peak');
+      fill.style.height = `${v ?? 0}%`;
+      fill.dataset.level = level(k, v);
+      peak.classList.toggle('hidden', p == null);
+      peak.style.bottom = `calc(${p ?? 0}% - 1px)`;
+      peak.dataset.level = level(k, p);
+      c.querySelector('.rload-val').textContent = done
+        ? (p == null ? '–' : t('rebuild.loadMax', p))
+        : (v == null ? '–' : t('rebuild.loadPct', v));
+    }
+    const sw = col('swap')?.querySelector('.rload-label');
+    if (sw) sw.textContent = t(zram ? 'rebuild.loadZram' : 'rebuild.loadSwap');
+  }
+  const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
+  async function tick() {
+    const r = await csrfFetch('/api/rebuild/load').catch(() => null);
+    if (!running || !r) return;
+    if (r.status === 403) { stopTimer(); show(false); return; }
+    const d = await r.json().catch(() => null);
+    if (!running || !d) return;
+    show(true);
+    zram = !!d.zram;
+    for (const k of KINDS)
+      if (Number.isInteger(d[k])) peaks[k] = Math.max(peaks[k] ?? 0, d[k]);
+    render(d, false);
+  }
+  function poll() {
+    stopTimer();
+    tick();
+    // The CPU share needs two readings: the second follows soon.
+    setTimeout(() => { if (running) tick(); }, 600);
+    timer = setInterval(tick, 2000);
+  }
+  document.getElementById('rebuild-load-ask')?.addEventListener('click', async () => {
+    if (!await askHostRead('read_host_hardware', t('rebuild.loadAskRead'))) return;
+    show(true);
+    if (running) poll(); else render(null, true);
+  });
+  return {
+    start() { running = true; peaks = {}; zram = false; render(null, false); poll(); },
+    finish() { running = false; stopTimer(); render(null, true); },
+  };
+})();
+
 function attachRebuildMonitor(fromIndex = 0) {
   const overlay      = document.getElementById('rebuild-overlay');
   const logEl        = document.getElementById('rebuild-log');
@@ -918,6 +998,7 @@ function attachRebuildMonitor(fromIndex = 0) {
   // Reset state
   _resetMonitor();
   overlay.classList.remove('hidden');
+  _rebuildLoad.start();
 
   // The same monitor runs the NiCo update; its title names that function
   // (Martin, 2026-12-15: "NixOS-Rebuild" above an update misleads). The
@@ -1214,6 +1295,7 @@ function attachRebuildMonitor(fromIndex = 0) {
   // `success` is true, false or 'warning' (built and active, see above).
   function _finishMonitor(success, message) {
     isRunning = false;
+    _rebuildLoad.finish();
     poweroffRow.classList.add('hidden');
     _stopSpinner();
     counterEl.textContent     = '';

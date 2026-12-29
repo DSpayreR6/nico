@@ -1846,6 +1846,7 @@
         </span>
       </label>
       <div id="rebuild-monitor" class="rebuild-monitor">
+        <div class="rebuild-monitor-row">
         <div class="rebuild-phases">
           <div id="rph-analysing" class="rebuild-phase-col" data-phase="analysing">
             <span class="rph-dot"></span>
@@ -1876,6 +1877,31 @@
             <span class="rph-dot"></span>
             <span class="rph-label">Activating</span>
           </div>
+        </div>
+        <!-- Load of this machine next to the phases, like an equalizer
+             (Martin, 2026-12-29): a bar per value and a line that holds the
+             highest value of this rebuild. Behind the release "hardware and
+             system values"; without it only the button that asks. -->
+        <div id="rebuild-load" class="rebuild-load">
+          <div id="rebuild-load-bars" class="rload-bars hidden">
+            <div class="rload-col" data-kind="cpu">
+              <span class="rload-val"></span>
+              <div class="rload-track"><div class="rload-fill"></div><div class="rload-peak hidden"></div></div>
+              <span class="rload-label" data-i18n="rebuild.loadCpu">CPU</span>
+            </div>
+            <div class="rload-col" data-kind="ram">
+              <span class="rload-val"></span>
+              <div class="rload-track"><div class="rload-fill"></div><div class="rload-peak hidden"></div></div>
+              <span class="rload-label" data-i18n="rebuild.loadRam">RAM</span>
+            </div>
+            <div class="rload-col" data-kind="swap">
+              <span class="rload-val"></span>
+              <div class="rload-track"><div class="rload-fill"></div><div class="rload-peak hidden"></div></div>
+              <span class="rload-label" data-i18n="rebuild.loadSwap">Swap</span>
+            </div>
+          </div>
+          <button type="button" id="rebuild-load-ask" class="btn-surface btn-small hidden" data-i18n="rebuild.loadShow">__TODO__</button>
+        </div>
         </div>
       </div>
       <div class="confirm-buttons" style="margin-top:16px">

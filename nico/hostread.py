@@ -19,7 +19,11 @@ function needs it and all of them in the settings:
                /proc/swaps, /proc/self/mounts, findmnt
   HARDWARE     /etc/nixos/hardware-configuration.nix, /dev/disk/by-*, lsblk,
                the search in /etc/nixos, /run/current-system,
-               /nix/var/nix/profiles
+               /nix/var/nix/profiles; "hardware and system values" since
+               2026-12-29 (Martin): also /proc/meminfo for the suggestion of
+               the safe rebuild (until then the choice of the safe rebuild
+               counted as consent) and /proc/stat, /proc/meminfo,
+               /proc/swaps for the load bars of the rebuild monitor
   GENERATIONS  the generation list, /run/current-system, /run/booted-system,
                /nix/var/nix/profiles/system
   PROFILE      `nix profile list` - the programs this user installed, read
@@ -38,8 +42,7 @@ function needs it and all of them in the settings:
                when the text mode or the brick editor first opens.
 
 Not behind a switch, because the user's own click is the consent: the import
-from /etc/nixos, creating the /etc/nixos symlink, and /proc/meminfo, read only
-once the safe rebuild is chosen.
+from /etc/nixos and creating the /etc/nixos symlink.
 
 "Allow once" (Martin, 2026-11-26): where a function needs a release that is
 off, the user may allow it once instead of always. The interface then sends

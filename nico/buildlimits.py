@@ -14,12 +14,18 @@ request the package may ignore. The suggestion therefore keeps jobs at 1 –
 two large packages at once are what brings a machine down – and holds back
 a reserve for the desktop before it divides.
 
-Reads /proc/meminfo, which is the documented exception in vorgaben.txt
-(read-only state of this machine). No web context needed.
+Reads /proc/meminfo only with the release "hardware and system values"
+(hostread.HARDWARE, Martin 2026-12-29; until then the choice of the safe
+rebuild counted as consent). The routes check the switch and pass
+`measure=`. No web context needed.
+
+`load()` is the live view of the rebuild monitor (CPU, memory, swap),
+behind the same switch: /proc/stat, /proc/meminfo, /proc/swaps.
 """
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 
 GIB = 1024 ** 3
@@ -34,6 +40,8 @@ RESERVE_FLOOR = 2 * GIB
 FALLBACK_CORES = 4
 
 MEMINFO = Path("/proc/meminfo")
+STAT    = Path("/proc/stat")
+SWAPS   = Path("/proc/swaps")
 
 
 def cpu_count() -> int:
@@ -112,19 +120,108 @@ def clean(value, cpus: int | None = None) -> int | None:
     return value
 
 
-def resolve(jobs=None, cores=None, settings: dict | None = None) -> tuple[int, int]:
+def resolve(jobs=None, cores=None, settings: dict | None = None,
+            *, measure: bool = True) -> tuple[int, int]:
     """The limits a safe rebuild runs with: (jobs, cores).
 
     Order per value: the one passed in, then the one stored in the app
     settings, then the suggestion. Anything that is not a whole number
-    within 1..cpus counts as not given.
+    within 1..cpus counts as not given. `measure=False` (no release to read
+    this machine): the fallback instead of the suggestion.
     """
     settings = settings or {}
     cpus = cpu_count()
     jobs  = clean(jobs, cpus)  or clean(settings.get("rebuild_safe_jobs"), cpus)
     cores = clean(cores, cpus) or clean(settings.get("rebuild_safe_cores"), cpus)
     if jobs is None or cores is None:
-        hint = suggest(cpus=cpus)
+        hint = suggest(cpus=cpus, measure=measure)
         jobs  = jobs  or hint["jobs"]
         cores = cores or hint["cores"]
     return jobs, cores
+
+
+# ── Live load for the rebuild monitor ─────────────────────────────────────
+
+def _read_cpu_times(path: Path = STAT) -> tuple[int, int] | None:
+    """(busy, total) jiffies of all CPUs together, or None when unreadable.
+    Idle and iowait count as not busy."""
+    try:
+        first = Path(path).read_text(encoding="ascii", errors="replace").split("\n", 1)[0]  # outside-config
+    except OSError:
+        return None
+    parts = first.split()
+    if len(parts) < 5 or parts[0] != "cpu":
+        return None
+    try:
+        nums = [int(x) for x in parts[1:9]]     # user … steal; guest is counted in user
+    except ValueError:
+        return None
+    idle = nums[3] + (nums[4] if len(nums) > 4 else 0)
+    total = sum(nums)
+    return total - idle, total
+
+
+def _read_mem_swap(path: Path = MEMINFO) -> dict | None:
+    """MemTotal, MemAvailable, SwapTotal, SwapFree in bytes, or None."""
+    try:
+        raw = Path(path).read_text(encoding="ascii", errors="replace")  # outside-config
+    except OSError:
+        return None
+    want = ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree")
+    found = {}
+    for line in raw.splitlines():
+        key, _, rest = line.partition(":")
+        if key in want:
+            parts = rest.split()
+            if parts and parts[0].isdigit():
+                found[key] = int(parts[0]) * 1024
+    if "MemTotal" not in found or "MemAvailable" not in found:
+        return None
+    return found
+
+
+def _swap_is_zram(path: Path = SWAPS) -> bool:
+    """True when every active swap device is zram - swap then lives
+    compressed in RAM. Mixed or unreadable: False."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[1:]  # outside-config
+    except OSError:
+        return False
+    names = [ln.split()[0] for ln in lines if ln.strip()]
+    return bool(names) and all(n.startswith("/dev/zram") for n in names)
+
+
+_cpu_last: tuple[int, int] | None = None
+_cpu_lock = threading.Lock()
+
+
+def _pct(part: float, whole: float) -> int:
+    return max(0, min(100, round(100 * part / whole))) if whole > 0 else 0
+
+
+def load(stat: Path = STAT, meminfo: Path = MEMINFO, swaps: Path = SWAPS) -> dict:
+    """Current load of this machine: cpu, ram and swap in percent.
+
+    cpu is the share since the previous call (the first call has nothing to
+    compare with and returns None); ram is MemTotal - MemAvailable; swap is
+    None when the machine has none. The caller checks the release
+    (hostread.HARDWARE).
+    """
+    global _cpu_last
+    cpu = None
+    times = _read_cpu_times(stat)
+    if times is not None:
+        with _cpu_lock:
+            last, _cpu_last = _cpu_last, times
+        if last is not None and times[1] > last[1]:
+            cpu = _pct(times[0] - last[0], times[1] - last[1])
+    mem = _read_mem_swap(meminfo) or {}
+    ram = None
+    if "MemTotal" in mem:
+        ram = _pct(mem["MemTotal"] - mem["MemAvailable"], mem["MemTotal"])
+    swap = None
+    if mem.get("SwapTotal"):
+        swap = _pct(mem["SwapTotal"] - mem.get("SwapFree", mem["SwapTotal"]),
+                    mem["SwapTotal"])
+    return {"cpu": cpu, "ram": ram, "swap": swap,
+            "zram": swap is not None and _swap_is_zram(swaps)}

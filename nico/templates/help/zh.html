@@ -171,13 +171,16 @@
         <div class="subchapter" id="k3-4">
           <h3><span class="sub-num">3.4</span><span>读取本机</span></h3>
           <p>默认只读取配置目录。需要读取本机的功能可在<strong>设置 → NiCo → 读取此计算机</strong> 中逐项授权，也可在功能所在处直接授权：<strong>仅本次允许</strong> 在重新加载页面前有效，<strong>始终允许</strong> 会被保存。访问为只读，数据留在本机，随时可在设置中撤销授权。</p>
+          <p>共有六个开关，默认全部关闭。下面逐一说明 NiCo 读取什么、用于什么，以及未授权时缺少什么。</p>
           <ul class="help-list">
-            <li><strong>Validator</strong>检查用户和组（<code>/etc/passwd</code>、<code>/etc/group</code>、<code>/var/lib/nixos/declarative-users</code>）、当前 NixOS 版本、安装日期、交换空间、文件系统，以及配置使用的 nixpkgs（Nix 存储或 channel，用于检查已移除的选项）。未授权时仍会执行其余检查，并一次列出跳过的项目，包括账户锁定检查。</li>
-            <li><strong>硬件</strong>读取 <code>/etc/nixos/hardware-configuration.nix</code> 和驱动器信息。未授权时不检查硬件或搜索硬件文件，但仍可手动输入路径。</li>
-            <li><strong>Generations：</strong>此计算机的 generation 列表——用于时间机器的“系统”一侧。</li>
-            <li><strong>选项建议：</strong>为文本模式和 Nix-Brick 编辑器中的信息窗口和建议，离线读取 Nix 存储中的 nixpkgs 和配置的其他来源（3.6）。首次打开其中任一编辑器时仅询问一次。未授权时不显示选项信息和建议。</li>
+            <li><strong>Validator</strong> – <em>读取：</em> 用户和组（<code>/etc/passwd</code>、<code>/etc/group</code>、<code>/var/lib/nixos/declarative-users</code>）、正在运行的 NixOS 版本（<code>/run/current-system/nixos-version</code>、<code>/etc/os-release</code>）、<code>/etc/machine-id</code> 等安装标记、交换空间和文件系统（<code>/proc/swaps</code>、<code>/proc/self/mounts</code>、<code>findmnt</code>）、符号链接 <code>/etc/nixos</code> 的目标（只看它指向哪里），以及 Nix 存储中配置的 nixpkgs 或本机的 channel。 <em>用途：</em> “账户被锁定”“uid/gid 已占用”“用户已删除”、stateVersion、btrfs 交换、/etc/nixos 符号链接和“已移除的 NixOS 选项”等检查。 <em>未授权时：</em> Validator 检查其余所有内容，并提示一次哪些检查被跳过——其中包括对账户被锁定的警告。</li>
+            <li><strong>硬件和系统数值</strong> – <em>读取：</em> <code>/etc/nixos/hardware-configuration.nix</code>、磁盘（<code>/dev/disk</code>、<code>lsblk</code>）、在 <code>/etc/nixos</code>、<code>/run/current-system</code> 和 <code>/nix/var/nix/profiles</code> 中搜索；系统数值包括内存（<code>/proc/meminfo</code>）、CPU 负载（<code>/proc/stat</code>）和交换空间（<code>/proc/swaps</code>）。 <em>用途：</em> 硬件比对、搜索硬件文件、安全 rebuild 的建议值，以及 rebuild 监视器中的 CPU、RAM 和交换条。 <em>未授权时：</em> 没有硬件比对和搜索，但仍可输入路径。安全 rebuild 使用默认值 1 × 4，旁边显示 <strong>为此计算机计算</strong>。监视器中显示 <strong>显示 RAM/CPU</strong>，而不是条形图。</li>
+            <li><strong>Generations</strong> – <em>读取：</em> generation 列表（<code>/run/current-system</code>、<code>/run/booted-system</code>、<code>/nix/var/nix/profiles/system</code>）。 <em>用途：</em> 时间机器的系统页、rebuild 后的摘要，以及关于未自动清理的旧 generation 的 Validator 规则。 <em>未授权时：</em> 系统页保持为空并提供授权，该规则被跳过。</li>
+            <li><strong>已安装的程序</strong> – <em>读取：</em> <code>nix profile list</code>——只读取正在运行的 NiCo 所属的条目，并且只在点击时读取。 <em>用途：</em> 帮助菜单中的“更新 NiCo”。 <em>未授权时：</em> NiCo 会在点击时询问。</li>
+            <li><strong>选项建议</strong> – <em>读取：</em> Nix 存储中配置的 nixpkgs 及其其他来源，用 <code>nix eval</code> 离线求值。列表只保存在内存中。 <em>用途：</em> 文本模式和 Nix-Brick 编辑器中的信息窗口和建议（第 3.6 节）。首次打开其中一个编辑器时，NiCo 会询问一次“是”或“否”。 <em>未授权时：</em> 那里没有信息，也没有建议。</li>
+            <li><strong>channel 列表</strong> – <em>读取：</em> 来自 <code>nix-channels.s3.amazonaws.com</code> 的 nixpkgs channel 公共列表。这不是本机，而是互联网，所以该开关位于“从互联网加载”下。不会发送你的任何数据。 <em>用途：</em> flake 面板中的 channel 选择。 <em>未授权时：</em> NiCo 使用内置列表。</li>
           </ul>
-          <p>仅在选择安全 rebuild 时才会读取可用内存以估算参数，对话框下方会说明这一点。</p>
+          <p>以下操作没有开关，因为你的点击就是授权：从 <code>/etc/nixos</code> 导入（NiCo 只在“在 /etc/nixos 中查看”之后才会查看那里）、将 <code>/etc/nixos</code> 创建为指向配置的符号链接，以及管理中的“移动 config”（写入你选择的位置）。</p>
         </div>
 
         <div class="subchapter" id="k3-5">

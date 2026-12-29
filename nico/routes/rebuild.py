@@ -1195,8 +1195,23 @@ def register(app, ctx):
 
     @app.route("/api/rebuild/safe-suggest")
     def rebuild_safe_suggest():
-        """Suggested --max-jobs/--cores for the safe rebuild on this machine."""
+        """Suggested --max-jobs/--cores for the safe rebuild on this machine.
+
+        Measured only with the release hostread.HARDWARE (always or once,
+        Martin 2026-12-29); without it the fallback, marked with the error
+        code so the dialog can offer the release."""
+        if not hostread.allowed(hostread.HARDWARE):
+            return jsonify({**buildlimits.suggest(measure=False),
+                            "error": hostread.ERR_OFF, "kind": hostread.HARDWARE})
         return jsonify(buildlimits.suggest())
+
+    @app.route("/api/rebuild/load")
+    def rebuild_load():
+        """CPU, memory and swap of this machine in percent, for the bars of
+        the rebuild monitor. Only with the release hostread.HARDWARE."""
+        if not hostread.allowed(hostread.HARDWARE):
+            return jsonify({"error": hostread.ERR_OFF, "kind": hostread.HARDWARE}), 403
+        return jsonify(buildlimits.load())
 
     @app.route("/api/rebuild/open-terminal", methods=["POST"])
     def rebuild_open_terminal():
@@ -1280,7 +1295,8 @@ def register(app, ctx):
 
         if safe_mode:
             jobs, cores = buildlimits.resolve(body.get("safe_jobs"), body.get("safe_cores"),
-                                              config_manager.get_app_settings())
+                                              config_manager.get_app_settings(),
+                                              measure=hostread.allowed(hostread.HARDWARE))
             rebuild_cmd += f" --max-jobs {jobs} --cores {cores}"
 
         # Staged here, through the same routine as the monitor: the script
@@ -1510,7 +1526,8 @@ def register(app, ctx):
         app_settings        = config_manager.get_app_settings()
         if safe_mode:
             jobs, cores = buildlimits.resolve(payload.get('safe_jobs'),
-                                              payload.get('safe_cores'), app_settings)
+                                              payload.get('safe_cores'), app_settings,
+                                              measure=hostread.allowed(hostread.HARDWARE))
             cmd += ["--max-jobs", str(jobs), "--cores", str(cores)]
 
         # Detail messages: what the dialog sent, else the remembered choice.

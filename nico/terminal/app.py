@@ -1163,12 +1163,23 @@ class RebuildOptions(ModalScreen[dict | None]):
         if isinstance(h.get("jobs"), int) and isinstance(h.get("cores"), int):
             self.safe_hint = h
         self.safe_hint["fetched"] = True
+        # rebuild.js: no release to read this machine - fallback and a button.
+        self.safe_hint["read_off"] = h.get("error") == "ERR_HOST_READ_OFF"
 
     def _hint_text(self) -> str:
         h = self.safe_hint
         if h.get("measured"):
             return tr("rebuild.safeHint", h["jobs"], h["cores"], round(h.get("available", 0) / 1024 ** 3))
-        return tr("rebuild.safeHintFallback", h["jobs"], h["cores"])
+        return tr("rebuild.safeHintOff" if h.get("read_off") else "rebuild.safeHintFallback",
+                  h["jobs"], h["cores"])
+
+    def _apply_hint(self) -> None:
+        self._fetch_hint()
+        self.query_one("#rbo-jobs", Input).placeholder = str(self.safe_hint["jobs"])
+        self.query_one("#rbo-cores", Input).placeholder = str(self.safe_hint["cores"])
+        self.query_one("#rbo-safe-hint", Static).update(self._hint_text())
+        self.query_one("#rbo-measure", Button).display = bool(self.safe_hint.get("read_off"))
+        self._sync()
 
     def _age(self, name: str) -> str:
         ts = self.modified.get(name)
@@ -1226,7 +1237,9 @@ class RebuildOptions(ModalScreen[dict | None]):
                                         placeholder=str(self.safe_hint["cores"]), id="rbo-cores",
                                         type="integer")
                         yield Static(self._hint_text(), id="rbo-safe-hint", classes="hint")
-                        yield Static(T["rebuild.safeReadsMem"], classes="hint")
+                        measure = Button(T["rebuild.safeMeasure"], id="rbo-measure", classes="small")
+                        measure.display = bool(self.safe_hint.get("read_off"))
+                        yield measure
                     yield self._row(T["rebuild.optVerbose"], "rbo-verbose", self.d_verbose)
                     yield self._row(T["rebuild.optTerminal"], "rbo-terminal", self.d_terminal)
                     with Vertical(id="rbo-term-opts", classes="rbo-sub"):
@@ -1303,10 +1316,7 @@ class RebuildOptions(ModalScreen[dict | None]):
     def on_switch_changed(self, event: Switch.Changed) -> None:
         sid = event.switch.id
         if sid == "rbo-safe" and event.value and not self.safe_hint.get("fetched"):
-            self._fetch_hint()
-            self.query_one("#rbo-jobs", Input).placeholder = str(self.safe_hint["jobs"])
-            self.query_one("#rbo-cores", Input).placeholder = str(self.safe_hint["cores"])
-            self.query_one("#rbo-safe-hint", Static).update(self._hint_text())
+            self._apply_hint()
         if sid == "rbo-terminal" and not event.value:
             for x in ("rbo-shutdown", "rbo-pushshut"):
                 self.query_one(f"#{x}", Switch).value = False
@@ -1342,6 +1352,10 @@ class RebuildOptions(ModalScreen[dict | None]):
         if bid == "rbo-copy":
             self.app.copy_to_clipboard(self._cmd())
             self.app.notify(T["rebuild.cmdCopied"])
+            return
+        if bid == "rbo-measure":
+            ask_host_read(self.app, self.client, "read_host_hardware",
+                          T["rebuild.safeAskRead"], self._apply_hint)
             return
         if bid != "ok":
             self.dismiss(None)
@@ -1457,6 +1471,66 @@ class SudoPrompt(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+def ask_host_read(app, client, kind: str, text: str, then) -> None:
+    """core.js askHostRead from a window: Cancel / Allow once / Always allow.
+    Calls `then()` once NiCo may read."""
+    def answer(v) -> None:
+        if v == "once":
+            client.read_once.add(kind)
+        elif v == "always":
+            if client.request("PATCH", "/api/app/settings", {kind: True}).get("error"):
+                app.notify(T["toast.error"], severity="error")
+                return
+        else:
+            return
+        then()
+    app.push_screen(Choice(T["hostRead.askTitle"], escape_markup(text),
+                           [("cancel", T["dialog.cancel"]), ("once", T["hostRead.once"]),
+                            ("always", T["hostRead.release"])]), answer)
+
+
+LOAD_KINDS = ("cpu", "ram", "swap")
+
+
+def load_level(kind: str, v) -> str:
+    """rebuild.js _rebuildLoad: only memory turns yellow/red - a CPU at
+    100 % is normal while building."""
+    if kind == "cpu" or not isinstance(v, int):
+        return ""
+    return "$error" if v >= 95 else "$warning" if v >= 80 else ""
+
+
+def load_bar(v, width: int = 4) -> str:
+    """A small bar of block characters for a value 0..100."""
+    filled = round((v or 0) / 100 * width)
+    return "▇" * filled + "░" * (width - filled)
+
+
+def load_line(vals: dict | None, peaks: dict, zram: bool, done: bool = False) -> str:
+    """The web's three bars as one line: value now and the highest value of
+    this rebuild; at the end only the highest."""
+    parts = []
+    for k in LOAD_KINDS:
+        label = T["rebuild.loadZram" if (k == "swap" and zram) else
+                  {"cpu": "rebuild.loadCpu", "ram": "rebuild.loadRam",
+                   "swap": "rebuild.loadSwap"}[k]]
+        p = peaks.get(k)
+        if done:
+            text = tr("rebuild.loadMax", p) if p is not None else "–"
+            bar = load_bar(p)
+            lvl = load_level(k, p)
+        else:
+            v = (vals or {}).get(k)
+            text = tr("rebuild.loadPct", v) if isinstance(v, int) else "–"
+            if p is not None and isinstance(v, int):
+                text += " (" + tr("rebuild.loadMax", p) + ")"
+            bar = load_bar(v if isinstance(v, int) else 0)
+            lvl = load_level(k, v)
+        seg = f"{escape_markup(label)} {bar} {escape_markup(text)}"
+        parts.append(f"[{lvl}]{seg}[/]" if lvl else seg)
+    return "  ".join(parts)
+
+
 class RebuildRunning(ModalScreen[dict]):
     """The build in the terminal (decision Martin 2026-12-26, a deliberate
     difference to the web monitor): everything locked, at the bottom a
@@ -1467,7 +1541,7 @@ class RebuildRunning(ModalScreen[dict]):
     SELF_CLOSING = True     # closes itself when the build ends (T-Busy)
     SPIN = ["|", "/", "-", "\\"]
     BINDINGS = [Binding("m", "verbose", show=False), Binding("z", "summary", show=False),
-                Binding("h", "poweroff", show=False)]
+                Binding("h", "poweroff", show=False), Binding("l", "load", show=False)]
 
     def __init__(self, client, from_index: int = 0) -> None:
         super().__init__()
@@ -1479,11 +1553,19 @@ class RebuildRunning(ModalScreen[dict]):
         self.result: dict = {}
         self.first_error = ""
         self.extra: list[dict] = []          # poweroff notes before 'done'
+        # Load of this machine (rebuild.js _rebuildLoad): None = not asked
+        # yet, False = no release (key L asks), True = shown.
+        self.load_on: bool | None = None
+        self.load_vals: dict = {}
+        self.peaks: dict = {}
+        self.zram = False
+        self.no_load = False
 
     def compose(self) -> ComposeResult:
         with Vertical(id="rr-box"):
             yield Static("", id="rr-sep")
             yield Static("", id="rr-keys")
+            yield Static("", id="rr-load")
             yield Static("", id="rr-line")
 
     def on_mount(self) -> None:
@@ -1501,6 +1583,44 @@ class RebuildRunning(ModalScreen[dict]):
         self._draw()
         self.set_interval(0.12, self._spin)
         self.run_worker(self._follow, thread=True)
+        # Not for the NiCo update (web: the whole phase area is hidden there).
+        self.no_load = st.get("mode") == "selfupdate"
+        self._load_poll()
+        self.set_timer(0.6, self._load_poll)     # the CPU share needs two readings
+        self.set_interval(2, self._load_poll)
+
+    def _load_poll(self) -> None:
+        if self.load_on is not False and not self.no_load:
+            self.run_worker(self._load_tick, thread=True, group="load", exclusive=True)
+
+    def _load_tick(self) -> None:
+        d = self.client.request("GET", "/api/rebuild/load")
+        if d.get("error") == "ERR_HOST_READ_OFF":
+            self.load_on = False
+        elif not d.get("error"):
+            self.load_on = True
+            self.load_vals, self.zram = d, bool(d.get("zram"))
+            for k in LOAD_KINDS:
+                if isinstance(d.get(k), int):
+                    self.peaks[k] = max(self.peaks.get(k, 0), d[k])
+        self.app.call_from_thread(self._draw_load)
+
+    def _draw_load(self) -> None:
+        if not self.is_attached:                # the build ended meanwhile
+            return
+        el = self.query_one("#rr-load", Static)
+        if self.load_on is False:
+            el.update(f"[$text-muted][b]L[/b] {escape_markup(T['rebuild.loadShow'])}[/]")
+        elif self.load_on:
+            el.update(load_line(self.load_vals, self.peaks, self.zram))
+
+    def action_load(self) -> None:
+        if self.load_on is False and not self.no_load:
+            def then() -> None:
+                self.load_on = None
+                self._load_poll()
+            ask_host_read(self.app, self.client, "read_host_hardware",
+                          T["rebuild.loadAskRead"], then)
 
     def _spin(self) -> None:
         self.frame += 1
@@ -1550,6 +1670,9 @@ class RebuildRunning(ModalScreen[dict]):
                 break
         if not self.result:
             self.result = {"type": "eof", "extra": self.extra}
+        # The highest values stay for the result window (web: the peak lines).
+        if self.load_on:
+            self.result["load"] = {"peaks": dict(self.peaks), "zram": self.zram}
         self.app.call_from_thread(self.dismiss, self.result)
 
     def _toggle(self, path: str, body: dict, attr: str) -> None:
@@ -1724,6 +1847,9 @@ class RebuildResult(ModalScreen[str | None]):
                                  id="rs-line")
                 else:
                     yield from self._done_parts()
+                if isinstance(m.get("load"), dict) and m["load"].get("peaks"):
+                    yield Static(load_line(None, m["load"]["peaks"], bool(m["load"].get("zram")),
+                                           done=True), id="rs-load")
                 for ev in m.get("extra") or []:
                     color = "$success" if ev.get("ok") else "$warning"
                     yield Static(f"[{color}]{escape_markup(tr(ev.get('message_key', ''), *(ev.get('params') or [])))}[/]",

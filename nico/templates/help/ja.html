@@ -171,13 +171,16 @@
         <div class="subchapter" id="k3-4">
           <h3><span class="sub-num">3.4</span><span>このコンピューターを読み取る</span></h3>
           <p>通常 NiCo が読むのは設定ディレクトリだけです。端末を読む必要がある機能は <strong>設定 → NiCo → このコンピューターの読み取り</strong> または機能を使うその場で個別に許可します。<strong>今回だけ許可</strong> はページを再読み込みするまで有効で、<strong>常に許可</strong> は保存されます。読み取り専用で、データは端末内にとどまります。許可は設定で取り消せます。</p>
+          <p>スイッチは 6 つあり、すべて既定でオフです。それぞれについて、NiCo が何を読むか、何のためか、許可がないと何が使えないかを示します。</p>
           <ul class="help-list">
-            <li><strong>Validator</strong> ユーザーとグループ（<code>/etc/passwd</code>、<code>/etc/group</code>、<code>/var/lib/nixos/declarative-users</code>）、実行中の NixOS のバージョン、インストール日、スワップ、ファイルシステム、設定の nixpkgs（削除済みオプションの確認に使う Nix ストアまたは channel）を調べます。許可がなくても他の検査は実行し、アカウントのロック検査など省略した項目をまとめて一度表示します。</li>
-            <li><strong>ハードウェア</strong> <code>/etc/nixos/hardware-configuration.nix</code> とドライブを読みます。許可がなければ照合とファイル検索は行いませんが、パスは手入力できます。</li>
-            <li><strong>Generations：</strong> このコンピューターの generation の一覧。タイムマシンの「システム」側に使います。</li>
-            <li><strong>オプションの候補：</strong> テキストモードと Nix-Brick エディターで情報と候補を表示するため、設定の nixpkgs と他のソースを Nix ストアからオフラインで読みます（3.6）。初めてどちらかのエディターを開くときに一度だけ確認します。許可しない場合、情報や候補は表示されません。</li>
+            <li><strong>Validator</strong> – <em>読み取るもの:</em> ユーザーとグループ（<code>/etc/passwd</code>、<code>/etc/group</code>、<code>/var/lib/nixos/declarative-users</code>）、実行中の NixOS バージョン（<code>/run/current-system/nixos-version</code>、<code>/etc/os-release</code>）、<code>/etc/machine-id</code> などのインストール痕跡、スワップとファイルシステム（<code>/proc/swaps</code>、<code>/proc/self/mounts</code>、<code>findmnt</code>）、シンボリックリンク <code>/etc/nixos</code> のリンク先（指す場所のみ）、Nix ストア内の設定の nixpkgs またはこのコンピューターの channel。 <em>用途:</em> 「アカウントのロック」「uid/gid の重複」「ユーザーの削除」、stateVersion、btrfs のスワップ、/etc/nixos のシンボリックリンク、「削除された NixOS オプション」の各チェック。 <em>許可がない場合:</em> Validator はそれ以外をすべてチェックし、省略したチェックを一度だけ知らせます。ロックされたアカウントを警告するチェックもその中に含まれます。</li>
+            <li><strong>ハードウェアとシステム値</strong> – <em>読み取るもの:</em> <code>/etc/nixos/hardware-configuration.nix</code>、ドライブ（<code>/dev/disk</code>、<code>lsblk</code>）、<code>/etc/nixos</code>・<code>/run/current-system</code>・<code>/nix/var/nix/profiles</code> の検索、システム値としてメモリ（<code>/proc/meminfo</code>）、CPU 負荷（<code>/proc/stat</code>）、スワップ（<code>/proc/swaps</code>）。 <em>用途:</em> ハードウェアの照合、ハードウェアファイルの検索、セーフリビルドの提案、rebuild モニターの CPU・RAM・スワップのバー。 <em>許可がない場合:</em> ハードウェアの照合も検索も行いませんが、パスは入力できます。セーフリビルドは既定値 1 × 4 を使い、その横に <strong>このコンピューター向けに計算</strong> が表示されます。モニターにはバーの代わりに <strong>RAM/CPU を表示</strong> が表示されます。</li>
+            <li><strong>Generations</strong> – <em>読み取るもの:</em> generation の一覧（<code>/run/current-system</code>、<code>/run/booted-system</code>、<code>/nix/var/nix/profiles/system</code>）。 <em>用途:</em> タイムマシンのシステムページ、rebuild 後のまとめ、自動クリーンアップのない古い generation に関する Validator ルール。 <em>許可がない場合:</em> システムページは空のままで許可を求め、ルールはスキップされます。</li>
+            <li><strong>インストール済みプログラム</strong> – <em>読み取るもの:</em> <code>nix profile list</code>。実行中の NiCo に対応する項目だけを、クリックしたときに読み取ります。 <em>用途:</em> ヘルプメニューの「NiCoを更新」。 <em>許可がない場合:</em> クリック時に NiCo が確認します。</li>
+            <li><strong>オプションの候補</strong> – <em>読み取るもの:</em> Nix ストア内の設定の nixpkgs とその他のソース。<code>nix eval</code> でオフラインで評価します。一覧はメモリ上にだけ保持されます。 <em>用途:</em> テキストモードと Nix-Brick エディターの情報ウィンドウと候補（3.6 節）。これらのエディターを初めて開いたときに、NiCo が一度だけ「はい／いいえ」を尋ねます。 <em>許可がない場合:</em> 情報も候補も表示されません。</li>
+            <li><strong>channel 一覧</strong> – <em>読み取るもの:</em> <code>nix-channels.s3.amazonaws.com</code> にある nixpkgs channel の公開一覧。これはこのコンピューターではなくインターネットなので、スイッチは「インターネットから読み込む」にあります。あなたの情報は何も送信されません。 <em>用途:</em> flake パネルの channel 選択。 <em>許可がない場合:</em> NiCo は内蔵の一覧を使います。</li>
           </ul>
-          <p>安全な rebuild の目安を計算するために空きメモリーを読むのは、そのモードを選んだときだけです。ダイアログにもその旨が表示されます。</p>
+          <p>クリックそのものが許可になるため、スイッチがないもの: <code>/etc/nixos</code> からのインポート（NiCo は「/etc/nixos を確認」の後にだけそこを見ます）、設定を指すシンボリックリンクとしての <code>/etc/nixos</code> の作成、管理画面の「config を移動」（選んだ場所に書き込みます）。</p>
         </div>
 
         <div class="subchapter" id="k3-5">

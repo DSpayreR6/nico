@@ -17,6 +17,11 @@ Geprüft wird:
   5. Die Routen: der abgesicherte Rebuild ist an, solange er nie
      ausgeschaltet wurde; Vorschlag abrufbar, Settings speichern nur gültige Werte,
      das Terminal-Skript trägt die aufgelösten Grenzen.
+  4b. Die Last für den Rebuild-Monitor (Martin, 2026-12-29): CPU aus
+     /proc/stat seit dem letzten Aufruf, RAM = Gesamt − verfügbar, Swap,
+     zram nur, wenn jeder Swap zram ist.
+  Seit 2026-12-29 messen Vorschlag und Last nur mit der Freigabe
+  read_host_hardware („Hardware und Systemwerte“), immer oder einmal.
 
 Lauf: nix-shell shell.nix --run "python testing/routes/test_buildlimits.py"
 """
@@ -100,6 +105,33 @@ check("Unsinn überall → Vorschlag",
       bl.resolve(0, -3, {"rebuild_safe_jobs": "viele", "rebuild_safe_cores": None})
       == (hint["jobs"], hint["cores"]))
 
+print("\n4b. Last für den Rebuild-Monitor")
+st, mf, sw = tmp / "stat", tmp / "meminfo2", tmp / "swaps"
+# user nice system idle iowait irq softirq steal
+st.write_text("cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 1 2 3 4\n")
+mf.write_text("MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 250 kB\n"
+              "SwapTotal: 2000 kB\nSwapFree: 1500 kB\n")
+sw.write_text("Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 2000 500 100\n")
+bl._cpu_last = None
+r1 = bl.load(st, mf, sw)
+check("erster Aufruf: CPU noch ohne Vergleich", r1["cpu"] is None, r1)
+check("RAM = Gesamt − verfügbar (75 %)", r1["ram"] == 75, r1)
+check("Swap belegt 25 %", r1["swap"] == 25, r1)
+check("zram erkannt", r1["zram"] is True, r1)
+# +100 busy (user), +100 idle -> 50 %
+st.write_text("cpu  200 0 100 800 100 0 0 0 0 0\n")
+r2 = bl.load(st, mf, sw)
+check("zweiter Aufruf: CPU-Anteil seit dem ersten (50 %)", r2["cpu"] == 50, r2)
+sw.write_text("Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 2000 0 100\n"
+              "/swapfile file 4000 0 -2\n")
+check("zram und Datei gemischt → kein zram", bl.load(st, mf, sw)["zram"] is False)
+mf.write_text("MemTotal: 1000 kB\nMemAvailable: 1000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+r3 = bl.load(st, mf, sw)
+check("ohne Swap → swap None, kein zram", r3["swap"] is None and r3["zram"] is False, r3)
+r4 = bl.load(tmp / "fehlt", tmp / "fehlt", tmp / "fehlt")
+check("unlesbar → alles None", (r4["cpu"], r4["ram"], r4["swap"]) == (None, None, None), r4)
+bl._cpu_last = None
+
 print("\n5. Routen")
 from nico.server import create_app  # noqa: E402
 app = create_app()
@@ -125,10 +157,35 @@ c.patch("/api/app/settings", headers=H, data=json.dumps({"rebuild_safe": False})
 check("ausgeschaltet bleibt ausgeschaltet",
       config_manager.get_app_settings().get("rebuild_safe") is False)
 
+# Seit 2026-12-29 (Martin): gemessen wird nur mit der Freigabe
+# „Hardware und Systemwerte“ (read_host_hardware), immer oder einmal.
+ONCE = {"X-NiCo-Read-Once": "read_host_hardware"}
 r = c.get("/api/rebuild/safe-suggest")
 j = r.get_json() or {}
-check("Vorschlag abrufbar", r.status_code == 200 and j.get("jobs") == 1
-      and 1 <= j.get("cores", 0) <= j.get("cpus", 0), j)
+check("ohne Freigabe: Vorgabe, nicht gemessen, mit Fehlercode",
+      r.status_code == 200 and j.get("measured") is False
+      and j.get("error") == "ERR_HOST_READ_OFF" and j.get("kind") == "read_host_hardware"
+      and j.get("jobs") == 1 and j.get("cores") == min(4, j.get("cpus", 0)), j)
+r = c.get("/api/rebuild/safe-suggest", headers=ONCE)
+j = r.get_json() or {}
+check("einmal erlaubt: Vorschlag abrufbar", r.status_code == 200 and j.get("jobs") == 1
+      and "error" not in j and 1 <= j.get("cores", 0) <= j.get("cpus", 0), j)
+check("einmal erlaubt: gemessen (wenn /proc/meminfo lesbar)",
+      j.get("measured") is (bl.read_meminfo() is not None), j)
+check("Auflösen ohne Freigabe nimmt die Vorgabe",
+      bl.resolve(settings={}, measure=False)[1] == min(4, bl.cpu_count()))
+
+r = c.get("/api/rebuild/load")
+check("Last ohne Freigabe → 403 ERR_HOST_READ_OFF", r.status_code == 403
+      and (r.get_json() or {}).get("error") == "ERR_HOST_READ_OFF", r.get_json())
+r = c.get("/api/rebuild/load", headers=ONCE)
+j = r.get_json() or {}
+check("Last einmal erlaubt → cpu, ram, swap, zram", r.status_code == 200
+      and set(j) == {"cpu", "ram", "swap", "zram"}, j)
+config_manager.save_app_settings({"read_host_hardware": True})
+r = c.get("/api/rebuild/load")
+check("Last immer erlaubt → 200", r.status_code == 200, r.status_code)
+config_manager.save_app_settings({"read_host_hardware": False})
 
 r = c.patch("/api/app/settings", headers=H,
             data=json.dumps({"rebuild_safe_jobs": 1, "rebuild_safe_cores": "1"}))
