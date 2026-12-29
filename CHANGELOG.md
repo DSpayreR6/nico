@@ -1,5 +1,17 @@
 # NiCo – Changelog
 
+## Unreleased
+
+### New Features
+
+- CPU, RAM and swap bars next to the phases of the rebuild monitor, on every rebuild: a line holds the highest value of the run, at the end the bars drop and *max. N %* stays; memory turns yellow from 80 %, red from 95 %, zram is named. Without the release only the button *Show RAM/CPU*. Same in NiCo Terminal as one line, key L asks for the release
+- The switch *Hardware* under *Read this machine* is now *Hardware and system values* and also covers memory, CPU load and swap (`/proc/meminfo`, `/proc/stat`, `/proc/swaps`)
+- Help chapter 3.4 lists all six reading switches: what NiCo reads, what for, and what is missing without the release
+
+### Bug Fixes
+
+- The suggestion of the safe rebuild read the free memory without any release; it now needs *Hardware and system values*, without it the default 1 × 4 stays with a button *Calculate for this machine*. Same in NiCo Terminal
+
 ## 0.38.0 (2026-12-28)
 
 ### New Features
