@@ -36,7 +36,7 @@ for code in ("de", "en", "es", "fr", "ja", "ru", "zh"):
     check(f"{code}: {len(want)} Einträge, alle mit Abschnitt", ok and len(want) > 20,
           (len(want), sorted(set(want) - anchors)[:3]))
     check(f"{code}: beginnt mit der Überschrift, kein Inhaltsverzeichnis davor",
-          p.pieces()[0][1].startswith("[b $primary]NiCo"), p.pieces()[0][1][:40])
+          p.pieces()[0][1].startswith("[b u]NiCo"), p.pieces()[0][1][:40])
     from textual.content import Content
     try:
         for _a, m in p.pieces():

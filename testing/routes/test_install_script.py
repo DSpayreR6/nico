@@ -63,7 +63,10 @@ def run(keys: str, installed=None, **flags):
         program.chmod(program.stat().st_mode | stat.S_IEXEC)
     for name in flags:
         (state / name).write_text("", encoding="utf-8")
-    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", STATE=str(state),
+    # Ohne Verzeichnisse mit einer echten NiCo: seit sie auf dem Entwicklungs-
+    # rechner installiert ist (2026-12-30), fand „not installed“ jene.
+    rest = ":".join(d for d in os.environ["PATH"].split(":") if not (pathlib.Path(d) / "nico").exists())
+    env = dict(os.environ, PATH=f"{bindir}:{rest}", STATE=str(state),
                HOME=str(state), NO_COLOR="1")
     r = subprocess.run(["sh", str(ROOT / "install.sh")], input=keys, env=env,
                        capture_output=True, text=True, timeout=30)

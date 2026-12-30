@@ -57,15 +57,65 @@ THEME_FILE = (pathlib.Path(__file__).resolve().parents[2]
               / "nico/static/themes/adwaita-dark/theme.toml")
 
 
+# The Linux text console (TERM=linux, Ctrl+Alt+F3) has 8 background colours
+# and a font without rounded corners. NICO_CONSOLE=1 forces it (for testing
+# in a normal terminal).
+CONSOLE = os.environ.get("TERM") == "linux" or os.environ.get("NICO_CONSOLE") == "1"
+
+
+def _theme_vars() -> dict:
+    return tomllib.loads(THEME_FILE.read_text(encoding="utf-8"))["vars"]  # outside-config
+
+
+def role_colours() -> dict[str, str]:
+    """One meaning per colour, in the console and in a terminal window
+    (Martin, 2026-12-30: blue and turquoise, inverted or not, said nothing):
+
+      here   inverse: the one place where the keys act now
+      do     blue: here something can be entered or pressed
+      rest   grey on black: only shown; the active column has a bright frame
+
+    Before, a button was blue while it was NOT active and an input field
+    while it was. Same idea as newt (blue entry fields) and lxdialog (one
+    look for the active item, whatever kind it is)."""
+    if CONSOLE:
+        # Textual turns ansi_red into a shade the console shows as magenta,
+        # and ansi_green into the bright one: these two as plain RGB.
+        return {"here": "ansi_white", "here-text": "ansi_black",
+                "here-hint": "ansi_bright_black",
+                "here-error": "#bb0000", "here-on": "#00aa00",
+                "do": "ansi_blue", "do-text": "ansi_bright_white",
+                "do-hint": "ansi_white", "do-error": "#bb0000",
+                "do-success": "ansi_blue", "do-warning": "ansi_blue",
+                "frame": "ansi_white", "frame-here": "ansi_bright_white"}
+    v = _theme_vars()
+    return {"here": v["text"], "here-text": v["base"],
+            "here-hint": "#707070",
+            "here-error": "#a51d2d", "here-on": "#26a269",
+            "do": "#1c4a80", "do-text": v["text"],
+            "do-hint": "#a9bbd0", "do-error": "#8a1f24",
+            "do-success": "#1f6b41", "do-warning": "#7a5a0c",
+            "frame": "#6a6a70", "frame-here": v["text"]}
+
+
 def nico_theme() -> Theme:
-    v = tomllib.loads(THEME_FILE.read_text(encoding="utf-8"))["vars"]  # outside-config
+    v = _theme_vars()
+    c = role_colours()
     return Theme(
         name="nico-adwaita", dark=True,
-        primary=v["accent"], secondary=v["lavender"], accent=v["sky"],
+        primary=v["accent"], secondary=v["lavender"],
+        accent=v["text"],      # headings: bright, no colour of their own
         foreground=v["text"], background=v["base"], surface=v["surface0"],
         panel=v["mantle"], boost=v["surface1"],
         success=v["green"], warning=v["yellow"], error=v["red"],
-        variables={"accent-dim": v["accent-dim"], "muted": v["text-muted"]},
+        variables={
+            "accent-dim": v["accent-dim"], "muted": v["text-muted"], **c,
+            "block-cursor-background": c["here"], "block-cursor-foreground": c["here-text"],
+            "block-cursor-text-style": "bold", "block-cursor-blurred-text-style": "bold",
+            "border": c["frame-here"], "scrollbar": "#505056",
+            "scrollbar-hover": "#707076", "scrollbar-active": "#909096",
+            "button-focus-text-style": "bold",      # Textual: reversed once more
+        },
     )
 
 
@@ -3112,7 +3162,7 @@ class ConfigManager(ModalScreen[tuple | None]):
             i = self.configs.index(e)
             label = f"[b]{escape_markup(e.get('name') or '')}[/b]"
             if e.get("active"):
-                label += f" [reverse $accent] {escape_markup(T['cfgmgr.isOpen'])} [/]"
+                label += f" [b]({escape_markup(T['cfgmgr.isOpen'])})[/]"
             label += f"\n[$text-muted]{escape_markup(e.get('path') or '')}[/]"
             if not e.get("exists"):
                 label += f"\n[$error]{escape_markup(T['cfgmgr.missing'])}[/]"
@@ -4517,7 +4567,7 @@ class _HelpParser(html.parser.HTMLParser):
         elif tag == "code":
             self.buf += "[$accent]"
         elif tag == "kbd":
-            self.buf += "[reverse] "
+            self.buf += "[b]‹"
         elif tag == "span" and ("chapter-num" in cls or "sub-num" in cls):
             pass
 
@@ -4539,7 +4589,7 @@ class _HelpParser(html.parser.HTMLParser):
         elif tag == "code":
             self.buf += "[/]"
         elif tag == "kbd":
-            self.buf += " [/reverse]"
+            self.buf += "›[/b]"
         elif tag == "span" and self.buf and not self.buf.endswith(" "):
             self.buf += " "
         if tag == "pre" or (tag == "div" and self.raw and "flow" in (a.get("class") or "")):
@@ -4579,9 +4629,9 @@ class _HelpParser(html.parser.HTMLParser):
                     note = False
                     continue
                 if kind == "h1":
-                    rows.append(f"[b $primary]{text}[/]")
+                    rows.append(f"[b u]{text}[/]")
                 elif kind == "h2":
-                    rows.append(f"[b reverse $primary] {text.strip()} [/]")
+                    rows.append(f"[b u]{text.strip()}[/]")
                 elif kind == "h3":
                     rows.append(f"[b $accent]{text.strip()}[/]")
                 elif kind == "li":
@@ -4621,7 +4671,7 @@ class HelpScreen(Screen):
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['header.helpDocs'])}[/]   "
                      f"[$text-muted]Esc: {escape_markup(T['dialog.close'])}[/]", id="title")
         with Horizontal(id="body"):
-            tree: Tree[str] = Tree("", id="help-toc")
+            tree: Tree[str] = MarkTree("", id="help-toc")
             tree.show_root = False
             tree.border_title = T["term.chapters"]
             node = tree.root
@@ -4643,6 +4693,10 @@ class HelpScreen(Screen):
             self.call_after_refresh(self.jump, self.anchor)
             line = next((n.line for n in _walk(tree.root) if n.data == self.anchor), 0)
             tree.cursor_line = max(0, line)
+        else:
+            # A tree starts with no line marked; the introduction stays.
+            with tree.prevent(Tree.NodeHighlighted):
+                tree.cursor_line = 0
 
     def jump(self, anchor: str) -> None:
         for w in self.query(f"#h-{anchor}"):
@@ -4834,7 +4888,7 @@ class ValidationRules(ModalScreen[dict | None]):
                                                classes="set-label"),
                                          Switch(id=f"vrg-{sev}"), classes="field-row")
                         for r in rows:
-                            badge = "  [reverse] Flake [/reverse]" if r.get("flake_only") else ""
+                            badge = "  [b](Flake)[/b]" if r.get("flake_only") else ""
                             yield Horizontal(Label(f"[{VRULE_DOT[sev]}]●[/] {escape_markup(self._label(r))}{badge}",
                                                    classes="set-label"),
                                              Switch(value=self.enabled.get(r["id"]) is not False,
@@ -4845,7 +4899,7 @@ class ValidationRules(ModalScreen[dict | None]):
                       f"[$warning]●[/] {escape_markup(T['admin.validation.legendWarning'])}",
                       f"[$primary]●[/] {escape_markup(T['admin.validation.legendInfo'])}"]
             if any(r.get("flake_only") for r in self.rules):
-                legend.append(f"[reverse] Flake [/reverse] {escape_markup(T['admin.validation.legendFlake'])}")
+                legend.append(f"[b](Flake)[/b] {escape_markup(T['admin.validation.legendFlake'])}")
             legend.append(escape_markup(T["admin.validation.legendOff"]))
             yield Static("[$text-muted]" + "\n".join(legend) + "[/]", id="vr-legend")
             with Horizontal(classes="dialog-buttons"):
@@ -5079,7 +5133,19 @@ class FileLine(Static):
         self.app.open_picker()
 
 
-class FilePicker(Tree):
+class MarkTree(Tree):
+    """A tree that marks its line with ◄ while the keys act elsewhere: a
+    light bar there was the brightest thing on the screen and read as the
+    cursor (Martin, 2026-12-30)."""
+
+    def render_label(self, node, base_style, style):
+        text = super().render_label(node, base_style, style)
+        if node is self.cursor_node and not self.has_focus:
+            text.append(" ◄", base_style)
+        return text
+
+
+class FilePicker(MarkTree):
     """The file tree inside the file box, shown while choosing."""
     BINDINGS = [Binding("escape", "close", T["dialog.close"]),
                 Binding("right", "expand", show=False),
@@ -5319,7 +5385,7 @@ class SettingsScreen(Screen):
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['admin.tab.einstellungen'])}[/]   "
                      f"[$text-muted]{T['term.escBack']}[/]", id="title")
         with Horizontal(id="body"):
-            tree: Tree[str] = Tree("", id="set-tree")
+            tree: Tree[str] = MarkTree("", id="set-tree")
             tree.show_root = False
             tree.border_title = T["admin.tab.einstellungen"]
             groups: dict[str, object] = {}
@@ -6310,57 +6376,36 @@ class SettingsScreen(Screen):
 
 
 # ── Console mode (Martin, 2026-12-25, photo of the text console) ────────────
-# The Linux text console (TERM=linux, Ctrl+Alt+F3) has 8 background colours
-# and a font without rounded corners: the fine blue shades came out black and
-# the corners as stray characters. There: square/double frames and the plain
-# ANSI colours. NICO_CONSOLE=1 forces it (for testing in a normal terminal).
-CONSOLE = os.environ.get("TERM") == "linux" or os.environ.get("NICO_CONSOLE") == "1"
+# The text console showed the fine blue shades as black and round corners as
+# stray characters. There: square/double frames; the colours come from
+# role_colours().
 CONSOLE_CSS = """
 .-console #chapters, .-console #fields, .-console #filebox, .-console #codebox,
-.-console #set-tree, .-console #set-fields, .-console #rb-log,
-.-console #help-toc, .-console #help-body {
-    border: solid ansi_white; }
+.-console #set-tree, .-console #set-fields, .-console #rb-log, .-console #rawbox,
+.-console #help-toc, .-console #help-body, .-console #tm-list, .-console #s-view {
+    border: solid $frame; }
 .-console #chapters:focus-within, .-console #fields:focus-within,
 .-console #filebox:focus-within, .-console #codebox:focus-within,
 .-console #set-tree:focus-within, .-console #set-fields:focus-within,
-.-console #help-toc:focus-within, .-console #help-body:focus-within {
-    border: double ansi_bright_cyan; }
-.-console #menu { border: solid ansi_bright_cyan; background: ansi_black; }
-.-console .dialog { border: double ansi_bright_cyan; background: ansi_black; }
-.-console #title { background: ansi_blue; color: ansi_bright_white; }
-.-console #info { background: ansi_black; color: ansi_white; }
-.-console #keybar { background: ansi_black; }
-.-console KeyButton { background: ansi_blue; color: ansi_bright_white; }
-.-console KeyButton:hover { background: ansi_cyan; }
-.-console FileLine { background: ansi_black; }
-.-console FileLine:focus { background: ansi_blue; color: ansi_bright_white; }
-.-console FilePicker { background: ansi_black; }
-.-console Tree > .tree--cursor { background: ansi_white; color: ansi_black; }
-.-console Tree:focus > .tree--cursor { background: ansi_blue; color: ansi_bright_white; }
-.-console OptionList > .option-list--option-highlighted {
-    background: ansi_blue; color: ansi_bright_white; }
+.-console #help-toc:focus-within, .-console #help-body:focus-within,
+.-console #rawbox:focus-within, .-console #menu, .-console .dialog {
+    border: double $frame-here; }
+.-console #menu, .-console .dialog, .-console #title, .-console #info, .-console #keybar,
+.-console FilePicker, .-console Tree, .-console OptionList {
+    background: ansi_black; }
+.-console #title, .-console #info { color: ansi_white; }
 /* Input, Select and Switch draw "tall" frames from half blocks (▔ ▁),
    which the console font lacks: square frames there, same height. */
-.-console Input, .-console Select > SelectCurrent { background: ansi_black;
-    border: solid ansi_white; }
-/* The active field in blue: a frame in another colour alone was not seen
-   (Martin, 2026-12-30, text console of a server). */
-.-console Input:focus, .-console Select:focus > SelectCurrent, .-console TextArea:focus {
-    border: solid ansi_bright_cyan; background: ansi_blue; color: ansi_bright_white; }
-.-console Input:focus > .input--placeholder { color: ansi_white; }
-.-console CollapsibleTitle:focus { background: ansi_blue; color: ansi_bright_white; }
-.-console Select > SelectOverlay { background: ansi_black; border: solid ansi_bright_cyan; }
-.-console Switch { background: ansi_black; border: solid ansi_white; }
-.-console Switch:focus { border: solid ansi_bright_cyan; }
-.-console #tm-list, .-console #s-view { border: solid ansi_white; }
-.-console Switch > .switch--slider { color: ansi_red; background: ansi_black; }
-.-console Switch.-on > .switch--slider { color: ansi_bright_green; background: ansi_black; }
-.-console Button { background: ansi_blue; color: ansi_bright_white; border: none; }
-.-console Button:focus { background: ansi_cyan; color: ansi_black; }
+.-console Input, .-console Select > SelectCurrent, .-console Select > SelectOverlay,
+.-console Switch, .-console TextArea { border: solid $frame; }
+.-console Input:focus, .-console Select:focus > SelectCurrent, .-console Switch:focus,
+.-console TextArea:focus { border: solid $frame-here; }
+.-console #raw-editor, .-console #raw-editor:focus, .-console Button { border: none; }
+.-console TextArea { background: ansi_black; }
 .-console .field-row Button { height: 1; margin: 1 0 0 0; }
 """
 
-LOGO = "ansi_bright_yellow" if CONSOLE else "$accent"   # readable on console blue
+LOGO = "ansi_bright_yellow" if CONSOLE else "$warning"
 
 NARROW = 120   # below this many columns only one column is shown at a time
 # (120 since the fields column is 60 wide, 2026-12-26: the code keeps 30)
@@ -6373,14 +6418,14 @@ FIELDS_EMPTY = T["term.fieldsEmpty"]
 class NicoTerminal(App):
     TITLE = "NiCo Terminal"
     CSS = """
-    #title { height: 1; background: $primary 25%; padding: 0 1; }
+    #title { height: 1; background: $panel; padding: 0 1; }
     #body { height: 1fr; }
     #chapters, #fields, #filebox, #codebox, #set-tree, #set-fields, #help-toc, #help-body {
-        border: round $secondary; }
+        border: round $frame; }
     #chapters:focus-within, #fields:focus-within, #filebox:focus-within,
     #codebox:focus-within, #set-tree:focus-within, #set-fields:focus-within,
     #help-toc:focus-within, #help-body:focus-within {
-        border: round $accent; }
+        border: round $frame-here; }
     #chapters, #set-tree { width: 30; }
     #fields { width: 60; }
     #right { width: 1fr; }
@@ -6423,11 +6468,44 @@ class NicoTerminal(App):
     .sn-hint { color: $text-muted; }
     #ps-manual { width: 1fr; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
-    Switch > .switch--slider { color: $error; background: $error 15%; }
-    Switch.-on > .switch--slider { color: $success; background: $success 15%; }
+    Switch > .switch--slider { color: $error; background: $do; }
+    Switch.-on > .switch--slider { color: $success; background: $do; }
+    Switch:focus > .switch--slider { color: $here-error; background: $here; }
+    Switch.-on:focus > .switch--slider { color: $here-on; background: $here; }
+
+    /* Roles, see role_colours(): blue = something can be done here … */
+    Input, Select > SelectCurrent, Switch, #fields TextArea, FileLine,
+    CollapsibleTitle, Button.-style-default {
+        background: $do; color: $do-text; background-tint: transparent; }
+    Input > .input--placeholder { color: $do-hint; text-style: italic; }
+    Select > SelectCurrent Static#label, Select > SelectCurrent.-has-value Static#label,
+    Select > SelectCurrent .arrow { color: $do-text; }
+    Input:disabled, Select:disabled > SelectCurrent, Switch:disabled,
+    #fields TextArea:disabled, Button.-style-default:disabled {
+        background: $panel; color: $text-muted; }
+    Button.-style-default.-error { background: $do-error; }
+    Button.-style-default.-success { background: $do-success; }
+    Button.-style-default.-warning { background: $do-warning; }
+    /* … inverse = the keys act here, always exactly one place. */
+    Input:focus, Select:focus > SelectCurrent, Switch:focus, #fields TextArea:focus,
+    FileLine:focus, CollapsibleTitle:focus, Button.-style-default:focus {
+        background: $here; color: $here-text; background-tint: transparent; }
+    Button.-style-default.-error:focus { color: $here-error; }
+    Input:focus > .input--placeholder { color: $here-hint; }
+    Input:focus > .input--cursor, Input:focus > .input--selection,
+    #fields TextArea:focus > .text-area--cursor, #fields TextArea:focus > .text-area--selection {
+        background: $do; color: $do-text; }
+    #fields TextArea > .text-area--cursor-line { background: transparent; }
+    Select:focus > SelectCurrent Static#label, Select:focus > SelectCurrent.-has-value Static#label,
+    Select:focus > SelectCurrent .arrow { color: $here-text; }
+    /* A tree without the keys keeps only a mark (MarkTree); a list shows
+       its choice in blue, since a button beside it acts on it. */
+    Tree > .tree--cursor { background: transparent; text-style: bold; }
+    Tree:focus > .tree--cursor { background: $here; color: $here-text; }
+    OptionList > .option-list--option-highlighted { background: $do; color: $do-text; }
+    OptionList:focus > .option-list--option-highlighted { background: $here; color: $here-text; }
     #filebox { height: auto; }
     FileLine { height: 1; padding: 0 1; }
-    FileLine:focus { background: $primary 40%; text-style: bold; }
     FilePicker { height: 14; display: none; background: $surface; }
     #codebox { height: 1fr; }
     #os-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
@@ -6499,16 +6577,16 @@ class NicoTerminal(App):
     #be-text { height: 16; }
     #rs-diff { height: auto; max-height: 16; border: round $panel-lighten-2; }
     #rawbox { height: 1fr; border: round $panel-lighten-2; }
-    #rawbox:focus-within { border: round $accent; }
+    #rawbox:focus-within { border: round $frame-here; }
     #raw-header { color: $text-muted; padding: 0 1; height: auto; }
     #raw-editor { height: 1fr; border: none; }
     #code { padding: 0 1; width: auto; }
     #info { height: 1; background: $panel; padding: 0 1; color: $text-muted; }
     #keybar { height: auto; background: $panel; align-horizontal: center; }
-    /* Blue buttons, so they read as buttons (Martin): key in yellow,
-       label in white; the bar itself stays dark. */
+    /* Blue as every button (Martin): key in yellow, label in white; the
+       bar itself stays dark. */
     KeyButton { width: auto; height: 1; margin: 0; padding: 0 1;
-                background: $primary 70%; color: $foreground; }
+                background: $do; color: $do-text; }
     KeyButton.tight { padding: 0; }
     KeyButton.spaced { margin: 0 1 0 0; }
     KeyButton.tall { height: 3; padding: 1 2; }
@@ -6520,12 +6598,13 @@ class NicoTerminal(App):
     .dialog-body { padding: 0 0 1 0; }
     .dialog-buttons { height: 3; align-horizontal: right; }
     .dialog-buttons Button { margin: 0 0 0 1; }
-    #rb-log { height: 14; border: round $secondary; }
+    #rb-log { height: 14; border: round $frame; }
     #tm-list { height: 8; }
     #s-view { height: 8; }
     ModalScreen { align: center middle; }
     #menu { width: 30; height: auto; border: round $accent; background: $surface; }
-    MenuScreen { align: left bottom; background: $background 30%; }
+    /* 60 % as the dialogs: with less, the field below still shone as active */
+    MenuScreen { align: left bottom; background: $background 60%; }
     Switch { width: 12; }
     """
     BINDINGS = [Binding(k, a, l, priority=True) for k, l, a, _s in KEYS] + [
@@ -6591,6 +6670,10 @@ class NicoTerminal(App):
         self.last_import_dir = "/etc/nixos"   # save.js _lastImportDir
         self.sec_cfg: dict | None = None      # section_filter, hidden_sections
 
+    def get_theme_variable_defaults(self) -> dict[str, str]:
+        """The CSS is read before on_mount sets the theme."""
+        return role_colours()
+
     def m(self, selector: str, kind=None):
         """Query the main screen, also while a dialog or menu is on top."""
         base = self.screen_stack[0]
@@ -6607,7 +6690,7 @@ class NicoTerminal(App):
                     yield Button(T["git.initBtn"], id="banner-init", classes="small")
                 yield Button("✕", id=f"banner-x-{bid}", classes="small banner-x")
         with Horizontal(id="body"):
-            tree: Tree[str] = Tree("Panel", id="chapters")
+            tree: Tree[str] = MarkTree("Panel", id="chapters")
             tree.show_root = False
             tree.border_title = T["term.chapters"]
             self._fill_chapters(tree, SECTIONS)
@@ -8277,7 +8360,7 @@ class NicoTerminal(App):
         if self._narrow():
             # Signpost: which column is shown, and that there are others.
             names = {"chapters": T["term.chapters"], "fields": T["term.fields"], "right": T["term.code"]}
-            path = " · ".join(f"[b reverse $accent] {names[p]} [/]" if p == self.pane
+            path = " · ".join(f"[b $frame-here]► {names[p]}[/]" if p == self.pane
                               else f"[$text-muted]{names[p]}[/]" for p in PANES)
             self.m("#title", Static).update(
                 f"[b {LOGO}]▌NiCo[/]   {path}   [$text-muted]{T['term.ctrlArrows']}[/]{mark}")
