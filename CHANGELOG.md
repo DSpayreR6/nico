@@ -7,10 +7,15 @@
 - CPU, RAM and swap bars next to the phases of the rebuild monitor, on every rebuild: a line holds the highest value of the run, at the end the bars drop and *max. N %* stays; memory turns yellow from 80 %, red from 95 %, zram is named. Without the release only the button *Show RAM/CPU*. Same in NiCo Terminal as one line, key L asks for the release
 - The switch *Hardware* under *Read this machine* is now *Hardware and system values* and also covers memory, CPU load and swap (`/proc/meminfo`, `/proc/stat`, `/proc/swaps`)
 - Help chapter 3.4 lists all six reading switches: what NiCo reads, what for, and what is missing without the release
+- Rebuild in NiCo Terminal: a progress line above the running output – built, copied, downloaded and still to download; the rebuild monitor in the browser now shows the copied paths too
+- *Store as hash*: while typing, the preview shows `initialHashedPassword` at once with the note that the hash is entered on leaving the field; without a user name the card says why nothing appears in the code. Same in NiCo Terminal, which now also hashes on leaving the field instead of only on saving
+- User card: the hint at the extra groups names `wheel` (admin rights, sudo). Same in NiCo Terminal
 
 ### Bug Fixes
 
 - The suggestion of the safe rebuild read the free memory without any release; it now needs *Hardware and system values*, without it the default 1 × 4 stays with a button *Calculate for this machine*. Same in NiCo Terminal
+- Without a web browser on the machine, starting NiCo from the start menu could open the address in another program (e.g. Kate); NiCo Terminal now opens in a terminal window instead, and without a terminal program a desktop notification says so
+- NiCo Terminal on a text console: the active field was not recognizable, and the cursor could stand in a field of a closed card, so typing renamed that user; the cursor now stands on the card, Enter opens it and moves on to the next field, the active field has a blue background
 
 ## 0.38.0 (2026-12-28)
 

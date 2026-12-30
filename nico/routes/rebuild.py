@@ -18,7 +18,7 @@ from pathlib import Path
 from flask import Response, jsonify, request
 
 from .. import configfiles
-from .. import buildlimits, config_manager, git_manager, hostread, nixerrors, prebuild, rebuildsummary
+from .. import browser, buildlimits, config_manager, git_manager, hostread, nixerrors, prebuild, rebuildsummary
 from ..core import (
     clean_nix_error as _clean_nix_error,
     get_flake_hosts as _get_flake_hosts,
@@ -82,6 +82,16 @@ class DownloadTally:
         self._acts: dict = {}
         self.done = 0
         self.expected = 0
+        self._plans: dict = {}
+
+    def plan(self, act_id, expected: int) -> None:
+        """What nix itself plans to load (setExpected), known before the
+        single downloads start."""
+        self._plans[act_id] = expected
+
+    @property
+    def total(self) -> int:
+        return max(self.expected, sum(self._plans.values()))
 
     def progress(self, act_id, done: int, expected: int) -> None:
         d0, e0 = self._acts.get(act_id, (0, 0))
@@ -1380,15 +1390,7 @@ def register(app, ctx):
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
 
-        TERMINALS = [
-            ['konsole', '-e', 'bash', script_path],
-            ['xterm', '-e', 'bash', script_path],
-            ['alacritty', '-e', 'bash', script_path],
-            ['kitty', 'bash', script_path],
-            ['gnome-terminal', '--', 'bash', script_path],
-            ['xfce4-terminal', '-e', f'bash {script_path}'],
-        ]
-        for term_cmd in TERMINALS:
+        for term_cmd in browser.terminal_commands(['bash', script_path]):
             if _shutil2.which(term_cmd[0]):
                 try:
                     _sp.Popen(term_cmd)
@@ -1550,6 +1552,9 @@ def register(app, ctx):
             active_acts = {}
             # Aggregated download bytes across all substitute activities
             dl_state    = DownloadTally()
+            # Paths copied into the store, {activity id: (done, expected)}:
+            # one per nix call, a rebuild makes several
+            copy_state: dict = {}
             # Build derivation counter; 'aggregate' switches to Builds-activity tracking
             build_state = {'done': 0, 'total': 0, 'aggregate': False}
             # Global CLI-style progress, preferred when present
@@ -1584,6 +1589,7 @@ def register(app, ctx):
             ACT_BUILD         = 105  # individual derivation build
             ACT_SUBSTITUTE    = 108  # substituting path from binary cache (phase detection only)
             ACT_FILE_TRANSFER = 101  # HTTP file transfer (compressed download bytes)
+            ACT_COPY_PATHS    = 103  # aggregate copy tracker (into the store) – resProgress like Builds
             ACT_BUILDS        = 104  # aggregate builds tracker – resProgress gives total/done
 
             def _pkg_from_text(text):
@@ -1600,7 +1606,7 @@ def register(app, ctx):
                 return f"data: {_json.dumps({'type': 'progress', 'done': build_state['done'], 'total': build_state['total'], 'pkg': pkg})}\n\n"
 
             def _emit_dl():
-                return f"data: {_json.dumps({'type': 'dl_progress', 'done': dl_state.done, 'expected': dl_state.expected})}\n\n"
+                return f"data: {_json.dumps({'type': 'dl_progress', 'done': dl_state.done, 'expected': dl_state.total, 'copied_done': sum(v[0] for v in copy_state.values()), 'copied_total': sum(v[1] for v in copy_state.values())})}\n\n"
 
             def _emit_global_progress():
                 payload = {
@@ -1794,6 +1800,15 @@ def register(app, ctx):
                             yield f"data: {_json.dumps({'type': 'output', 'line': label + _RE_ANSI.sub('', text).rstrip()})}\n\n"
                         return
 
+                    if result_type == 106:  # resSetExpected: [activity type, expected]
+                        if (len(fields) >= 2 and fields[0] == ACT_FILE_TRANSFER
+                                and isinstance(fields[1], int)):
+                            before = dl_state.total
+                            dl_state.plan(act_id, fields[1])
+                            if dl_state.total != before:
+                                yield _emit_dl()
+                        return
+
                     if result_type == 105:  # resProgress: [done, expected, running, failed]
                         act = active_acts.get(act_id)
                         if act is None or len(fields) < 2:
@@ -1805,6 +1820,10 @@ def register(app, ctx):
                             act['dl_done']        = done
                             act['dl_expected']    = expected
                             if dl_state.expected > 0:
+                                yield _emit_dl()
+                        elif act['nix_type'] == ACT_COPY_PATHS and isinstance(done, int) and isinstance(expected, int):
+                            if copy_state.get(act_id, (0, 0)) != (done, expected):
+                                copy_state[act_id] = (done, expected)
                                 yield _emit_dl()
                         elif act['nix_type'] == ACT_BUILDS and isinstance(done, int) and isinstance(expected, int):
                             # Aggregate build counter from Builds activity – available before actBuild starts

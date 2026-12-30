@@ -67,6 +67,7 @@ function _userCard(idx, user, isOnly) {
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
           </span>
         </label>
+        <div class="hint eu-no-name hidden">${escHtml(t('field.userPassNoName'))}</div>
         <div class="hint eu-hash-off hidden" data-eu-idx="${idx}">${escHtml(t('field.userPassHashOff'))}</div>
       </div>
 
@@ -142,6 +143,8 @@ function renderAllUsers(users) {
     const pw   = card.querySelector(`.eu-password[data-eu-idx="${idx}"]`);
     const sw   = card.querySelector(`.eu-hash[data-eu-idx="${idx}"]`);
     const note = card.querySelector(`.eu-hash-off[data-eu-idx="${idx}"]`);
+    card.addEventListener('input',  () => _syncNoNameHint(card));
+    card.addEventListener('change', () => _syncNoNameHint(card));
     pw?.addEventListener('input', () => { delete card.dataset.both; });
     pw?.addEventListener('change', () => { if (sw?.checked && pw.value) _hashCardPassword(card); });
     sw?.addEventListener('change', () => {
@@ -173,6 +176,14 @@ function renderAllUsers(users) {
       el.addEventListener('change', schedulePreviewUpdate);
     }
   });
+}
+
+/** Without a name the user is not in the code, so neither is the password. */
+function _syncNoNameHint(card) {
+  const has = card.querySelector('.eu-has-password')?.checked
+    && (card.querySelector('.eu-password')?.value || card.dataset.hash);
+  card.querySelector('.eu-no-name')?.classList.toggle(
+    'hidden', !has || !!card.querySelector('.eu-username')?.value.trim());
 }
 
 const _pendingHashes = new Set();

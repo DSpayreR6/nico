@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 xdg = pathlib.Path(tempfile.mkdtemp(prefix="nico-xdg-"))
 os.environ["XDG_CONFIG_HOME"] = str(xdg)
 os.environ["XDG_RUNTIME_DIR"] = str(xdg)
+os.environ["BROWSER"] = "test"      # a browser exists, whatever machine this runs on
 (xdg / "nico").mkdir(parents=True)
 (xdg / "nico" / "settings.json").write_text(json.dumps({"language": "de"}), encoding="utf-8")
 

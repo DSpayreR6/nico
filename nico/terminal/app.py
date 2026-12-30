@@ -40,6 +40,7 @@ from textual.widgets import (
     Button, Input, Label, OptionList, RichLog, Select, SelectionList,
     Collapsible, Static, Switch, TextArea, Tree,
 )
+from textual.widgets._collapsible import CollapsibleTitle
 from textual.widgets.option_list import Option
 
 from . import lang as _lang
@@ -1001,6 +1002,17 @@ def fmt_elapsed(sec: float) -> str:
     return f"{s // 60}:{s % 60:02d}"
 
 
+def fmt_bytes(n: int) -> str:
+    """rebuild.js _fmtBytes of the monitor."""
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 ** 2:
+        return f"{n / 1024:.1f} KB"
+    if n < 1024 ** 3:
+        return f"{n / 1024 ** 2:.1f} MB"
+    return f"{n / 1024 ** 3:.2f} GB"
+
+
 def fmt_mb(n) -> str:
     """rebuild.js _fmtBytes of the summary."""
     if not n:
@@ -1490,6 +1502,7 @@ def ask_host_read(app, client, kind: str, text: str, then) -> None:
 
 
 LOAD_KINDS = ("cpu", "ram", "swap")
+PW_PENDING = "nico-password-pending"     # as in preview.js
 
 
 def load_level(kind: str, v) -> str:
@@ -1531,11 +1544,71 @@ def load_line(vals: dict | None, peaks: dict, zram: bool, done: bool = False) ->
     return "  ".join(parts)
 
 
+class BuildProgress:
+    """The counters of the web monitor (rebuild.js _setBuildProgress,
+    _setDlProgress) as one line, like the one nix keeps at the bottom of a
+    console: built, copied into the store, loaded, still to load. Totals
+    never shrink."""
+
+    def __init__(self) -> None:
+        self.built = self.copied = (0, 0)
+        self.loaded = self.expected = self.prefetch = 0
+        self.pending = self.overall = False
+
+    def feed(self, ev: dict) -> bool:
+        """Take in one event; False when it carries no counters."""
+        kind = ev.get("type")
+        n = lambda k: ev.get(k) or 0
+        if kind == "prefetch_pending":
+            self.pending = True
+        elif kind == "prefetch_total":
+            self.pending, self.prefetch = False, int(n("mib") * 1024 * 1024)
+        elif kind == "global_progress":
+            self.overall = True
+            self._set(built=(n("built_done"), n("built_total")))
+            self._set(copied=(n("copied_done"), n("copied_total")),
+                      loaded=n("dl_done"), expected=n("dl_expected"))
+        elif kind == "progress":
+            if not self.overall:
+                self._set(built=(n("done"), n("total")))
+        elif kind == "dl_progress":
+            if not self.overall:
+                self._set(copied=(n("copied_done"), n("copied_total")),
+                          loaded=n("done"), expected=n("expected"))
+        else:
+            return False
+        return True
+
+    def _set(self, built=None, copied=None, loaded=None, expected=None) -> None:
+        if built:
+            self.built = (built[0], max(built[1], self.built[1]))
+        if copied:
+            self.copied = (copied[0], max(copied[1], self.copied[1]))
+        if loaded is not None:
+            self.loaded = loaded
+        self.expected = max(self.expected, expected or 0)
+
+    def line(self) -> str:
+        parts = []
+        if self.built[1]:
+            parts.append(tr("rebuild.progBuilt", *self.built))
+        if self.copied[1]:
+            parts.append(tr("rebuild.progCopied", *self.copied))
+        total = max(self.expected, self.prefetch)
+        if total:
+            parts.append(tr("rebuild.progLoaded", fmt_bytes(self.loaded)))
+            parts.append(tr("rebuild.progRemain", fmt_bytes(max(0, total - self.loaded))))
+        elif self.pending:
+            parts.append(T["rebuild.dlSizePending"])
+        return " · ".join(parts)
+
+
 class RebuildRunning(ModalScreen[dict]):
     """The build in the terminal (decision Martin 2026-12-26, a deliberate
     difference to the web monitor): everything locked, at the bottom a
     separator "Ausgabe NixOS-Rebuild" with the time and the monitor's
-    switches, below it the line nix is printing right now. Ends with the
+    switches, the load, the counters (BuildProgress) and the line nix is
+    printing right now. Ends with the
     'done' event (or a stand-in for error/eof), which the result window
     shows."""
     SELF_CLOSING = True     # closes itself when the build ends (T-Busy)
@@ -1560,12 +1633,14 @@ class RebuildRunning(ModalScreen[dict]):
         self.peaks: dict = {}
         self.zram = False
         self.no_load = False
+        self.progress = BuildProgress()
 
     def compose(self) -> ComposeResult:
         with Vertical(id="rr-box"):
             yield Static("", id="rr-sep")
             yield Static("", id="rr-keys")
             yield Static("", id="rr-load")
+            yield Static("", id="rr-progress")
             yield Static("", id="rr-line")
 
     def on_mount(self) -> None:
@@ -1651,11 +1726,19 @@ class RebuildRunning(ModalScreen[dict]):
         text = escape_markup(plain[: max(10, self.size.width - 1)])
         self.query_one("#rr-line", Static).update(f"[{color}]{text}[/]" if color else text)
 
+    def _draw_progress(self) -> None:
+        if not self.is_attached:
+            return
+        self.query_one("#rr-progress", Static).update(
+            f"[b]{escape_markup(self.progress.line())}[/b]")
+
     def _follow(self) -> None:
         for ev in self.client.events(self.from_index):
             kind = ev.get("type")
             if kind == "output":
                 self.app.call_from_thread(self._line, ev.get("line", ""))
+            elif self.progress.feed(ev):
+                self.app.call_from_thread(self._draw_progress)
             elif kind == "poweroff":
                 self.extra.append(ev)
             elif kind == "done":
@@ -6260,8 +6343,12 @@ CONSOLE_CSS = """
    which the console font lacks: square frames there, same height. */
 .-console Input, .-console Select > SelectCurrent { background: ansi_black;
     border: solid ansi_white; }
-.-console Input:focus, .-console Select:focus > SelectCurrent {
-    border: solid ansi_bright_cyan; }
+/* The active field in blue: a frame in another colour alone was not seen
+   (Martin, 2026-12-30, text console of a server). */
+.-console Input:focus, .-console Select:focus > SelectCurrent, .-console TextArea:focus {
+    border: solid ansi_bright_cyan; background: ansi_blue; color: ansi_bright_white; }
+.-console Input:focus > .input--placeholder { color: ansi_white; }
+.-console CollapsibleTitle:focus { background: ansi_blue; color: ansi_bright_white; }
 .-console Select > SelectOverlay { background: ansi_black; border: solid ansi_bright_cyan; }
 .-console Switch { background: ansi_black; border: solid ansi_white; }
 .-console Switch:focus { border: solid ansi_bright_cyan; }
@@ -6397,7 +6484,7 @@ class NicoTerminal(App):
     .ff-row Select { width: 22; }
     #hv-list { height: auto; max-height: 12; }
     RebuildRunning { align: center bottom; background: $background 60%; }
-    #rr-box { dock: bottom; height: 3; background: $surface; }
+    #rr-box { dock: bottom; height: auto; background: $surface; }
     #rr-sep { color: $accent; }
     .rr-result { width: 110; }
     .rs-box { height: auto; border-left: thick $panel; padding: 0 1; margin: 1 0 0 0; }
@@ -8129,8 +8216,17 @@ class NicoTerminal(App):
         if self.form is None:
             return
         form = self._form_out()
+        # preview.js _pendingHashes: typed, not yet hashed - only here, never
+        # in what is saved.
+        for i, u in enumerate(self.values.get("users") or []):
+            if u.get("_has_pw") and u.get("_hash", True) and u.get("initial_password"):
+                if i == 0:
+                    form["user_initial_hashed_password"] = PW_PENDING
+                else:
+                    form["extra_users"][i - 1]["hashed_password"] = PW_PENDING
         try:
-            self.code_text = self.client.preview(form, self.current_file)
+            self.code_text = self.client.preview(form, self.current_file).replace(
+                f'"{PW_PENDING}";', f'"…";  # {T["field.userPassPending"]}')
         except ApiError as err:
             self._info(f"[$error]✗ {T['term.preview']}[/] {t_err(err.code)}")
             return
@@ -8258,11 +8354,8 @@ class NicoTerminal(App):
         if pane == "chapters":
             self.m("#chapters", Tree).focus()
         elif pane == "fields":
-            # first(None) raises NoMatches in Textual 8 - a list instead
-            found = list(self.screen_stack[0].query(
-                "#fields Input, #fields Select, #fields Switch, #fields TextArea, "
-                "#fields Button"))
-            first = next((w for w in found if w.focusable), None)
+            first = next((w for w in self._focusables("fields") if isinstance(
+                w, (Input, Select, Switch, TextArea, Button, CollapsibleTitle))), None)
             if first is not None:
                 first.focus()
             else:
@@ -8277,7 +8370,19 @@ class NicoTerminal(App):
         self._go(PANES[(i + step) % len(PANES)])
 
     def _focusables(self, pane: str) -> list:
-        return [w for w in self.m(f"#{pane}").query("*") if w.focusable and w.display]
+        """What can take the cursor. Not what a closed card hides: its fields
+        count as displayed themselves, only the card's body is not - the
+        cursor stood unseen in the name of the first user and typing renamed
+        that user (Martin, 2026-12-30)."""
+        box = self.m(f"#{pane}")
+
+        def shown(w) -> bool:
+            while w is not box:
+                if not w.display:
+                    return False
+                w = w.parent
+            return True
+        return [w for w in box.query("*") if w.focusable and shown(w)]
 
     def _edge_step(self, step: int) -> bool:
         """Narrow window: Tab/Shift+Tab at the edge of a column moves to the
@@ -8416,6 +8521,9 @@ class NicoTerminal(App):
         if event.input.id == "fh-add-input":           # sidebar.js: Enter adds
             self.run_worker(self._fl_host_add(event.value))
             return
+        if (event.input.id or "").startswith("us-"):
+            self.screen.focus_next()
+            return
         if not (event.input.id or "").startswith("f-"):
             return
         fields = [w for w in self.screen_stack[0].query(
@@ -8540,6 +8648,7 @@ class NicoTerminal(App):
                   placeholder=T["field.userPassSet" if u.get("hashed_password") and u.get("_hash", True)
                                 else "field.userPassPlaceholder"],
                   id=f"us-initial_password-{i}"),
+            Static(T["field.userPassNoName"], classes="field-hint", id=f"us-noname-{i}"),
             Horizontal(Label(T["field.userPassHash"], classes="field-label"),
                        Switch(value=bool(u.get("_hash", True)), id=f"us-hash-{i}"),
                        classes="field-row", id=f"us-hashrow-{i}"),
@@ -8571,6 +8680,9 @@ class NicoTerminal(App):
             for sel in ("us-initial_password", "us-hashrow", "us-hashinfo"):
                 for w in box.query(f"#{sel}-{i}"):
                     w.display = bool(u.get("_has_pw"))
+            for w in box.query(f"#us-noname-{i}"):
+                w.display = (bool(u.get("_has_pw")) and not (u.get("username") or "").strip()
+                             and bool(u.get("initial_password") or u.get("hashed_password")))
             # users.js: off with a hash and nothing typed - the hash stays
             for w in box.query(f"#us-hashoff-{i}"):
                 w.display = (bool(u.get("_has_pw")) and not u.get("_hash", True)
@@ -8586,6 +8698,37 @@ class NicoTerminal(App):
         if u.get("_hash", True) or not typed:
             return {"initial_password": "", "hashed_password": hashed}
         return {"initial_password": typed, "hashed_password": hashed if u.get("_both") else ""}
+
+    def _hash_field(self, i: int) -> None:
+        """users.js _hashCardPassword: on leaving the password field (or with
+        the switch turned on) the typed text becomes the hash and the field
+        says "set". On failure the text stays and a message says why."""
+        cur = [dict(u) for u in self.values.get("users") or []]
+        if i >= len(cur):
+            return
+        u = cur[i]
+        if not (u.get("_has_pw") and u.get("_hash", True) and u.get("initial_password")):
+            return
+        try:
+            res = self.client.post("/api/users/hash", {"password": u["initial_password"]})
+        except ApiError as err:
+            self.notify(t_err(err.code), severity="error")
+            return
+        u["hashed_password"], u["initial_password"], u["_both"] = res["hash"], "", False
+        self._apply_list("users", cur)
+        for w in self.m("#fields").query(f"#us-initial_password-{i}"):
+            w.value = ""
+            w.placeholder = T["field.userPassSet"]
+        self._sync_users()
+
+    def on_input_blurred(self, event: Input.Blurred) -> None:
+        iid = event.input.id or ""
+        if not iid.startswith("us-initial_password-") or not event.input.is_attached:
+            return
+        i, users = int(iid[20:]), self.values.get("users") or []
+        # A card removed meanwhile: the number belongs to another user now
+        if i < len(users) and users[i].get("initial_password") == event.value:
+            self._hash_field(i)
 
     def _hash_typed_passwords(self) -> bool:
         """users.js flushPasswordHashes, before writing: what was typed for
@@ -8934,6 +9077,8 @@ class NicoTerminal(App):
             for w in self.m("#fields").query(f"#us-initial_password-{i}"):
                 w.password = event.value        # users.js: plain text is shown
             self._user_field(i, "_hash", event.value)
+            if event.value:
+                self._hash_field(i)
             return
         if sid.startswith("pkg-on-"):
             # preview.js togglePackage: off stays in the list, greyed
@@ -8970,6 +9115,10 @@ class NicoTerminal(App):
             self.current_key = wid[2:]
             self._refresh_code()
             self._info(FIELDS[wid[2:]][4] + "   · " + T["term.hintField"])
+        elif wid.startswith("us-"):
+            self._info(T["term.info.users"] + "   · " + T["term.hintField"])
+        elif pane == "fields" and isinstance(event.widget, CollapsibleTitle):
+            self._info(T["term.hintCard"])
         elif wid == "chapters":
             self._info(T["term.hintChapters"])
         elif wid == "file-line":

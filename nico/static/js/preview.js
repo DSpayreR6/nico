@@ -2,8 +2,23 @@
 'use strict';
 
 // ── Live preview ───────────────────────────────────────────────────────────
+/** Stands for the hash of a password still being typed: the line shows at
+ *  once, the hash itself follows on leaving the field (users.js). Only in
+ *  the preview request, never in what is saved. */
+const PW_PENDING = 'nico-password-pending';
+
+function _markPendingPasswords(payload) {
+  document.querySelectorAll('#users-list .extra-user-card').forEach((card, i) => {
+    if (!card.querySelector('.eu-has-password')?.checked || !card.querySelector('.eu-hash')?.checked
+        || !card.querySelector('.eu-password')?.value) return;
+    if (i === 0) payload.user_initial_hashed_password = PW_PENDING;
+    else if (payload.extra_users?.[i - 1]) payload.extra_users[i - 1].hashed_password = PW_PENDING;
+  });
+}
+
 async function updatePreview() {
   const payload = getFormData();
+  _markPendingPasswords(payload);
   if (_brixTargetFile && _brixTargetFile !== 'flake.nix') {
     payload._path = _brixTargetFile;
   }
@@ -14,7 +29,9 @@ async function updatePreview() {
   });
   const data = await res.json();
 
-  renderCodePreview(data.configuration_nix || '', 'preview-configuration', _brixTargetFile || 'configuration.nix');
+  const code = (data.configuration_nix || '').replaceAll(
+    `"${PW_PENDING}";`, () => `"…";  # ${t('field.userPassPending')}`);
+  renderCodePreview(code, 'preview-configuration', _brixTargetFile || 'configuration.nix');
 
 
   const flakeTab = document.getElementById('flake-tab');

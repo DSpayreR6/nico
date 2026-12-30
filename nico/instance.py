@@ -105,5 +105,5 @@ def open_running(port: int) -> None:
 
 def open_running_page(port: int, suffix: str) -> None:
     """The same with something after the address ("?do=selfupdate")."""
-    import webbrowser
-    webbrowser.open(url(port) + suffix)
+    from . import browser
+    browser.open_url(url(port) + suffix)

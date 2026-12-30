@@ -16,12 +16,11 @@ import threading
 import time
 import urllib.request
 import urllib.error
-import webbrowser
 from pathlib import Path
 import html
 import json
 
-from nico import config_manager
+from nico import browser, config_manager
 from nico.server import create_app
 from nico.version import get_revision, get_version
 
@@ -54,7 +53,7 @@ def _find_free_port(start: int) -> int:
 
 def _open_browser(port: int):
     time.sleep(0.9)
-    webbrowser.open(f"http://{HOST}:{port}")
+    browser.open_url(f"http://{HOST}:{port}")
 
 
 def _load_theme_css() -> str:
@@ -262,7 +261,7 @@ def _serve_running_page(port: int, page: str) -> None:
     threading.Thread(
         target=lambda: (time.sleep(30), srv.shutdown()), daemon=True
     ).start()
-    webbrowser.open(f"http://{HOST}:{mini_port}/")
+    browser.open_url(f"http://{HOST}:{mini_port}/")
     srv.serve_forever()
 
 
@@ -293,23 +292,6 @@ def _announce(port: int) -> None:
     atexit.register(instance.remove)
 
 
-def _browser_possible(env=None) -> bool:
-    """Can a browser window open here? Not without a graphical session (a
-    text console, SSH without a display) - then webbrowser.open would at
-    best start a text browser in this window. $BROWSER set by the user is
-    taken as a yes: it is their choice."""
-    env = os.environ if env is None else env
-    if env.get("BROWSER"):
-        return True
-    if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
-        return False
-    try:
-        webbrowser.get()
-    except webbrowser.Error:
-        return False
-    return True
-
-
 def _in_terminal() -> bool:
     """Started in a terminal window or console (not from the start menu):
     NiCo Terminal can take over this window."""
@@ -320,8 +302,7 @@ def _in_terminal() -> bool:
 def _start_terminal() -> None:
     """No browser, but a terminal (Martin, 2026-12-25, manifest „Ohne
     Browser“): NiCo Terminal in the same window instead of an address
-    nobody can open. From the start menu without a browser NiCo stays as
-    before (a desktop message is for later, 80/20)."""
+    nobody can open. From the start menu: browser.open_terminal."""
     from nico.terminal import __main__ as term, lang
     texts = lang.load(lang.choose())
     print(texts["term.mainNoBrowser"])
@@ -380,14 +361,21 @@ def main():
               "gleichzeitig gibt es nicht – NiCo Terminal mit F10 beenden "
               "und NiCo dann neu starten." % running["port"])
         return
+    # No browser: NiCo Terminal, in this window or (start menu, NiCo Tray)
+    # in a new one. Before the look for a running browser NiCo: opening that
+    # one needs a browser as well, NiCo Terminal asks to take over from it.
+    if not browser.possible():
+        if _in_terminal():
+            _start_terminal()
+        if browser.graphical():
+            browser.open_terminal()
+            return
+
     # A browser NiCo on any port, as NiCo Tray finds it: only 8421 was
     # looked at, so with NiCo on 8422 a second one started (2026-12-27).
     if running and _nico_already_running(running["port"]):
         _second_start(running["port"])
         return
-
-    if not _browser_possible() and _in_terminal():
-        _start_terminal()
 
     if _is_port_free(PREFERRED_PORT):
         port = PREFERRED_PORT

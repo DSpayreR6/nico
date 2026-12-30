@@ -17,6 +17,10 @@ Geprüft (die Karte allein, über renderAllUsers / getAllUsers):
   8. Alle Karten starten zu, eine neu angelegte geht auf.
   9. Validator-Fenster: mehr als fünf Namen als aufklappbare Liste, bis
      fünf keine.
+ 10. Echte Tasten (Martin, 2026-12-30: „Verlassen hat nichts bewirkt“):
+     beim Tippen steht die Zeile mit Hinweis in der Code-Vorschau, beim
+     Verlassen der Hash; ohne Benutzernamen sagt die Karte, warum im Code
+     nichts steht; der Platzhalter ist nie in dem, was gespeichert wird.
 
 Start wie die anderen Browser-Tests (testing/ui/README.md), Profil standard.
 """
@@ -148,6 +152,33 @@ try:
     check("sieben: Liste zu, „alle 7“, alle Namen", got == [False, want, 7], got)
     check("fünf: keine Liste", show(5) is None, show(5))
     d.execute_script("closeValidationResults();")
+
+    print("10. Echte Tasten und Code-Vorschau")
+    from selenium.webdriver.common.keys import Keys
+    d.execute_script('''let e = document.getElementById('users-list');
+      for (; e && e !== document.body; e = e.parentElement)
+        { if (getComputedStyle(e).display === 'none') e.style.setProperty('display', 'block', 'important');
+          if (e.id !== 'users-list' && e.offsetHeight === 0) e.style.maxHeight = 'none'; }''')
+    code = lambda: d.execute_script("return document.getElementById('preview-configuration').textContent;")
+    noname = lambda: js("return !c.querySelector('.eu-no-name').classList.contains('hidden');")
+    render(username="", initial_password="", hashed_password="")
+    js("c.querySelector('.extra-user-body').classList.add('open');"
+       "c.querySelector('.eu-has-password').click();")
+    pw = d.find_element("css selector", "#users-list .eu-password")
+    pw.send_keys("geheim")
+    check("ohne Namen: Hinweis", noname() is True)
+    d.find_element("css selector", "#users-list .eu-username").send_keys("anna")
+    uiwait.after(d, 3)
+    check("mit Namen: Hinweis weg", noname() is False)
+    pw.send_keys("neu"); uiwait.after(d, 3)
+    pending = d.execute_script("return t('field.userPassPending');")
+    check("beim Tippen: Zeile mit Hinweis", 'initialHashedPassword = "…";  # ' + pending in code(), code()[-400:])
+    check("weder Passwort noch Platzhalter", "neu" not in code().split("users.users")[1]
+          and "password-pending" not in code())
+    check("nicht in den Formulardaten", "password-pending" not in
+          d.execute_script("return JSON.stringify(getFormData());"))
+    pw.send_keys(Keys.TAB); uiwait.after(d, 3)
+    check("verlassen: Hash im Code", 'initialHashedPassword = "$y$' in code() and pending not in code(), code()[-400:])
 finally:
     d.quit()
 

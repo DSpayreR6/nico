@@ -1331,7 +1331,7 @@ function attachRebuildMonitor(fromIndex = 0) {
 
     } else if (msg.type === 'dl_progress') {
       if (hasGlobalProgress) return;
-      _setDlProgress(msg.done, msg.expected);
+      _setDlProgress(msg.done, msg.expected, msg.copied_done || 0, msg.copied_total || 0);
 
     } else if (msg.type === 'prefetch_pending') {
       sizePending = true;
