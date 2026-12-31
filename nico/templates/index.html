@@ -241,6 +241,7 @@
             <div id="misc-dropdown" class="help-dropdown hidden">
               <button id="cfgmgr-btn" data-i18n="header.cfgMgr">Config-Verwaltung</button>
               <button id="cfgsearch-btn" data-i18n="csearch.title">Config durchsuchen</button>
+              <button id="nicosearch-btn" data-i18n="nsearch.title">In NiCo suchen</button>
             </div>
           </div>
           <button id="admin-btn" class="btn-header-icon"
@@ -2382,7 +2383,7 @@
                  config.json (Martin 2026-12-20: every PC decides itself). -->
             <div id="auto-update-mode-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px">
               <span class="settings-label">
-                <label for="auto-update-mode-select" id="auto-update-mode-label"></label>
+                <label for="auto-update-mode-select" id="auto-update-mode-label" data-search="admin.settings.autoUpdateMode"></label>
                 <button type="button" class="info-tip" data-tip="admin.settings.autoUpdateModeInfo" data-i18n-aria-label="info.label" aria-label="Info"><span class="ni-icon ni-icon-info" aria-hidden="true"></span></button>
               </span>
               <select id="auto-update-mode-select" class="settings-path-input" style="width:auto;flex-shrink:0">
@@ -2727,6 +2728,7 @@
   <script src="/static/js/form.js?v={{ static_v }}"></script>
   <script src="/static/js/search.js?v={{ static_v }}"></script>
   <script src="/static/js/searchwin.js?v={{ static_v }}"></script>
+  <script src="/static/js/nicosearch.js?v={{ static_v }}"></script>
   <script src="/static/js/ui.js?v={{ static_v }}"></script>
   <script src="/static/js/sidebar.js?v={{ static_v }}"></script>
 </body>

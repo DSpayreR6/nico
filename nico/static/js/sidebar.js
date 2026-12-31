@@ -558,9 +558,36 @@ const Sidebar = (() => {
     }
   }
 
+  /** The open file seen from a tree entry: '' the entry itself, '/x.nix'
+   *  inside the directory, null when it lies elsewhere. */
+  function _openBelow(entry) {
+    const open = activeFile?.path;
+    if (!open) return null;
+    if (open === entry.path) return '';
+    return open.startsWith(`${entry.path}/`) ? open.slice(entry.path.length) : null;
+  }
+
+  /** The open file is gone from its path: nothing typed into it may be
+   *  written any more - a late save would ask about the old path, or bring
+   *  the file back (found 2026-12-31). */
+  function _forgetOpenFile() {
+    clearTimeout(_hmSaveTimer);
+    _hmSaveTimer    = null;
+    _hmPendingSave  = null;
+    _hmSaveFailed   = false;
+    _formDirty      = false;
+    _flakeFormDirty = false;
+    _clearRawView();
+    activeFile = null;
+    _updateActiveFileLabel();
+  }
+
   async function _renameTreeEntry(entry) {
     const label = await nicoPrompt(t('sidebar.renamePrompt'), entry.name);
     if (!label || label.trim() === entry.name) return;
+    const below = _openBelow(entry);
+    // Saved first, under the old name; refused or cancelled, nothing is renamed.
+    if (below !== null && hasUnsaved() && !await saveActive({ toast: false })) return;
 
     try {
       const res = await csrfFetch('/api/files/rename', {
@@ -576,10 +603,11 @@ const Sidebar = (() => {
         showToast(tErr(data.error), 'error');
         return;
       }
+      if (below !== null) _forgetOpenFile();
       await loadTree();
-      if (activeFile?.path === entry.path && data.new_path) {
-        const fileName = data.new_path.split('/').pop();
-        await selectFile(data.new_path, fileName, { force: true });
+      if (below !== null && data.new_path) {
+        const path = data.new_path + below;
+        await selectFile(path, path.split('/').pop(), { force: true });
       }
     } catch (e) {
       showToast(t('toast.error'), 'error');
@@ -600,11 +628,14 @@ const Sidebar = (() => {
         showToast(tErr(data.error), 'error');
         return;
       }
-      if (activeFile?.path === entry.path || activeFile?.path?.startsWith(`${entry.path}/`)) {
-        activeFile = null;
-        _updateActiveFileLabel();
-      }
+      const wasOpen = _openBelow(entry) !== null;
+      if (wasOpen) _forgetOpenFile();
       await loadTree();
+      // Not an empty editor of a file that is gone: the main file, as at the start.
+      const main = 'configuration.nix';
+      if (wasOpen && elTree.querySelector(`.tree-file[data-path="${main}"]`)) {
+        await selectFile(main, main, { force: true });
+      }
     } catch (e) {
       showToast(t('toast.error'), 'error');
     }
@@ -2347,6 +2378,7 @@ const Sidebar = (() => {
       document.body.classList.toggle('pro-mode', _isPro());
     },
     getPanelDefault: () => _panelDefault,
+    getActiveFile: () => activeFile,
     isPro: _isPro,
     /** Show the open file again, e.g. after the edit mode changed. */
     reloadActive: async () => {

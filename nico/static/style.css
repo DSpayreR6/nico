@@ -4801,6 +4801,15 @@ body.pro-mode .pro-hidden { display: none !important; }
 .searchwin-hit.visited { box-shadow: inset 3px 0 0 var(--blue); }
 .searchwin-label { flex-shrink: 0; min-width: 72px; color: var(--overlay0); }
 .searchwin-label:empty { display: none; }
+.searchwin-name { flex: 0 0 38%; font-weight: 600; overflow-wrap: anywhere; }
+.searchwin-hit .hint { min-width: 0; overflow-wrap: anywhere; color: var(--subtext0); }
+.searchwin-hit mark { color: var(--text); }
+/* The place a hit of "In NiCo suchen" leads to, for a moment. */
+.search-spot { animation: search-spot 3s ease-out; border-radius: 4px; }
+@keyframes search-spot {
+  0%, 60% { background-color: #f9e2af40; box-shadow: 0 0 0 4px #f9e2af40; }
+  100%    { background-color: transparent; box-shadow: 0 0 0 4px transparent; }
+}
 .searchwin-hit code { font-family: var(--mono); overflow-wrap: anywhere; }
 .searchwin-mark { background: #f9e2af55; color: inherit; border-radius: 2px; }
 .searchwin-file { white-space: pre-wrap; }

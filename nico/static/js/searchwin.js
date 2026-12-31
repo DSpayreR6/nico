@@ -1,8 +1,8 @@
 /** NiCo frontend — the search window of the Tools menu. Classic script sharing the global scope.
  *
  * SearchWin is only the window: field, tick boxes, status line, result list.
- * What is searched comes as a description, so the searches planned next (NixOS
- * options, NiCo's own settings) use the same window with their own one:
+ * What is searched comes as a description: the config (below), NiCo's own
+ * settings (nicosearch.js); the search planned next (NixOS options) brings its own:
  *
  *   key          remembers list and scroll position per search
  *   title        heading
@@ -11,7 +11,8 @@
  *   note()       a line above the results, or ''
  *   last()       → {q, …options}: the last search, from the server
  *   run(q, on)   → {status, groups: [{title, note, rows}]} or {error};
- *                a row: {label, text, pick} – pick() on a click, null = no target
+ *                a row: {label, text, pick} – pick() on a click, null = no target;
+ *                with `detail` instead of a label: a name and a line beside it
  */
 'use strict';
 
@@ -58,7 +59,9 @@ const SearchWin = (() => {
         b.type = 'button';
         b.className = 'searchwin-hit' + (mem.row === id ? ' visited' : '');
         b.disabled = !r.pick;
-        b.innerHTML = `<span class="searchwin-label">${escHtml(r.label || '')}</span><code>${_mark(r.text, q)}</code>`;
+        b.innerHTML = r.detail === undefined
+          ? `<span class="searchwin-label">${escHtml(r.label || '')}</span><code>${_mark(r.text, q)}</code>`
+          : `<span class="searchwin-name">${_mark(r.text, q)}</span><span class="hint">${_mark(r.detail, q)}</span>`;
         b.addEventListener('click', () => {
           mem.row = id;
           mem.top = box.scrollTop;

@@ -303,5 +303,9 @@ function initConfigManager() {
     document.getElementById('misc-dropdown')?.classList.add('hidden');
     openConfigSearch();
   });
+  document.getElementById('nicosearch-btn')?.addEventListener('click', () => {
+    document.getElementById('misc-dropdown')?.classList.add('hidden');
+    NicoSearch.open();
+  });
   document.getElementById('setup-cancel-btn')?.addEventListener('click', () => location.reload());
 }

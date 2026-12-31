@@ -1,0 +1,22 @@
+{
+  "_comment": "In NiCo suchen (nicosearch.js, terminal/app.py; Martin 2026-12-31): what the search cannot read off the page itself. fields: a list whose cards exist only once there is an entry - element of the web page to jump to, language keys of the name and of the words inside. hm: the panel of a home file, built when such a file opens. Checked by testing/routes/test_nico_search.py.",
+  "fields": {
+    "users": {"el": "add-user-btn", "label": "sec.user",
+              "words": ["field.username", "field.userDesc", "field.userPass", "field.userPassHash", "field.uid", "field.groups", "field.groupsExtra", "field.groupsExtraHint", "field.shell", "field.userExtraNix"]},
+    "packages": {"el": "add-package-btn", "label": "hm.packages",
+                 "words": ["btn.addPackage", "sec.packages"]},
+    "flatpak_remotes": {"el": "flatpak-remotes-list", "label": "field.flatpakRemotes",
+                        "words": ["btn.flatpakAddFlathub", "btn.flatpakAddRemote", "field.flatpak"]},
+    "snapper_configs": {"el": "snapper-add-btn", "label": "field.snapperConfigName",
+                        "words": ["field.snapperConfigNameHint", "field.snapperMountpoint", "field.snapperTimeline", "field.snapperHourly", "field.snapperDaily", "field.snapperWeekly", "field.snapperMonthly", "field.snapperYearly"]}
+  },
+  "hm": [
+    {"el": "hm-add-arg-btn", "section": "hm.argsSection", "label": "hm.argsSection", "words": []},
+    {"el": "hm-username", "section": "hm.userSection", "label": "hm.username", "words": []},
+    {"el": "hm-homeDir", "section": "hm.userSection", "label": "hm.homeDir", "words": []},
+    {"el": "hm-stateVersion", "section": "hm.userSection", "label": "hm.stateVersion", "words": []},
+    {"el": "hm-hmEnable", "section": "hm.userSection", "label": "hm.hmEnable", "words": []},
+    {"el": "hm-initExtra", "section": "hm.shell", "label": "hm.shellInitExtra", "words": ["hm.shellInitExtraHint"]},
+    {"el": "hm-packages-ta", "section": "hm.packages", "label": "hm.packages", "words": ["hm.packagesHint"]}
+  ]
+}

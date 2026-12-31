@@ -3795,10 +3795,11 @@ class SearchWindow(ModalScreen[None]):
             with Horizontal(classes="sw-row"):
                 yield Input(self.last.get("q", ""), placeholder=self.placeholder, id="sw-q")
                 yield Button(T["csearch.go"], id="sw-go")
-            with Horizontal(classes="sw-row"):
-                for key, label in self.options:
-                    yield Switch(bool(self.last.get(key)), id=f"sw-on-{key}")
-                    yield Label(label, classes="sw-label")
+            if self.options:
+                with Horizontal(classes="sw-row"):
+                    for key, label in self.options:
+                        yield Switch(bool(self.last.get(key)), id=f"sw-on-{key}")
+                        yield Label(label, classes="sw-label")
             if self.note:
                 yield Static(f"[$warning]{escape_markup(self.note)}[/]", id="sw-note")
             yield Static("", id="sw-status")
@@ -3835,8 +3836,10 @@ class SearchWindow(ModalScreen[None]):
                                    disabled=True))
             self.picks.append(None)
             for r in g["rows"]:
-                hits.add_option(Option(self._line(r["text"], q, f"  {r['label']}  " if r["label"]
-                                                  else "  "), disabled=r["pick"] is None))
+                line = self._line(r["text"], q, f"  {r['label']}  " if r["label"] else "  ")
+                if r.get("detail"):          # a name and a line below it
+                    line = line + Content("\n") + self._line(r["detail"], q, "    ").stylize("dim")
+                hits.add_option(Option(line, disabled=r["pick"] is None))
                 self.picks.append(r["pick"])
         first = next((i for i, p in enumerate(self.picks) if p), None)
         if first is None:
@@ -3870,6 +3873,48 @@ class SearchWindow(ModalScreen[None]):
 
     def action_close(self) -> None:
         self.dismiss(None)
+
+
+# ── In NiCo suchen (nicosearch.js, Martin 2026-12-31) ────────────────────────
+def static_data(name: str) -> dict:
+    """A table the web interface reads too (nico/static/data)."""
+    return json.loads((pathlib.Path(__file__).resolve().parents[1] / "static" / "data"
+                       / f"{name}.json").read_text(encoding="utf-8"))  # outside-config
+
+
+def flat_texts(v) -> list[str]:
+    """Every string below a value of field_options.json."""
+    if isinstance(v, str):
+        return [v]
+    vals = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
+    return [s for x in vals for s in flat_texts(x)]
+
+
+def clip_text(text: str, word: str, width: int = 110) -> str:
+    """nicosearch.js _clip: the part of a long text around the word."""
+    flat = " ".join(text.split())
+    if len(flat) <= width:
+        return flat
+    at = max(0, min(flat.lower().find(word) - width // 3, len(flat) - width))
+    return ("… " if at else "") + flat[at:at + width].strip() + (" …" if at + width < len(flat) else "")
+
+
+def nico_matches(entries: list[dict], q: str, width: int = 110) -> list[dict]:
+    """nicosearch.js _match: every word of the query anywhere in the entry,
+    names first; the detail says why an entry is there."""
+    words = q.lower().split()
+    groups: dict[str, list] = {}
+    for e in entries:
+        name = e["label"].lower()
+        if not all(any(w in x for x in [name] + [t.lower() for t in e["texts"]]) for w in words):
+            continue
+        miss = next((w for w in words if w not in name), "")
+        why = next((t for t in e["texts"] if miss in t.lower()), "")
+        groups.setdefault(e["group"], []).append(
+            {"rank": bool(miss), "label": "", "text": e["label"],
+             "detail": clip_text(why, miss, width), "pick": e["pick"]})
+    return [{"title": g, "note": "", "rows": sorted(rows, key=lambda r: r["rank"])}
+            for g, rows in groups.items()]
 
 
 class ViewerText(TextArea):
@@ -5534,9 +5579,9 @@ class MenuScreen(ModalScreen[str | None]):
     """A small menu opened above its F key; ↑/↓, Enter, Esc."""
     BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
-    def __init__(self, name: str, x: int, lift: int, items=None) -> None:
+    def __init__(self, name: str, x: int, lift: int, items=None, at: str | None = None) -> None:
         super().__init__()
-        self.menu_name, self.x, self.lift = name, x, lift
+        self.menu_name, self.x, self.lift, self.at = name, x, lift, at
         self.items = items if items is not None else MENUS[name]
 
     def compose(self) -> ComposeResult:
@@ -5546,7 +5591,7 @@ class MenuScreen(ModalScreen[str | None]):
     def on_mount(self) -> None:
         menu = self.query_one("#menu", OptionList)
         menu.styles.margin = (0, 0, self.lift, max(0, self.x))
-        menu.highlighted = 0
+        menu.highlighted = next((i for i, (o, _l) in enumerate(self.items) if o == self.at), 0)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         self.dismiss(event.option.id)
@@ -5594,7 +5639,8 @@ MENUS["nixos"] = [("save", T["header.nixosSave"]), ("validate", T["header.nixosV
 MENUS["tools"] = [("reload", T["tools.reload"]), ("settype", T["tools.setType"]),
                   ("brixinsert", T["tools.brixInsert"]), ("brix", "Nix-Brix …"),
                   ("secfilter", T["sections.filterTitle"] + " …"),
-                  ("configs", T["header.cfgMgr"]), ("search", T["csearch.title"])]
+                  ("configs", T["header.cfgMgr"]), ("search", T["csearch.title"]),
+                  ("nicosearch", T["nsearch.title"])]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
 FIELDS.update({f[0]: f for sub in fl_sections().values()
@@ -5718,8 +5764,9 @@ class SettingsScreen(Screen):
     BINDINGS = [Binding("escape", "back", T["import.manualBack"]),
                 Binding("f6", "back", T["import.manualBack"], priority=True)]
 
-    def __init__(self, values: dict, client=None) -> None:
+    def __init__(self, values: dict, client=None, at: tuple | None = None) -> None:
         super().__init__()
+        self.at = at                  # (group, rubric, key) to open at (In NiCo suchen)
         self.values = values          # shared with the app: one stored value
         self.client = client          # None: sample values only (tests, demo)
         self.rubric: tuple | None = None   # (group, rubric) shown right now
@@ -5755,6 +5802,17 @@ class SettingsScreen(Screen):
         tree = self.query_one("#set-tree", Tree)
         tree.cursor_line = 1
         tree.focus()
+        if self.at:
+            self.call_after_refresh(self._open_at, *self.at)
+
+    async def _open_at(self, group: str, rubric: str, key: str) -> None:
+        tree = self.query_one("#set-tree", Tree)
+        node = next(n for g in tree.root.children for n in [g, *g.children]
+                    if n.data == (group, rubric))
+        tree.move_cursor(node)
+        self.rubric = (group, rubric)
+        self._load_real(group, rubric)
+        await self._show_rubric(group, rubric, at=key)
 
     async def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
         if not event.node.data:
@@ -5787,7 +5845,8 @@ class SettingsScreen(Screen):
     def _own(self) -> bool:
         return getattr(self.app, "status", {}).get("own_config") is not False
 
-    async def _show_rubric(self, group: str, rubric: str | None, focus: str | None = None) -> None:
+    async def _show_rubric(self, group: str, rubric: str | None, focus: str | None = None,
+                           at: str | None = None) -> None:
         box = self.query_one("#set-fields", FieldBox)
         await box.remove_children()
         box.border_title = rubric or group
@@ -5795,9 +5854,12 @@ class SettingsScreen(Screen):
         self.remote = self.git = None
         entries = [e for g, r, e in SETTINGS if g == group and r == rubric]
         widgets: list = []
+        at_row = None                   # where the row of entry `at` begins
         for e in entries:
             if not shown_here(e) or not self._visible(e):
                 continue
+            if e["key"] == at:
+                at_row = len(widgets)
             if e["kind"] == "own":
                 if self.client is not None:
                     widgets.extend(getattr(self, f"_row_{e['key']}")(e))
@@ -5823,6 +5885,12 @@ class SettingsScreen(Screen):
                                       classes="field-row"))
         await box.mount_all(widgets)
         target = box.query(f"#{focus}").first(None) if focus else None
+        if at_row is not None and at_row < len(widgets):
+            row = widgets[at_row]
+            target = row if row.focusable else next((w for w in row.query("*") if w.focusable), None)
+            row.scroll_visible(animate=False)
+        elif at:                        # hidden by the setting before it
+            self.app.notify(tr("nsearch.depends", next(e["label"] for e in entries if e["key"] == at)))
         first = target or box.query("Input, Select, Switch, Button, OptionList").first(None)
         if first is not None:
             first.focus()
@@ -8882,6 +8950,128 @@ class NicoTerminal(App):
             self.client.request("GET", "/api/search/last"), run,
             self.search_seen.setdefault("config", {})))
 
+    # ── In NiCo suchen: fields, settings, menu entries (nicosearch.js)
+    def _nico_entries(self) -> list[dict]:
+        """{group, label, texts, pick} from this interface's own tables: a new
+        field, setting or menu entry is found without being entered anywhere."""
+        words, names, out = static_data("search_words"), static_data("field_options"), []
+
+        def leave(flow, *args):
+            def pick() -> None:
+                self.screen.dismiss(None)
+                self.call_after_refresh(lambda: self.run_worker(flow(*args)))
+            return pick
+
+        def fields(kind: str, path: str, sections: dict, title=lambda c: c) -> None:
+            for chapter, subs in sections.items():
+                for sub, rows in subs.items():
+                    for key, label, fkind, _d, info, options in rows:
+                        extra = words["fields"].get(key, {})
+                        opts = [o for o, _v in field_options(options, None)[1:]] \
+                            if fkind == "select" and not str(options).startswith("dyn:") else []
+                        out.append({
+                            "group": tr("nsearch.panel", title(chapter)),
+                            "label": T[extra["label"]] if extra else label,
+                            "texts": [t for t in [info or ""] if t] + flat_texts(names.get(key))
+                            + opts + [T[w] for w in extra.get("words", [])],
+                            "pick": leave(self._to_field, kind, path, chapter, sub, key)})
+
+        hm_file, has_flake = None, False
+
+        def walk(entries: list) -> None:
+            nonlocal hm_file, has_flake
+            for e in entries:
+                if e.get("type") == "dir":
+                    walk(e.get("children", []))
+                else:
+                    hm_file = hm_file or (e["path"] if e.get("file_type") == "hm" else None)
+                    has_flake = has_flake or e["path"] == "flake.nix"
+        walk(self.client.files().get("tree") or [])
+        fields("form", REAL_FILE, SECTIONS)
+        if has_flake:
+            fields("fl", "flake.nix", fl_sections())
+        if hm_file:
+            fields("hm", hm_file, hm_sections("bash"),
+                   lambda c: f"{T['panel.hm.name']} · {T['hm.shell'] if c.startswith(T['hm.shell'] + ' (') else c}")
+        for group, rubric, e in SETTINGS:
+            if shown_here(e):
+                out.append({"group": f"{group} · {rubric}" if rubric else group,
+                            "label": re.sub(r"\s*[(（]\{0\}[)）]", "", e["label"]),
+                            "texts": [t for t in [e["info"]] if t]
+                            + [label for label, _v in e.get("options", [])],
+                            "pick": leave(self._to_setting, group, rubric, e["key"])})
+        for name, title, items in (("nixos", "NixOS", self._nixos_items()),
+                                   ("tools", T["header.miscTitle"], self._tools_items()),
+                                   ("help", T["header.helpDocs"], self._help_items())):
+            for oid, label in items:
+                if oid.startswith("!"):
+                    continue
+                lang = oid == "lang"
+                out.append({"group": tr("nsearch.menu", title),
+                            "label": T["nsearch.lang"] if lang else label,
+                            "texts": [LANG_TITLE] if lang else [],
+                            "pick": leave(self._to_menu, name, oid)})
+        return out
+
+    async def _nico_search(self) -> None:
+        entries = self._nico_entries()
+
+        def run(q: str, _on: dict) -> dict:
+            self.client.request("GET", "/api/search/last?of=nico&q=" + urllib.parse.quote(q))
+            # One line below the name, whatever the window is wide.
+            groups = nico_matches(entries, q, max(40, min(110, self.size.width - 32)))
+            n = sum(len(g["rows"]) for g in groups)
+            return {"groups": groups, "status": tr("csearch.hits", n) if n else tr("csearch.none", q)}
+
+        self.push_screen(SearchWindow(T["nsearch.title"], T["nsearch.placeholder"], [], "",
+                                      self.client.request("GET", "/api/search/last?of=nico"), run,
+                                      self.search_seen.setdefault("nico", {})))
+
+    async def _to_field(self, kind: str, path: str, chapter: str, sub: str, key: str) -> None:
+        """nicosearch.js _toField: in the open file when it has this panel (a
+        host's), else in the main one."""
+        if getattr(self, kind) is None:
+            if path != self.current_file:
+                await self._switch_file(path)
+            if self.current_file != path:
+                return                      # saving failed or was declined
+            if getattr(self, kind) is None:
+                self.notify(tr("nsearch.noPanel", path))
+                return
+        label = FIELDS[key][1]
+        if chapter not in self.sections:    # the shell's chapter carries its name
+            chapter = sub = next((c for c in self.sections
+                                  if c.startswith(T["hm.shell"] + " (")), "")
+            if not chapter:
+                self.notify(tr("nsearch.depends", label))
+                return
+        tree = self.m("#chapters", Tree)
+        for top in tree.root.children:      # not there: left out by the section filter
+            for node in top.children:
+                if node.data == (chapter, sub):
+                    top.expand()
+                    self.call_after_refresh(tree.move_cursor, node)
+        self.set_focus(None)                # else the field it was in, now removed, hands it on
+        await self._show_sub(chapter, sub)
+        keys = [f[0] for f in self.sections[chapter][sub]]
+        shown = self._shown_map()
+        # Hidden because the switch above is off: that switch, and a line.
+        at = next((k for k in reversed(keys[:keys.index(key) + 1]) if shown.get(k, True)), keys[0])
+        if at != key:
+            self.notify(tr("nsearch.depends", label))
+        row = self.m(f"#row-{at}")
+        target = next((w for w in row.query("*") if w.focusable and w.display), None)
+        if target is not None:
+            self.call_after_refresh(target.focus)
+        self.call_after_refresh(row.scroll_visible, animate=False)
+
+    async def _to_setting(self, group: str, rubric: str, key: str) -> None:
+        await self._open_settings((group, rubric, key))
+
+    async def _to_menu(self, name: str, oid: str) -> None:
+        """The menu opens with the entry marked; pressing it stays the user's."""
+        self._open_menu(name, name, oid)
+
     async def _reveal_hit(self, path: str, q: str, hit: dict | None) -> None:
         """sidebar.js revealHit: open the file, hand the term to its search."""
         if path != self.current_file:
@@ -9120,7 +9310,9 @@ class NicoTerminal(App):
             return
         if event.control.id != "chapters" or not event.node.data:
             return            # a chapter: Enter only expands it
-        chapter, sub = event.node.data
+        await self._show_sub(*event.node.data)
+
+    async def _show_sub(self, chapter: str, sub: str) -> None:
         box = self.m("#fields", FieldBox)
         await box.remove_children()
         if self.client is not None and self.form is None and self.hm is None and self.fl is None:
@@ -9827,7 +10019,7 @@ class NicoTerminal(App):
         """F keys act on the main screen only (not over a dialog/settings)."""
         return self.screen is self.screen_stack[0]
 
-    def _open_menu(self, name: str, action: str) -> None:
+    def _open_menu(self, name: str, action: str, at: str | None = None) -> None:
         # The same F key closes its menu again (Martin): F4 opens, F4 closes.
         # Another menu key switches straight to that menu.
         if isinstance(self.screen, MenuScreen):
@@ -9844,7 +10036,7 @@ class NicoTerminal(App):
         items = self._tools_items() if name == "tools" else \
             self._nixos_items() if name == "nixos" else \
             self._help_items() if name == "help" else None
-        self.push_screen(MenuScreen(name, btn.region.x, lift, items),
+        self.push_screen(MenuScreen(name, btn.region.x, lift, items, at),
                          lambda choice: self._menu_choice(choice))
 
     def _menu_choice(self, choice: str | None) -> None:
@@ -9861,6 +10053,7 @@ class NicoTerminal(App):
                    "brix": lambda: self.run_worker(self._brick_list()),
                    "configs": lambda: self._f4(self._config_manager),
                    "search": lambda: self._f4(self._config_search),
+                   "nicosearch": lambda: self._f4(self._nico_search),
                    "secfilter": lambda: self.run_worker(self._section_filter_menu()),
                    "save": lambda: self._f4(self._commit),
                    "dryrun": lambda: self._f4(self._dry_run),
@@ -10496,10 +10689,10 @@ class NicoTerminal(App):
             self.client.request("PATCH", "/api/app/settings", {"language": code})
         self.exit(("relang", self.current_file))
 
-    async def _open_settings(self) -> None:
+    async def _open_settings(self, at: tuple | None = None) -> None:
         """admin.js openAdmin: what is open is saved first."""
         await self._save_all_open()
-        self.push_screen(SettingsScreen(self.settings, self.client))
+        self.push_screen(SettingsScreen(self.settings, self.client, at))
 
     def _show_keys(self) -> None:
         rows = "\n".join(f"{k.upper():>4}  {l}" for k, l, _a, _s in KEYS)

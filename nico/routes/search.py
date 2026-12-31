@@ -23,8 +23,16 @@ def register(app, ctx):
         last[str(nixos_dir)] = {"q": q, "lock": lock, "other": other}
         return jsonify(configsearch.search(nixos_dir, q, lock, other))
 
+    # "In NiCo suchen" runs in the interface itself; only its last term is kept.
+    last_nico = {"q": ""}
+
     @app.route("/api/search/last")
     def config_search_last():
+        """of=nico: the search in NiCo's own settings; with q it is stored."""
+        if request.args.get("of") == "nico":
+            if "q" in request.args:
+                last_nico["q"] = request.args["q"].strip()
+            return jsonify(last_nico)
         nixos_dir, err = _require_setup()
         if err:
             return err

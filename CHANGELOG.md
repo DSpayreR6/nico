@@ -5,6 +5,7 @@
 ### New Features
 
 - *Tools → Search the config*: finds a term in the names and lines of all `.nix` files, with file and line number; tick boxes add `flake.lock` and all other files of the config directory (those read only). A click opens the file and hands the term to the search in the file, at that place. The last search stays until NiCo ends. Same in NiCo Terminal
+- *Tools → Search in NiCo*: finds panel fields, settings and menu entries by name, ⓘ text, choices and NixOS option (*printer* also finds Avahi) and leads there; the place is highlighted, a collapsed or hidden section opens, a menu entry is shown but not run. Same in NiCo Terminal
 - NiCo Terminal: key M in the file list (or the right mouse button) creates, renames and deletes files and directories and imports a `hardware-configuration.nix`, as the ⋮ menu of the web does
 - NiCo Terminal: a config written by a newer NiCo is named at the start; editing needs a confirmation and makes a checkpoint first, as in the web
 - NiCo Terminal: Ctrl+F searches the open file – preview, text mode and the text windows such as the rebuild logs
@@ -21,6 +22,7 @@
 - Text mode numbered the lines from below NiCo's header lines; it now shows the number the line has in the file, like any other editor, and the header lines carry their numbers too. The messages about a syntax error name the same number. Same in NiCo Terminal, there also in the brick editor
 - Text mode dropped an empty line directly below NiCo's header, or at the very top of a file, and the next save removed it from the file
 - NiCo Terminal: *Open* at an error of a failed rebuild put the cursor too low in files with NiCo's header lines
+- File tree: renaming the open file with unsaved text asked *File changed in the meantime* for the old name and left the text out of the renamed file; it is saved first now. Renaming a directory takes the open file along. After deleting the open file its editor stayed and could not be left; now `configuration.nix` opens
 - Rebuild monitor: the package count of the download stood without a unit beside the remaining megabytes (*539 MB to go*, *365 of 426 to go*); it now reads *61 of 426 packages*
 - NiCo Tray notifications showed *NiCo Tray* twice, as the program and as the heading; the heading is now the message itself
 - Ctrl+F in the preview also hit the line numbers, e.g. when searching for a port
