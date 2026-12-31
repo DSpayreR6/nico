@@ -4,7 +4,8 @@
  * the config (Martin, 2026-12-31), in the list of the option info
  * (optionlist.py), so with the same release and for the host chosen in NiCo.
  * A match opens type, default, example and description, to read and to copy
- * its name; where the panel has a field for it, a button leads there. The
+ * its name or a whole line of Nix, with <user-input> where a value is missing
+ * (userinput.py); where the panel has a field for it, a button leads there. The
  * config is not touched. Same in NiCo Terminal (_option_search).
  */
 'use strict';
@@ -20,11 +21,17 @@ async function openOptionSearch() {
 
   async function show(opt, kind) {
     const field = kind === 'nixos' ? await NicoSearch.fieldFor(opt.name) : null;
-    const buttons = [{ label: t('osearch.copy'), run: () => navigator.clipboard.writeText(opt.name).then(
-      () => showToast(t('osearch.copied'), 'success'), () => showToast(t('toast.error'), 'error')) }];
+    const copy = (label, text, done) => ({ label: t(label), run: () => navigator.clipboard.writeText(text).then(
+      () => showToast(t(done), 'success'), () => showToast(t('toast.error'), 'error')) });
+    const buttons = [copy('osearch.copy', opt.name, 'osearch.copied')];
+    // Not for an option that is read only: it cannot be set.
+    if (opt.line) buttons.push(copy('osearch.copyLine', opt.line, 'osearch.copiedLine'));
     if (field) buttons.push({ label: t('osearch.toPanel'), run: () => { closeViewer(); SearchWin.close(); field.go(); } });
     openViewer(t(kind === 'hm' ? 'osearch.oneHm' : 'osearch.one'),
-      `<div class="opt-info">${OptionInfo.optHtml(opt)}</div>`, { list: true, buttons });
+      `<div class="opt-info">${OptionInfo.optHtml(opt)}</div>` + (opt.line
+        ? `<div class="opt-line"><span class="opt-info-label">${escHtml(t('osearch.line'))}</span>` +
+          '<pre class="code-view"><code class="language-nix"></code></pre></div>' : ''), { list: true, buttons });
+    if (opt.line) highlightCode(document.querySelector('#viewer-content .opt-line code'), opt.line);
   }
 
   async function ask(kind, q, say) {

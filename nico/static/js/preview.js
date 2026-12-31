@@ -194,6 +194,15 @@ function renderLineNums(start, count) {
   return div;
 }
 
+// <user-input> (userinput.py): a value is still missing. Marked like an error
+// in every preview and editor; in a comment it does not count, as in the
+// Validator, because Prism has taken the comments out before.
+if (window.Prism?.languages.nix) {
+  const mark = { pattern: /<user-input>/ };
+  Prism.languages.nix.string.inside['user-input'] = mark;
+  Prism.languages.insertBefore('nix', 'url', { 'user-input': mark });
+}
+
 function highlightCode(el, text) {
   el.textContent = text;
   if (window.Prism) Prism.highlightElement(el);

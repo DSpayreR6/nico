@@ -932,6 +932,8 @@ class ValidationResults(ModalScreen[bool]):
             findings = sorted(findings, key=lambda f: rank.get(f.get("severity"), 3))
         self.findings, self.sec_params, self.client = findings, sec_params, client
         self.gate, self.mode, self.open_settings = gate, mode, open_settings
+        # <user-input> is still in the config: nothing to force (rule user_input)
+        self.locked = any(f.get("blocks") for f in findings)
 
     def compose(self) -> ComposeResult:
         n = len(self.findings)
@@ -942,7 +944,9 @@ class ValidationResults(ModalScreen[bool]):
                     errors = sum(1 for f in self.findings if f.get("severity") == "error")
                     key = "validator.gate.noticeDryRun" if self.mode == "dryrun" \
                         else "validator.gate.noticeBuild"
-                    yield Static(T[key].replace("{0}", str(errors)), classes="vr-notice")
+                    text = tr("validator.gate.noticeLocked", errors, userinput.MARK) if self.locked \
+                        else T[key].replace("{0}", str(errors))
+                    yield Static(escape_markup(text), classes="vr-notice")
                 if not n:
                     yield Static(f"[$success]{escape_markup(T['admin.validation.noFindings'])}[/]")
                 for i, f in enumerate(self.findings):
@@ -980,7 +984,8 @@ class ValidationResults(ModalScreen[bool]):
                                else "validator.gate.forceBuild"]
                     with Horizontal(classes="dialog-buttons"):
                         yield Button(T["validator.gate.cancel"], id="cancel")
-                        yield Button(force, id="force", variant="error")
+                        if not self.locked:
+                            yield Button(force, id="force", variant="error")
             if not self.gate:
                 with Horizontal(classes="dialog-buttons"):
                     yield Button(T["brix.closeBtn"], id="cancel", variant="primary")
@@ -3430,6 +3435,11 @@ class OptionView(ModalScreen[None]):
                 out = out + Content(f"\n\n{T[f'optInfo.{key}']}:{sep}{o[key]}")
         if o.get("description"):
             out = out + Content("\n\n" + plain_description(o["description"]).strip())
+        if o.get("line"):
+            line = Content(o["line"])
+            for a, b in userinput.spans(o["line"]):
+                line = line.stylize(missing_style(), a, b)
+            out = out + Content(f"\n\n{T['osearch.line']}:\n") + line
         return out
 
     def compose(self) -> ComposeResult:
@@ -3439,6 +3449,8 @@ class OptionView(ModalScreen[None]):
                 yield Static(self._text())
             with Horizontal(classes="dialog-buttons"):
                 yield Button(T["osearch.copy"], id="ov-copy")
+                if self.opt.get("line"):        # not for a read-only option
+                    yield Button(T["osearch.copyLine"], id="ov-line")
                 if self.to_panel:
                     yield Button(T["osearch.toPanel"], id="ov-panel")
                 yield Button(T["dialog.close"], id="close", variant="primary")
@@ -3454,6 +3466,9 @@ class OptionView(ModalScreen[None]):
         if event.button.id == "ov-copy":
             self.app.copy_to_clipboard(self.opt["name"])
             self.app.notify(T["osearch.copied"])
+        elif event.button.id == "ov-line":
+            self.app.copy_to_clipboard(self.opt["line"])
+            self.app.notify(T["osearch.copiedLine"])
         elif event.button.id == "ov-panel":
             self.to_panel()
         else:
@@ -3995,6 +4010,28 @@ def nico_matches(entries: list[dict], q: str, width: int = 110) -> list[dict]:
              "detail": clip_text(why, miss, width), "pick": e["pick"]})
     return [{"title": g, "note": "", "rows": sorted(rows, key=lambda r: r["rank"])}
             for g, rows in groups.items()]
+
+
+# <user-input>, a value still missing: the red of errors (preview.js).
+def missing_style() -> str:
+    return "bold bright_white on red" if CONSOLE else f"bold white on {role_colours()['do-error']}"
+
+
+class NixText(TextArea):
+    """The editors for Nix: <user-input> stands out at once, outside comments."""
+    _marks: tuple = (None, [])
+
+    def get_line(self, line_index: int):
+        line = super().get_line(line_index)
+        if userinput.MARK in line.plain:
+            text = self.document.text
+            if self._marks[0] != text:
+                self._marks = (text, userinput.spans(text))
+            start = self.document.get_index_from_location((line_index, 0))
+            for a, b in self._marks[1]:
+                if start <= a < start + len(line.plain):
+                    line.stylize(missing_style(), a - start, b - start)
+        return line
 
 
 class ViewerText(TextArea):
@@ -4773,7 +4810,7 @@ class BrickEdit(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide brick-edit"):
             yield Label(f"Nix-Brick: {self.name_}", classes="dialog-title")
-            ta = TextArea(self.content, id="be-text", show_line_numbers=True, soft_wrap=False,
+            ta = NixText(self.content, id="be-text", show_line_numbers=True, soft_wrap=False,
                           line_number_start=self.first)
             ta.placeholder = T["brix.placeholder"]
             yield ta
@@ -5708,6 +5745,7 @@ class MenuScreen(ModalScreen[str | None]):
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from .. import settings_spec  # noqa: E402
 from ..optionlist import plain_description  # noqa: E402
+from .. import userinput  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 GUARD_STATES = ("dirty", "behind", "diverged", "error", "remote_no_upstream")  # _gitGuardNeedsDialog
@@ -7108,6 +7146,7 @@ class NicoTerminal(App):
     .dialog-buttons { height: 3; align-horizontal: right; }
     #hi-off { height: auto; }
     .dialog-buttons Button { margin: 0 0 0 1; }
+    OptionView .dialog-buttons Button { min-width: 8; }   /* four of them in 80 columns */
     #rb-log { height: 14; border: round $frame; }
     #tm-list { height: 8; }
     #s-view { height: 8; }
@@ -7231,7 +7270,7 @@ class NicoTerminal(App):
                     rb.border_title = T["panelToggle.off"]
                     rb.display = False
                     yield Static(id="raw-header")
-                    yield TextArea(id="raw-editor", show_line_numbers=True, soft_wrap=False)
+                    yield NixText(id="raw-editor", show_line_numbers=True, soft_wrap=False)
         yield Static("ⓘ", id="info")
         with Horizontal(id="keybar"):
             for key, label, action, _short in KEYS:
@@ -8952,6 +8991,8 @@ class NicoTerminal(App):
 
         def pos(at: int) -> tuple[int, int]:
             return code.count("\n", 0, at) + 1, at - code.rfind("\n", 0, at) - 1
+        for a, b in userinput.spans(code):
+            syn.stylize_range(missing_style(), pos(a), pos(b))
         here = "bold white on blue" if CONSOLE else "bold {here-text} on {here}".format(
             **role_colours())
         for i, (a, b) in enumerate(spans):

@@ -139,6 +139,9 @@ async def run():
         await p.click("#ov-copy")
         await p.pause(0.2)
         check("Name kopiert", copied == ["services.openssh.enable"], copied)
+        await p.click("#ov-line")
+        await p.pause(0.2)
+        check("Zeile kopiert", copied[1:] == ["services.openssh.enable = true;"] and copied[1] in text, copied)
         await p.click("#ov-panel")
         check("zum Panel-Feld", await until(lambda: app.focused is not None
               and str(app.focused.id).startswith("f-") and "openssh" in app.focused.id.lower()

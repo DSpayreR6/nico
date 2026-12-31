@@ -1069,7 +1069,8 @@ async function runValidation() {
  * Shown only when something red came out of it. The findings come first and
  * the force button last, inside the scrolling body: whoever wants to build
  * anyway has to scroll past everything the run was stopped for. Resolves true
- * for "build anyway", false for cancel and for closing the dialog.
+ * for "build anyway", false for cancel and for closing the dialog. Without
+ * that button when a finding `blocks` (rule user_input).
  *
  * `mode` names the function the force button starts, as every button here does
  * ('switch'/'boot' → the rebuild, 'dryrun' → the syntax check).
@@ -1161,7 +1162,10 @@ function _showValidationResults(findings, opts = {}) {
   if (opts.gate) {
     const errors = findings.filter(f => f.severity === 'error').length;
     const isDry  = opts.mode === 'dryrun';
-    const notice = isDry ? t('validator.gate.noticeDryRun', errors)
+    // <user-input> is still in the config: nothing to force (rule user_input).
+    const locked = findings.some(f => f.blocks);
+    const notice = locked ? t('validator.gate.noticeLocked', errors, '<user-input>')
+                 : isDry ? t('validator.gate.noticeDryRun', errors)
                          : t('validator.gate.noticeBuild', errors);
     const force  = isDry ? t('validator.gate.forceDryRun')
                          : t('validator.gate.forceBuild');
@@ -1170,7 +1174,7 @@ function _showValidationResults(findings, opts = {}) {
       body.innerHTML +
       `<div class="validate-gate-actions">
          <button id="validation-gate-cancel" class="btn-surface">${_esc(t('validator.gate.cancel'))}</button>
-         <button id="validation-gate-force" class="btn-surface btn-force">${_esc(force)}</button>
+         ${locked ? '' : `<button id="validation-gate-force" class="btn-surface btn-force">${_esc(force)}</button>`}
        </div>`;
   }
 

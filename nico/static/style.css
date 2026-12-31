@@ -4300,6 +4300,13 @@ button.rollback-btn.gen-state-running:hover { background: rgba(166,227,161,.12);
   color: var(--crust, #11111b) !important;
   border-radius: 2px;
 }
+/* <user-input>: a value is still missing (preview.js, userinput.py). Same
+   look as a bracket without partner. */
+.token.user-input {
+  background: var(--red, #f38ba8);
+  color: var(--crust, #11111b) !important;
+  border-radius: 2px;
+}
 /* Where Nix stopped reading, shown after open/save (2026-11-21). The bands
    lie inside the scrolled layers (view, line numbers) and move with them. */
 #raw-file-view .raw-line-nums { position: relative; }
@@ -4793,6 +4800,9 @@ body.pro-mode .pro-hidden { display: none !important; }
 #viewer-content .opt-info { overflow-wrap: anywhere; }
 #viewer-content .opt-info :is(code, pre) { font-size: 12px; }
 #viewer-extra { display: contents; }
+#viewer-content .opt-line { margin-top: 12px; }
+#viewer-content .opt-line pre { margin: 4px 0 0; padding: 8px 10px; background: var(--crust); border-radius: 6px;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
 #searchwin-status { margin-top: 8px; }
 /* The field stays in sight, only the list scrolls - also in a small window. */
 .searchwin-results { overflow-y: auto; min-height: 0; flex: 1 1 auto; }

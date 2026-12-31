@@ -42,6 +42,7 @@ import threading
 from pathlib import Path
 
 from . import config_manager, configfiles
+from .userinput import option_line
 
 _P_SEP = "\x1f"
 
@@ -327,7 +328,8 @@ class OptionList:
         the name, the rest; within the names a part that is the word comes
         before one it begins, and that before the word inside a part
         (`ssh`: programs.ssh, services.sshguard, services.openssh), then
-        short paths, `enable` before its neighbours. {total, rows: entries}."""
+        short paths, `enable` before its neighbours. {total, rows: entries}, each with
+        the `line` to paste (userinput.option_line)."""
         words = q.lower().split()
         if not words:
             return {"total": 0, "rows": []}
@@ -346,7 +348,7 @@ class OptionList:
             elif all(w in name or w in desc for w in words):
                 found.append(((2, not any(w in name for w in words), name.count("."), name), entry))
         found.sort(key=lambda f: f[0])
-        return {"total": len(found), "rows": [e for _k, e in found[:limit]]}
+        return {"total": len(found), "rows": [{**e, "line": option_line(e)} for _k, e in found[:limit]]}
 
     def lookup(self, path: str) -> dict | None:
         """The option for an attribute path as written in the config:

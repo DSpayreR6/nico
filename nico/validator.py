@@ -36,6 +36,8 @@ class Finding:
     # first few, more than FINDING_ITEMS_SHOWN come as a list to unfold
     # (Martin, 2026-12-28: 34 single findings drowned everything else).
     items: "tuple | list" = ()
+    # No "build anyway" in the gate before a build (rule user_input).
+    blocks: bool = False
     # Findings whose detail is pure data (a path, an exception, a list of file
     # names) carry no detail_key – there is nothing to translate in them.
 
@@ -98,6 +100,10 @@ ALL_RULES: list[Rule] = [
     Rule("nix_parses",
          "Dateien sind lesbares Nix",
          "Prüft vor dem Bau, ob Nix jede .nix-Datei lesen kann – Syntaxfehler und unbekannte Namen.",
+         "error"),
+    Rule("user_input",
+         "Eingaben ausgefüllt",
+         "Meldet Stellen, an denen noch <user-input> steht und dein Wert fehlt. Solange ist kein Bau möglich.",
          "error"),
     Rule("user_in_config",
          "Benutzer in Config",
@@ -435,7 +441,7 @@ def run_validation(
          "message_key": f.message_key, "params": [str(p) for p in f.params],
          "detail_key": f.detail_key,
          "detail_params": [str(p) for p in f.detail_params],
-         "items": [str(p) for p in f.items]}
+         "items": [str(p) for p in f.items], "blocks": f.blocks}
         for f in findings
     ]
 
@@ -2076,6 +2082,27 @@ def _rule_nix_parses(nixos_dir: str, config: dict, is_flake: bool,
             # here, so it goes through unchanged and untranslated.
             detail=err,
         ))
+    return findings
+
+
+def _rule_user_input(nixos_dir: str, config: dict, is_flake: bool,
+                     host: str | None = None) -> list[Finding]:
+    """`<user-input>` left in a file that builds this host (userinput.py,
+    Martin 2026-12-31). Comments do not count, so neither does a deactivated
+    Nix-Brick. Not to be overridden: building a placeholder is never meant."""
+    from . import userinput
+    findings = []
+    for _path, rel, content in _scoped_nix_files(nixos_dir, host):
+        nums = userinput.lines(content)
+        if nums:
+            where = ", ".join(map(str, nums))
+            findings.append(Finding(
+                rule_id="user_input", severity="error", blocks=True,
+                message=f"In {rel} fehlt noch deine Eingabe. Zeile: {where}",
+                message_key="validator.f.user_input", params=[rel, where],
+                detail=f"Ersetze {userinput.MARK} durch deinen Wert.",
+                detail_key="validator.d.user_input", detail_params=[userinput.MARK],
+            ))
     return findings
 
 
@@ -4406,6 +4433,7 @@ _RULE_FNS: dict[str, object] = {
     "duplicate_attrs":       _rule_duplicate_attrs,
     "removed_options":       _rule_removed_options,
     "nix_parses":            _rule_nix_parses,
+    "user_input":            _rule_user_input,
     "imports_exist":         _rule_imports_exist,
     "brix_redundant":        _rule_brix_redundant,
     "brix_nested":           _rule_brix_nested,

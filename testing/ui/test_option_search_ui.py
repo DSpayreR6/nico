@@ -129,11 +129,13 @@ try:
     text = pick("services.openssh.enable")
     shot("opt_info")
     check("Typ, Standard, Beschreibung", all(x in text for x in ("boolean", "false", "daemon")) and "{option}" not in text, text)
-    check("Knöpfe", buttons() == [DE["osearch.copy"], DE["osearch.toPanel"]], buttons())
+    check("Knöpfe", buttons() == [DE["osearch.copy"], DE["osearch.copyLine"], DE["osearch.toPanel"]], buttons())
     js("navigator.clipboard.writeText = x => { window._c = x; return Promise.resolve(); }")
     js("document.querySelector('#viewer-extra button').click()"); time.sleep(0.3)
     check("Name kopiert", js("return window._c") == "services.openssh.enable")
-    js("document.querySelectorAll('#viewer-extra button')[1].click()")
+    js("document.querySelectorAll('#viewer-extra button')[1].click()"); time.sleep(0.3)
+    check("Zeile kopiert und zu sehen", js("return window._c") == "services.openssh.enable = true;" and js("return window._c") in text, text)
+    js("document.querySelectorAll('#viewer-extra button')[2].click()")
     uiwait.settle(d, 4); time.sleep(0.8)
     shot("opt_feld")
     s = js("""const s = document.querySelector('.search-spot'), r = s?.getBoundingClientRect();
@@ -142,11 +144,34 @@ try:
     check("Feld im Panel markiert, Fenster zu", s[0] and "SSH" in s[1] and s[2], s)
     open_window(); search("programs.ssh.package")
     text = pick("programs.ssh.package")
-    check("ohne Feld nur Kopieren", buttons() == [DE["osearch.copy"]], buttons())
+    check("ohne Feld nur Kopieren", buttons() == [DE["osearch.copy"], DE["osearch.copyLine"]], buttons())
+    check("fehlender Wert ist rot", js("return document.querySelector('#viewer-content .token.user-input')?.textContent") == "<user-input>")
+    shot("opt_zeile")
     el("viewer-close-btn").click()
 
+    print("3b. <user-input> im Editor und vor dem Bau")
+    marks = js("""const c = document.createElement('code'); c.className = 'language-nix'; document.body.appendChild(c);
+      highlightCode(c, 'a = <user-input>; # <user-input>\\nb = "x <user-input>";\\nc = [ <user-input> ];');
+      const n = [...c.querySelectorAll('.token.user-input')].map(e => e.textContent + (e.closest('.string') ? '/s' : ''));
+      const ok = c.textContent.length; c.remove(); return n;""")
+    check("in Wert, Text und Liste, nicht im Kommentar", marks == ["<user-input>", "<user-input>/s", "<user-input>"], marks)
+    js("SearchWin.close()")
+    (cfg / "bestand.nix").write_text("{ ... }:\n{\n  time.timeZone = \"<user-input>\";\n}\n", encoding="utf-8")
+    js("window._g = null; _validationGate([], 'switch').then(v => { window._g = v; })")
+    uiwait.settle(d, 5); time.sleep(0.8)
+    shot("opt_gate")
+    text = el("validation-results-body").text
+    check("Fund mit Datei und Zeile, Grund der Sperre", "bestand.nix" in text and "Zeile: 3" in text
+          and DE["validator.gate.noticeLocked"].split("{1}")[1].strip() in text, text)
+    check("kein „trotzdem“", js("return !document.getElementById('validation-gate-force')"))
+    js("document.getElementById('validation-gate-cancel').click()"); time.sleep(0.3)
+    check("Bau startet nicht", js("return window._g") is False)
+    js("Sidebar.selectFile('bestand.nix', 'bestand.nix')"); uiwait.settle(d, 5); time.sleep(0.8)
+    shot("opt_editor")
+    check("offene Datei: rot", js("return [...document.querySelectorAll('.token.user-input')].some(e => e.getClientRects().length)"))
+
     print("4. Ohne Home Manager, letzte Suche")
-    nix["hm"] = False; optionlist.clear()
+    open_window(); nix["hm"] = False; optionlist.clear()
     r = search("openssh")
     check("Grund unter der Überschrift", DE["errors.ERR_OPT_NO_HM"] in el("searchwin-results").text
           and "services.openssh.enable" in r, el("searchwin-results").text[-200:])

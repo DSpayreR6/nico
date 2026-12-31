@@ -382,8 +382,9 @@ OLD_CHANNEL = {"de": r"\bKan[aä]l", "es": r"\bcan(?:al|ales)\b", "fr": r"\bcan(
 # ⓘ of the generation list explains the term in words.
 TERM_KEYS_OK = {"field.stateVersion", "validator.d.swap_in_snapshot",
                 "sidebar.unmappableFlake.hosts", "generations.hint"}
-# Only keys about flakes: elsewhere "Eingabe"/"入力" is what one types.
-FLAKE_KEY = re.compile(r"[Ii]nput|[Oo]utput|^fl\.|[Ff]lake|unmappableFlake|^rebuild\.(?:inputs|opt)")
+# Only keys about flakes: elsewhere "Eingabe"/"入力" is what one types -
+# also in the rule user_input (<user-input>, userinput.py).
+FLAKE_KEY = re.compile(r"(?<!user_)[Ii]nput|[Oo]utput|^fl\.|[Ff]lake|unmappableFlake|^rebuild\.(?:inputs|opt)")
 for lang in ("de", "en", "es", "fr", "ja", "ru", "zh"):
     data = json.loads((LANG / f"{lang}.json").read_text(encoding="utf-8"))
     strings = {k: v for k, v in data.items() if isinstance(v, str)
