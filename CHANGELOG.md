@@ -5,6 +5,7 @@
 ### New Features
 
 - *Tools → Search the config*: finds a term in the names and lines of all `.nix` files, with file and line number; tick boxes add `flake.lock` and all other files of the config directory (those read only). A click opens the file and hands the term to the search in the file, at that place. The last search stays until NiCo ends. Same in NiCo Terminal
+- *Tools → Search the options*: finds NixOS and Home Manager options by name and description, those of imported modules included, for the host chosen in NiCo; a click shows type, default, example and description, with buttons to copy the name and to open the panel field for it. Needs the release *Suggestions for options*, asked for the first time. Same in NiCo Terminal
 - *Tools → Search in NiCo*: finds panel fields, settings and menu entries by name, ⓘ text, choices and NixOS option (*printer* also finds Avahi) and leads there; the place is highlighted, a collapsed or hidden section opens, a menu entry is shown but not run. Same in NiCo Terminal
 - NiCo Terminal: key M in the file list (or the right mouse button) creates, renames and deletes files and directories and imports a `hardware-configuration.nix`, as the ⋮ menu of the web does
 - NiCo Terminal: a config written by a newer NiCo is named at the start; editing needs a confirmation and makes a checkpoint first, as in the web

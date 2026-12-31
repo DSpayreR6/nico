@@ -8,7 +8,7 @@
  * static/data/search_words.json. NiCo Terminal does the same from its own
  * field tables (terminal/app.py _nico_search).
  *
- * An entry: {group, label, texts: [...], go()}.
+ * An entry: {group, label, texts: [...], go()}, a panel field with its `id`.
  */
 'use strict';
 
@@ -52,7 +52,7 @@ const NicoSearch = (() => {
         const texts = [...hints, ..._tips(lab), ...(_has(`term.info.${id}`) ? [t(`term.info.${id}`)] : []),
           ..._flat(options[id]), ...(ctl?.classList.contains('font-check') ? [`pkgs.${ctl.value}`] : []),
           ...(ctl?.tagName === 'SELECT' ? [...ctl.options].map(o => o.textContent.trim()) : [])];
-        out.push({ group, label, texts, go: () => _toField(kind, () => lab, label) });
+        out.push({ id, group, label, texts, go: () => _toField(kind, () => lab, label) });
       }
       for (const w of Object.values(words.fields || {})) {
         const el = document.getElementById(w.el);
@@ -227,6 +227,7 @@ const NicoSearch = (() => {
       key: 'nico',
       title: t('nsearch.title'),
       placeholder: t('nsearch.placeholder'),
+      words: true,
       last,
       run: async q => {
         last(q).catch(() => {});
@@ -237,5 +238,14 @@ const NicoSearch = (() => {
     });
   }
 
-  return { open, _entries };      // _entries: for the browser test
+  /** The panel field that writes this NixOS option (field_options.json), as
+   *  an entry with go(), or null. For the search in the options. */
+  async function fieldFor(option) {
+    if (Sidebar.isPro()) return null;            // text mode without panel
+    const data = await _load();
+    return (await _entries()).find(e => Object.entries(data.options).some(([id, v]) =>
+      id === e.id && _flat(v).includes(option))) || null;
+  }
+
+  return { open, fieldFor, clip: _clip, _entries };      // _entries: for the browser test
 })();

@@ -256,6 +256,7 @@
             <li><strong>Line numbers</strong> count from the first line of the file everywhere, as in any other editor. NiCo's header lines count too; in text mode they stand above the editor with their numbers</li>
           </ul>
           <p>The saved state is searched. The last search stays in the window until you quit NiCo.</p>
+          <p><strong>Tools → Search the options</strong> searches all options of NixOS and Home Manager your config knows, including those of modules it imports. Names and descriptions are searched; several words must all occur, so <code>ssh port</code> finds <code>services.openssh.ports</code>. The host chosen in NiCo counts. A click shows type, default value, example and description; the name can be copied, and where the panel has a field for it, “Show in the panel” leads there. The search changes nothing in the config. It needs the release “Suggestions for options”; NiCo asks for it the first time.</p>
           <p><strong>Tools → Search in NiCo</strong> does not look into your files but into NiCo itself: fields in the panel, settings and menu entries. The ⓘ texts and NixOS names such as <code>services.printing</code> are searched too, so “printer” also finds Avahi. A click leads to the place and highlights it briefly, even in a collapsed or hidden section. A menu entry is only shown, not run.</p>
         </div>
       </section>

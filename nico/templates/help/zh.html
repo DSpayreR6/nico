@@ -253,6 +253,7 @@
             <li><strong>行号</strong> 在任何地方都从文件的第一行算起，与其他编辑器相同。NiCo 的头部行也计算在内；在文本模式下，它们带着行号显示在编辑器上方</li>
           </ul>
           <p>搜索的是已保存的状态。最后一次搜索会保留在窗口中，直到你退出 NiCo。</p>
+          <p><strong>工具 → 搜索选项</strong> 会搜索你的 config 所知的全部 NixOS 和 Home Manager 选项，包括所导入模块的选项。搜索范围是名称和说明（说明为英文）；多个词必须全部出现，因此 <code>ssh port</code> 能找到 <code>services.openssh.ports</code>。以 NiCo 中选择的主机为准。点击会显示类型、默认值、示例和说明；名称可以复制，如果面板中有对应字段，“在面板中显示”会带你过去。搜索不会更改 config。它需要“选项建议”许可，NiCo 会在第一次使用时询问。</p>
           <p><strong>工具 → 在 NiCo 中搜索</strong> 搜索的不是你的文件，而是 NiCo 本身：面板中的字段、设置和菜单项。ⓘ 说明文字和 <code>services.printing</code> 这样的 NixOS 名称也会被搜索，因此“打印机”也能找到 Avahi。点击会跳到相应位置并短暂高亮，即使该部分已折叠或隐藏。菜单项只会显示出来，不会执行。</p>
         </div>
       </section>

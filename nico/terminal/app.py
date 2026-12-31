@@ -3409,6 +3409,60 @@ class ImportMode(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class OptionView(ModalScreen[None]):
+    """optionsearch.js show: one option to read, its name to copy, and the
+    way to the panel field that writes it, when there is one."""
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
+
+    def __init__(self, opt: dict, kind: str, to_panel=None) -> None:
+        super().__init__()
+        self.opt, self.kind, self.to_panel = opt, kind, to_panel
+
+    def _text(self) -> Content:
+        """optioninfo.js optHtml."""
+        o = self.opt
+        out = Content(o["name"]).stylize("bold")
+        if o.get("readOnly"):
+            out = out + Content(f"  ({T['optInfo.readOnly']})")
+        for key in ("type", "default", "example"):
+            if o.get(key):
+                sep = "\n" if "\n" in o[key] else " "
+                out = out + Content(f"\n\n{T[f'optInfo.{key}']}:{sep}{o[key]}")
+        if o.get("description"):
+            out = out + Content("\n\n" + plain_description(o["description"]).strip())
+        return out
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(T["osearch.oneHm" if self.kind == "hm" else "osearch.one"], classes="dialog-title")
+            with VerticalScroll(id="ov-body"):
+                yield Static(self._text())
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(T["osearch.copy"], id="ov-copy")
+                if self.to_panel:
+                    yield Button(T["osearch.toPanel"], id="ov-panel")
+                yield Button(T["dialog.close"], id="close", variant="primary")
+
+    def on_mount(self) -> None:
+        fit_scroll(self, "#ov-body")
+        self.query_one("#ov-body").focus()
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#ov-body")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "ov-copy":
+            self.app.copy_to_clipboard(self.opt["name"])
+            self.app.notify(T["osearch.copied"])
+        elif event.button.id == "ov-panel":
+            self.to_panel()
+        else:
+            self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
 class Busy(ModalScreen[None]):
     """core.js flow.busy: the window says what runs; no buttons."""
     SELF_CLOSING = True     # closes itself: no warning may stand on it (T-Busy)
@@ -3776,15 +3830,18 @@ class FindBar(Horizontal):
 
 class SearchWindow(ModalScreen[None]):
     """searchwin.js SearchWin: field, switches, status, result list. What is
-    searched comes from outside (the app's _config_search), so the searches
-    planned next use the same window. `run(q, on)` gives {status, groups:
-    [{title, note, rows: [{label, text, pick}]}]} or {error}; `memory` is
-    kept by the app until NiCo ends: the row chosen last."""
+    searched comes from outside (the app's _config_search, _nico_search,
+    _option_search). `run(q, on)` gives {status, groups: [{title, note, why,
+    rows: [{label, text, detail, pick}]}]} or {error}, or a coroutine of it
+    when it has to wait; `memory` is kept by the app until NiCo ends: the row
+    chosen last. words: each word of the term is marked. quiet: the note is
+    no warning."""
     BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
     def __init__(self, title: str, placeholder: str, options: list, note: str,
-                 last: dict, run, memory: dict) -> None:
+                 last: dict, run, memory: dict, words: bool = False, quiet: bool = False) -> None:
         super().__init__()
+        self.words, self.quiet, self.seq = words, quiet, 0
         self.t, self.placeholder, self.options, self.note = title, placeholder, options, note
         self.last, self.run, self.memory = last, run, memory
         self.picks: list = []
@@ -3801,7 +3858,8 @@ class SearchWindow(ModalScreen[None]):
                         yield Switch(bool(self.last.get(key)), id=f"sw-on-{key}")
                         yield Label(label, classes="sw-label")
             if self.note:
-                yield Static(f"[$warning]{escape_markup(self.note)}[/]", id="sw-note")
+                colour = "$field-hint" if self.quiet else "$warning"
+                yield Static(f"[{colour}]{escape_markup(self.note)}[/]", id="sw-note")
             yield Static("", id="sw-status")
             yield OptionList(id="sw-hits")
             with Horizontal(classes="dialog-buttons"):
@@ -3812,11 +3870,10 @@ class SearchWindow(ModalScreen[None]):
         if self.last.get("q"):
             self._search()
 
-    @staticmethod
-    def _line(text: str, q: str, indent: str = "") -> Content:
+    def _line(self, text: str, q: str, indent: str = "") -> Content:
         """Plain text (code is full of brackets), the term marked."""
         out = Content(indent + text)
-        for a, b in find_spans(text, q):
+        for a, b in mark_terms(text, q.split()) if self.words else find_spans(text, q):
             out = out.stylize("bold underline", a + len(indent), b + len(indent))
         return out
 
@@ -3826,15 +3883,32 @@ class SearchWindow(ModalScreen[None]):
         hits.clear_options()
         self.picks = []
         status.update("")
+        self.seq += 1               # an earlier search still waiting is dropped
         if not q:
             return
         on = {k: self.query_one(f"#sw-on-{k}", Switch).value for k, _l in self.options}
         res = self.run(q, on)
+        if not hasattr(res, "__await__"):
+            self._fill(q, on, res)
+            return
+        mine = self.seq
+
+        async def wait() -> None:
+            got = await res
+            if self.is_attached and mine == self.seq:
+                self._fill(q, on, got)
+        self.run_worker(wait())
+
+    def _fill(self, q: str, on: dict, res: dict) -> None:
+        hits, status = self.query_one("#sw-hits", OptionList), self.query_one("#sw-status", Static)
         status.update(escape_markup(res.get("error") or res.get("status", "")))
         for g in res.get("groups") or []:
             hits.add_option(Option(Content(g["title"] + (f"   {g['note']}" if g["note"] else "")),
                                    disabled=True))
             self.picks.append(None)
+            if g.get("why"):
+                hits.add_option(Option(Content("  " + g["why"]), disabled=True))
+                self.picks.append(None)
             for r in g["rows"]:
                 line = self._line(r["text"], q, f"  {r['label']}  " if r["label"] else "  ")
                 if r.get("detail"):          # a name and a line below it
@@ -3888,6 +3962,12 @@ def flat_texts(v) -> list[str]:
         return [v]
     vals = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
     return [s for x in vals for s in flat_texts(x)]
+
+
+def mark_terms(text: str, terms: list[str]) -> list[tuple[int, int]]:
+    """searchwin.js _mark: where the terms stand, the longest first."""
+    pat = "|".join(re.escape(w) for w in sorted(filter(None, terms), key=len, reverse=True))
+    return [m.span() for m in re.finditer(pat, text, re.I)] if pat else []
 
 
 def clip_text(text: str, word: str, width: int = 110) -> str:
@@ -5627,6 +5707,7 @@ class MenuScreen(ModalScreen[str | None]):
 # through the NiCo server (client.py); the others are still samples.
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from .. import settings_spec  # noqa: E402
+from ..optionlist import plain_description  # noqa: E402
 from .client import ApiError  # noqa: E402
 
 GUARD_STATES = ("dirty", "behind", "diverged", "error", "remote_no_upstream")  # _gitGuardNeedsDialog
@@ -5640,6 +5721,7 @@ MENUS["tools"] = [("reload", T["tools.reload"]), ("settype", T["tools.setType"])
                   ("brixinsert", T["tools.brixInsert"]), ("brix", "Nix-Brix …"),
                   ("secfilter", T["sections.filterTitle"] + " …"),
                   ("configs", T["header.cfgMgr"]), ("search", T["csearch.title"]),
+                  ("optsearch", T["osearch.title"]),
                   ("nicosearch", T["nsearch.title"])]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
@@ -8972,6 +9054,7 @@ class NicoTerminal(App):
                         out.append({
                             "group": tr("nsearch.panel", title(chapter)),
                             "label": T[extra["label"]] if extra else label,
+                            "options": flat_texts(names.get(key)),
                             "texts": [t for t in [info or ""] if t] + flat_texts(names.get(key))
                             + opts + [T[w] for w in extra.get("words", [])],
                             "pick": leave(self._to_field, kind, path, chapter, sub, key)})
@@ -9019,13 +9102,87 @@ class NicoTerminal(App):
         def run(q: str, _on: dict) -> dict:
             self.client.request("GET", "/api/search/last?of=nico&q=" + urllib.parse.quote(q))
             # One line below the name, whatever the window is wide.
-            groups = nico_matches(entries, q, max(40, min(110, self.size.width - 32)))
+            groups = nico_matches(entries, q, max(40, min(70, self.size.width - 32)))
             n = sum(len(g["rows"]) for g in groups)
             return {"groups": groups, "status": tr("csearch.hits", n) if n else tr("csearch.none", q)}
 
         self.push_screen(SearchWindow(T["nsearch.title"], T["nsearch.placeholder"], [], "",
                                       self.client.request("GET", "/api/search/last?of=nico"), run,
-                                      self.search_seen.setdefault("nico", {})))
+                                      self.search_seen.setdefault("nico", {}), words=True))
+
+    # ── Optionen durchsuchen (optionsearch.js)
+    async def _option_search(self) -> None:
+        import asyncio
+        c = self.client
+        if not c.request("GET", "/api/options/state").get("allowed"):
+            yes = await self._ask(Choice(T["optInfo.askTitle"], escape_markup(T["osearch.askText"]),
+                                         [("no", T["optInfo.askNo"]), ("yes", T["optInfo.askYes"])])) == "yes"
+            d = c.request("POST", "/api/options/answer", {"yes": yes})
+            if d.get("error"):
+                self.notify(t_err(d["error"]), severity="error")
+            if not d.get("allowed"):
+                return
+        host = self._host_of(self.current_file or "") or ""
+        fields = [] if self.panel_default == "x" else self._nico_entries()
+        kinds, no_list = [("nixos", "NixOS"), ("hm", "Home Manager")], {}
+
+        def field_for(name: str) -> dict | None:
+            """nicosearch.js fieldFor: the panel field that writes the option."""
+            return next((e for e in fields if name in e.get("options", ())), None)
+
+        def show(opt: dict, kind: str):
+            field = field_for(opt["name"]) if kind == "nixos" else None
+
+            def to_panel() -> None:
+                self.pop_screen()           # the option, then pick() closes the search
+                self.call_after_refresh(field["pick"])
+            return lambda: self.push_screen(OptionView(opt, kind, to_panel if field else None))
+
+        async def ask(kind: str, q: str) -> dict:
+            if kind in no_list:
+                return {"error": no_list[kind]}
+            body = {"kind": kind, "q": q, "host": host}
+            d = await asyncio.to_thread(c.request, "POST", "/api/options/search", body)
+            if d.get("stale"):
+                p = await self._busy(T["osearch.title"], T["optInfo.building"], c.request, "POST",
+                                     "/api/options/prepare", {"kind": kind, "host": host}, timeout=200)
+                if p.get("error"):
+                    if p["error"] == "ERR_OPT_NO_HM":
+                        no_list[kind] = p["error"]
+                    return p
+                d = await asyncio.to_thread(c.request, "POST", "/api/options/search", body)
+            return d
+
+        async def run(q: str, on: dict) -> dict:
+            c.request("GET", "/api/search/last?of=options&" + urllib.parse.urlencode(
+                {"q": q, **{k: int(v) for k, v in on.items()}}))
+            wanted = [k for k in kinds if on[k[0]]]
+            if not wanted:
+                return {"error": T["osearch.noArea"]}
+            words, groups, total, name, cut, failed = q.lower().split(), [], 0, "", False, 0
+            width = max(40, min(70, self.size.width - 32))
+            for kind, title in wanted:
+                d = await ask(kind, q)
+                if d.get("error"):
+                    failed += 1
+                    groups.append({"title": title, "note": "", "why": t_err(d["error"]), "rows": []})
+                    continue
+                name, total = d["host"], total + d["total"]
+                cut = cut or d["total"] > len(d["rows"])
+                if d["total"]:
+                    groups.append({"title": title, "note": tr("csearch.hits", d["total"]), "rows": [
+                        {"label": "", "text": o["name"], "pick": show(o, kind),
+                         "detail": clip_text(plain_description(o["description"]),
+                                             next((w for w in words if w not in o["name"].lower()), ""), width)}
+                        for o in d["rows"]]})
+            status = [] if failed == len(wanted) else \
+                [tr("csearch.hits", total) if total else tr("csearch.none", q)] \
+                + ([f"Host: {name}"] if name else []) + ([T["osearch.truncated"]] if cut else [])
+            return {"groups": groups, "status": " · ".join(status)}
+
+        self.push_screen(SearchWindow(T["osearch.title"], T["osearch.placeholder"], kinds, T["osearch.note"],
+                                      c.request("GET", "/api/search/last?of=options"), run,
+                                      self.search_seen.setdefault("options", {}), words=True, quiet=True))
 
     async def _to_field(self, kind: str, path: str, chapter: str, sub: str, key: str) -> None:
         """nicosearch.js _toField: in the open file when it has this panel (a
@@ -10053,6 +10210,7 @@ class NicoTerminal(App):
                    "brix": lambda: self.run_worker(self._brick_list()),
                    "configs": lambda: self._f4(self._config_manager),
                    "search": lambda: self._f4(self._config_search),
+                   "optsearch": lambda: self._f4(self._option_search),
                    "nicosearch": lambda: self._f4(self._nico_search),
                    "secfilter": lambda: self.run_worker(self._section_filter_menu()),
                    "save": lambda: self._f4(self._commit),

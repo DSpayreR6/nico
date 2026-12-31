@@ -23,16 +23,24 @@ def register(app, ctx):
         last[str(nixos_dir)] = {"q": q, "lock": lock, "other": other}
         return jsonify(configsearch.search(nixos_dir, q, lock, other))
 
-    # "In NiCo suchen" runs in the interface itself; only its last term is kept.
+    # "In NiCo suchen" runs in the interface itself, the options come from
+    # routes/options.py; of both only the last search is kept here.
     last_nico = {"q": ""}
+    last_options = {"q": "", "nixos": True, "hm": True}
 
     @app.route("/api/search/last")
     def config_search_last():
-        """of=nico: the search in NiCo's own settings; with q it is stored."""
+        """of=nico: the search in NiCo's own settings, of=options: in the
+        options (with nixos, hm: 0/1); with q it is stored."""
         if request.args.get("of") == "nico":
             if "q" in request.args:
                 last_nico["q"] = request.args["q"].strip()
             return jsonify(last_nico)
+        if request.args.get("of") == "options":
+            if "q" in request.args:
+                last_options.update(q=request.args["q"].strip(),
+                                    **{k: request.args.get(k) != "0" for k in ("nixos", "hm")})
+            return jsonify(last_options)
         nixos_dir, err = _require_setup()
         if err:
             return err

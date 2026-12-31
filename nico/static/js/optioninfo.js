@@ -252,11 +252,11 @@ const OptionInfo = (() => {
   /** The one question (Martin, 2026-12-18): yes = suggestions on and
    *  reading outside allowed, no = off; asked once, changeable in the
    *  settings. Resolves the answer. */
-  async function ask() {
+  async function ask(text = t('optInfo.askText')) {
     if (_asking) return _asking;
     _asking = (async () => {
       const flow = openFlowDialog(t('optInfo.askTitle'));
-      const v = await flow.step({ text: t('optInfo.askText'), buttons: [
+      const v = await flow.step({ text, buttons: [
         { label: t('optInfo.askNo'),  value: 'no' },
         { label: t('optInfo.askYes'), value: 'yes', primary: true }] });
       flow.close();
@@ -292,13 +292,13 @@ const OptionInfo = (() => {
   const _failed = new Map();    // key → error code of a build that failed on this page
   function _key(kind, file) { return `${kind}|${kind === 'auto' ? file : ''}|${_host()}`; }
 
-  function prepare(kind, file) {
+  function prepare(kind, file, quiet = false) {
     const key = _key(kind, file);
     if (_ready.has(key)) return Promise.resolve(true);
     if (_failed.has(key)) return Promise.resolve(false);
     if (_builds.has(key)) return _builds.get(key);
     let told = false;
-    const timer = setTimeout(() => { told = true; showToast(t('optInfo.building'), 'success'); }, NOTE_MS);
+    const timer = quiet ? 0 : setTimeout(() => { told = true; showToast(t('optInfo.building'), 'success'); }, NOTE_MS);
     const run = (async () => {
       try {
         const r = await csrfFetch('/api/options/prepare', { method: 'POST',
@@ -308,7 +308,7 @@ const OptionInfo = (() => {
         if (d.error) {
           _failed.set(key, d.error);
           if (d.error === 'ERR_HOST_READ_OFF') _fail(d.error);
-          else showToast(tErr(d.error), 'error');
+          else if (!quiet) showToast(tErr(d.error), 'error');
           return false;
         }
         _ready.add(key);
@@ -316,7 +316,7 @@ const OptionInfo = (() => {
         return true;
       } catch {
         _failed.set(key, '');
-        showToast(tErr(''), 'error');
+        if (!quiet) showToast(tErr(''), 'error');
         return false;
       } finally {
         clearTimeout(timer);
@@ -325,6 +325,16 @@ const OptionInfo = (() => {
     })();
     _builds.set(key, run);
     return run;
+  }
+
+  /** For the search window (optionsearch.js), which waits for the list and
+   *  shows a failure itself: null when the list is there, else the error
+   *  code. An explicit search tries again after a failure. */
+  async function need(kind) {
+    const key = _key(kind, '');
+    _ready.delete(key);
+    _failed.delete(key);
+    return await prepare(kind, '', true) ? null : _failed.get(key) || 'ERR_UNKNOWN';
   }
 
   /** A question to the list. `stale` (no list on the server yet): start
@@ -356,6 +366,9 @@ const OptionInfo = (() => {
   let _pop = null, _popFor = null;
 
   function hide() { _pop?.remove(); _pop = null; _popFor = null; }
+
+  /** optionlist.py plain_description: without the marks of the roles. */
+  function _plain(md) { return (md || '').replace(/\{(?:option|var|env|command|file|manpage)\}(?=`)/g, ''); }
 
   /** Description as NixOS writes it (Markdown): paragraphs, `code`, ```
    *  blocks and {option}`x` / {var}`x` roles; everything escaped first. */
@@ -839,6 +852,7 @@ const OptionInfo = (() => {
     hide(); closeList();
   }, true);
 
-  return { attach, pathAt, completionAt, hide, closeList, attachPanel, fillField,
+  return { state, ask, need, host: _host, optHtml, plain: _plain,
+           attach, pathAt, completionAt, hide, closeList, attachPanel, fillField,
            _reset() { _state = null; _ready.clear(); _failed.clear(); _builds.clear(); _errorShown = false; } };
 })();

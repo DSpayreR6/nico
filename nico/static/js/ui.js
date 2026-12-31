@@ -109,10 +109,19 @@ function _renderDiff(data, emptyText = null) {
 }
 
 // ── Generic content viewer ─────────────────────────────────────────────────
-function openViewer(title, html, { list = false } = {}) {
+/** buttons: [{label, run}] beside "Schließen". */
+function openViewer(title, html, { list = false, buttons = [] } = {}) {
   document.getElementById('viewer-title').textContent = title;
   document.getElementById('viewer-content').classList.toggle('viewer-list', list);
   document.getElementById('viewer-content').innerHTML = html;
+  document.getElementById('viewer-extra').replaceChildren(...buttons.map(b => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'btn-secondary';
+    el.textContent = b.label;
+    el.addEventListener('click', b.run);
+    return el;
+  }));
   document.getElementById('viewer-overlay').classList.remove('hidden');
 }
 

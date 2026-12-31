@@ -210,6 +210,7 @@ def _run_nix(nixos_dir: str, host: str, is_flake: bool, kind: str) -> list:
 
 
 LIMIT = 50                      # suggestions per answer (stage 2)
+SEARCH_LIMIT = 100              # matches listed per search (Tools → search the options)
 GROUP_SHOW = 15                 # direct entries shown in the window over a group
 MID_MIN = 3                     # typed characters before a match inside a name counts
 
@@ -238,6 +239,7 @@ class OptionList:
             if parts:
                 self.by_first.setdefault(parts[0], []).append((parts, entry))
         self.firsts = sorted(self.by_first)
+        self._low: list[tuple[str, str, dict]] | None = None    # search(), on first use
 
     def __len__(self) -> int:
         return len(self.exact)
@@ -318,6 +320,34 @@ class OptionList:
                              for i in items[:show]],
                 "more": max(0, len(items) - show)}
 
+    def search(self, q: str, limit: int = SEARCH_LIMIT) -> dict:
+        """Tools → "Optionen durchsuchen" (Martin, 2026-12-31): every word of
+        q, in the name or the description. Order: the option q itself names
+        (also as written in a config, `users.users.anna.uid`), all words in
+        the name, the rest; within the names a part that is the word comes
+        before one it begins, and that before the word inside a part
+        (`ssh`: programs.ssh, services.sshguard, services.openssh), then
+        short paths, `enable` before its neighbours. {total, rows: entries}."""
+        words = q.lower().split()
+        if not words:
+            return {"total": 0, "rows": []}
+        if self._low is None:
+            self._low = [(n.lower(), plain_description(e["description"]).lower(), e)
+                         for n, e in self.exact.items()]
+        named = self.lookup(q) if len(words) == 1 else None
+        found = []
+        for name, desc, entry in self._low:
+            if entry is named:
+                found.append(((0,), entry))
+            elif all(w in name for w in words):
+                dotted = f".{name}."
+                far = sum(0 if f".{w}." in dotted else 1 if f".{w}" in dotted else 2 for w in words)
+                found.append(((1, far, name.count("."), not name.endswith(".enable"), name), entry))
+            elif all(w in name or w in desc for w in words):
+                found.append(((2, not any(w in name for w in words), name.count("."), name), entry))
+        found.sort(key=lambda f: f[0])
+        return {"total": len(found), "rows": [e for _k, e in found[:limit]]}
+
     def lookup(self, path: str) -> dict | None:
         """The option for an attribute path as written in the config:
         `users.users.anna.extraGroups` finds `users.users.<name>.extraGroups`.
@@ -341,6 +371,12 @@ class OptionList:
                 if best is None or wild < best_wild:
                     best, best_wild = entry, wild
         return best
+
+
+def plain_description(text: str) -> str:
+    """A description without the marks of its Markdown roles
+    ({option}`x` → `x`), for one line or a text console."""
+    return re.sub(r"\{(?:option|var|env|command|file|manpage)\}(?=`)", "", text or "")
 
 
 def _insert_value(opt: dict) -> str:

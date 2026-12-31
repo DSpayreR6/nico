@@ -4788,11 +4788,17 @@ body.pro-mode .pro-hidden { display: none !important; }
 .searchwin-row button { flex-shrink: 0; padding: 9px 18px; }
 .searchwin .toggle-row { text-transform: none; letter-spacing: 0; font-weight: 400; }
 #searchwin-note { margin: 4px 0; color: var(--yellow); }
+#searchwin-note.quiet { color: var(--subtext0); }
+/* An option in the viewer: text to read, not code. */
+#viewer-content .opt-info { overflow-wrap: anywhere; }
+#viewer-content .opt-info :is(code, pre) { font-size: 12px; }
+#viewer-extra { display: contents; }
 #searchwin-status { margin-top: 8px; }
 /* The field stays in sight, only the list scrolls - also in a small window. */
 .searchwin-results { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 .searchwin-group { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 4px;
                    font-size: 12px; font-weight: 600; color: var(--subtext1); overflow-wrap: anywhere; }
+.searchwin-why { padding: 0 10px 4px; font-size: 12px; color: var(--subtext0); }
 .searchwin-group .hint { flex-shrink: 0; font-weight: 400; }
 .searchwin-hit { display: flex; gap: 12px; width: 100%; text-align: left; padding: 5px 10px;
                  background: transparent; color: var(--text); border: 0; border-radius: 4px;

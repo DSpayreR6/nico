@@ -303,6 +303,10 @@ function initConfigManager() {
     document.getElementById('misc-dropdown')?.classList.add('hidden');
     openConfigSearch();
   });
+  document.getElementById('optsearch-btn')?.addEventListener('click', () => {
+    document.getElementById('misc-dropdown')?.classList.add('hidden');
+    openOptionSearch();
+  });
   document.getElementById('nicosearch-btn')?.addEventListener('click', () => {
     document.getElementById('misc-dropdown')?.classList.add('hidden');
     NicoSearch.open();
