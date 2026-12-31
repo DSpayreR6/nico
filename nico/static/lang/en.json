@@ -2163,7 +2163,7 @@
   "term.unsaved": "● unsaved",
   "term.ctrlArrows": "Ctrl+←/→",
   "term.otherFile": "(Enter: other file)",
-  "term.hintPicker": "↑/↓ choose · →/← open/close directory · Enter: open · Esc: cancel",
+  "term.hintPicker": "↑/↓ choose · →/← open/close directory · Enter: open · M: create, rename, delete · Esc: cancel",
   "term.hintField": "Enter: next · Esc: done",
   "term.hintCard": "Enter: open or close the card (all fields) · Tab: next · Esc: done",
   "term.hintChapters": "↑/↓ choose · Enter/Space expand · Enter on a sub-item: edit · F3: files",

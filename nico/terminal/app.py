@@ -4304,12 +4304,14 @@ class OutsideText(ModalScreen[str | None]):
 
 class Choice(ModalScreen[str | None]):
     """core.js openFlowDialog step: a text and several buttons; the last
-    one is the primary. Buttons only (Esc = the first)."""
+    one is the primary. Buttons only (Esc = the first, or `escape`)."""
     BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
-    def __init__(self, title: str, text: str, buttons: list[tuple[str, str]]) -> None:
+    def __init__(self, title: str, text: str, buttons: list[tuple[str, str]],
+                 escape: str | None = None) -> None:
         super().__init__()
         self.t, self.text, self.buttons = title, text, buttons
+        self.escape = escape or buttons[0][0]
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide"):
@@ -4324,7 +4326,7 @@ class Choice(ModalScreen[str | None]):
         self.dismiss(event.button.id[3:])
 
     def action_cancel(self) -> None:
-        self.dismiss(self.buttons[0][0])
+        self.dismiss(self.escape)
 
 
 class PickList(ModalScreen[str | None]):
@@ -4350,6 +4352,119 @@ class PickList(ModalScreen[str | None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class HardwareImport(ModalScreen[str | None]):
+    """sidebar.js _pickHardwareConfigForDir: the found files to choose from,
+    a path of one's own, and the release when the search is off."""
+    BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
+
+    def __init__(self, client, data: dict, label: str) -> None:
+        super().__init__()
+        self.client, self.label = client, label
+        self.off = data.get("allowed") is False
+        self.found = self._outside(data)
+
+    @staticmethod
+    def _outside(data: dict) -> list[str]:
+        return [c["path"] for c in data.get("configs") or [] if not c.get("inside_config")]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide"):
+            yield Label(T["sidebar.hwImportTitle"], classes="dialog-title")
+            yield Static(escape_markup(T["sidebar.hwImportInfo"].replace("{dir}", self.label)),
+                         classes="dialog-body")
+            yield Input(placeholder=T["sidebar.hwImportPathPlaceholder"], id="hi-path")
+            yield Static("", id="hi-status")
+            if self.off:
+                with Vertical(id="hi-off"):
+                    yield Static(escape_markup(T["hostRead.off.hardwareSearch"]), classes="dialog-body")
+                    with Horizontal(classes="vr-actions"):
+                        yield Button(T["hostRead.once"], id="once", classes="small")
+                        yield Button(T["hostRead.release"], id="always", classes="small")
+            yield OptionList(id="hi-list")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(T["unsaved.cancel"], id="cancel")
+                yield Button(T["sidebar.hwImportBrowse"], id="check")
+                yield Button(T["sidebar.hwImportAction"], id="ok", variant="primary")
+
+    def on_mount(self) -> None:
+        self._status("")
+        self._fill()
+        self.query_one("#hi-list" if self.found else "#hi-path").focus()
+
+    def on_resize(self) -> None:
+        fit_scroll(self, "#hi-list")
+
+    def _status(self, text: str, error: bool = False) -> None:
+        w = self.query_one("#hi-status", Static)
+        w.update(f"[{'$error' if error else '$text-muted'}]{escape_markup(text)}[/]")
+        w.display = bool(text)
+
+    def _fill(self, choose: str | None = None) -> None:
+        box = self.query_one("#hi-list", OptionList)
+        box.clear_options()
+        box.add_options([Option(escape_markup(p)) for p in self.found]
+                        or [Option(T["sidebar.hwImportEmptyList"], disabled=True)])
+        if self.found:
+            box.highlighted = self.found.index(choose) if choose in self.found else 0
+        self.query_one("#ok", Button).disabled = not self.found
+        fit_scroll(self, "#hi-list")
+
+    def _check(self) -> None:
+        raw = self.query_one("#hi-path", Input).value.strip()
+        if not raw:
+            self._status(t_err("ERR_NO_PATH"), error=True)
+            return
+        d = self.client.request("POST", "/api/files/hardware-configs/check", {"path": raw})
+        c = d.get("config")
+        if d.get("error") or not c:
+            self._status(t_err(d.get("error")), error=True)
+        elif c.get("inside_config"):
+            self._status(T["sidebar.hwImportAlreadyListed"], error=True)
+        else:
+            if c["path"] not in self.found:
+                self.found.insert(0, c["path"])
+            self._status(T["sidebar.hwImportAdded"])
+            self._fill(c["path"])
+            self.query_one("#hi-list").focus()
+
+    def _go(self) -> None:
+        at = self.query_one("#hi-list", OptionList).highlighted
+        if self.found and at is not None:
+            self.dismiss(self.found[at])
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._check()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self._go()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "ok":
+            self._go()
+        elif bid == "check":
+            self._check()
+        elif bid in ("once", "always"):
+            if bid == "once":
+                self.client.read_once.add("read_host_hardware")
+            else:
+                try:
+                    self.client.save_setting("machine", "read_host_hardware", True)
+                except ApiError:
+                    self.app.notify(T["toast.error"], severity="error")
+                    return
+            self.query_one("#hi-off").display = False
+            again = self._outside(self.client.request("GET", "/api/files/hardware-configs"))
+            self.found += [p for p in again if p not in self.found]
+            self._fill()
+            self.query_one("#hi-list").focus()
+        else:
+            self.dismiss(None)
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -5363,10 +5478,27 @@ class FilePicker(Tree):
     """The file tree inside the file box, shown while choosing."""
     BINDINGS = [Binding("escape", "close", T["dialog.close"]),
                 Binding("right", "expand", show=False),
-                Binding("left", "collapse", show=False)]
+                Binding("left", "collapse", show=False),
+                Binding("m", "menu", show=False)]
 
     def action_close(self) -> None:
         self.app.close_picker()
+
+    def action_menu(self) -> None:
+        entry = getattr(self.cursor_node, "nico_entry", None)
+        if entry is not None:
+            self.app.run_worker(self.app._entry_menu(entry))
+
+    async def _on_click(self, event) -> None:
+        """The right button opens the entry's menu, as in the web's tree."""
+        if event.button != 3:
+            return                      # Tree's own handler runs next
+        event.prevent_default()
+        event.stop()
+        line = event.style.meta.get("line")
+        if line is not None and line >= 0:
+            self.cursor_line = line
+            self.action_menu()
 
     def action_expand(self) -> None:
         node = self.cursor_node
@@ -5379,7 +5511,7 @@ class FilePicker(Tree):
             return
         if node.allow_expand and node.is_expanded:
             node.collapse()
-        elif node.parent and node.parent is not self.root:
+        elif node.parent:
             self.move_cursor(node.parent)
 
 
@@ -6824,6 +6956,7 @@ class NicoTerminal(App):
     .dialog-title { text-style: bold; color: $accent; padding: 0 0 1 0; }
     .dialog-body { padding: 0 0 1 0; }
     .dialog-buttons { height: 3; align-horizontal: right; }
+    #hi-off { height: auto; }
     .dialog-buttons Button { margin: 0 0 0 1; }
     #rb-log { height: 14; border: round $frame; }
     #tm-list { height: 8; }
@@ -7060,6 +7193,7 @@ class NicoTerminal(App):
     async def _after_load(self) -> None:
         """What the web checks once the config is shown."""
         st = self.status
+        await self._file_format()
         if not self.owns_tree and self.resume is None:
             await self._hygiene()
             await self._hardware()
@@ -7083,6 +7217,26 @@ class NicoTerminal(App):
             r = self.client.request("GET", "/api/git/remote-status")
             if (r.get("behind") or 0) > 0:
                 self._banner("git-remote", tr("git.remoteBehind", r["behind"]))
+
+    async def _file_format(self) -> None:
+        """core.js checkFileFormat: files of a newer NiCo may get reordered.
+        Only after a checkpoint, and only when the user says so - until then
+        the server refuses every write."""
+        d = self.client.request("GET", "/api/format/check")
+        if not d.get("too_new"):
+            return
+        files = "\n".join(tr("format.fileLine", f["file"], f["format"], d.get("known"))
+                          for f in d["too_new"])
+        if await self._ask(Choice(T["format.title"], escape_markup(
+                f"{T['format.info']}\n\n{files}\n\n{T['format.risk']}"),
+                [("proceed", T["format.proceedBtn"]), ("readonly", T["format.readonlyBtn"])],
+                escape="readonly")) != "proceed":
+            return
+        r = self.client.request("POST", "/api/format/safety-commit")
+        if not r.get("success") and r.get("message"):
+            self.notify(tr("format.commitFailed", t_err(r["message"])), severity="error")
+        self.client.request("POST", "/api/format/proceed")
+        self.notify(T["format.proceeding"])
 
     def _banner(self, which: str, text: str, init: bool = False) -> None:
         b = self.m(f"#banner-{which}")
@@ -7698,15 +7852,21 @@ class NicoTerminal(App):
         root = res.get("root", "")
         self.root = "~" + root[len(home):] if root.startswith(home) else root
         picker = self.m("#file-picker", FilePicker)
-        picker.clear()
+        name = root.rstrip("/").rsplit("/", 1)[-1] or T["sidebar.rootLabel"]
+        picker.reset(name + "/")
+        picker.show_root = True             # the web's first row: its menu is the config's
+        picker.root.nico_entry = {"path": "", "name": name, "type": "dir", "is_root": True}
 
         def add(node, entries):
             for e in entries:
                 if e.get("type") == "dir":
-                    add(node.add(e["name"] + "/", data=None), e.get("children", []))
+                    child = node.add(e["name"] + "/", data=None)
+                    add(child, e.get("children", []))
                 else:
-                    node.add_leaf(e["name"], data=e["path"])
+                    child = node.add_leaf(e["name"], data=e["path"])
+                child.nico_entry = {k: e.get(k) for k in ("path", "name", "type")}
         add(picker.root, res.get("tree", []))
+        picker.root.expand()
         self._refresh_title()
 
     def _host_of(self, path: str) -> str | None:
@@ -8733,13 +8893,15 @@ class NicoTerminal(App):
         self.call_after_refresh(self.m("FindBar", FindBar).open_at, q, hit)
 
     # ── File picker: the file box grows while choosing
-    def open_picker(self) -> None:
+    def open_picker(self, at: str | None = None) -> None:
+        """At the open file, or at the entry `at` (a directory just made)."""
         picker = self.m("#file-picker", FilePicker)
         picker.display = True
+        at = self.current_file if at is None else at
 
         def find(node):
             for child in node.children:
-                if child.data == self.current_file:
+                if (getattr(child, "nico_entry", None) or {}).get("path", child.data) == at:
                     return child
                 hit = find(child)
                 if hit:
@@ -8754,6 +8916,117 @@ class NicoTerminal(App):
             self.call_after_refresh(picker.move_cursor, hit)
         picker.focus()
         self._info(T["term.hintPicker"])
+
+    # ── The entry's menu (sidebar.js _openEntryMenu), key M in the picker
+    async def _entry_menu(self, entry: dict) -> None:
+        rows = []
+        if entry["type"] == "dir":
+            rows += [("dir", T["sidebar.newDir"]), ("file", T["sidebar.newFile"]),
+                     ("hw", T["sidebar.hwImportMenu"])]
+        if not entry.get("is_root"):
+            rows += [("rename", T["sidebar.rename"]), ("delete", T["sidebar.delete"])]
+        what = await self._ask(PickList(entry["path"] or entry["name"] + "/", rows))
+        if what in ("dir", "file"):
+            await self._entry_create(entry, what)
+        elif what == "hw":
+            await self._entry_hardware(entry)
+        elif what == "rename":
+            await self._entry_rename(entry)
+        elif what == "delete":
+            await self._entry_delete(entry)
+
+    def _entry_call(self, what: str, body: dict) -> dict | None:
+        """One of /api/files/…; None when refused (already said)."""
+        d = self.client.request("POST", f"/api/files/{what}", body)
+        if not d.get("success"):
+            self.notify(t_err(d.get("error")), severity="error")
+            return None
+        return d
+
+    async def _open_made(self, path: str) -> None:
+        """A file just made or fetched: show it, also over the open one."""
+        self._load_files()
+        self.close_picker()
+        if path == self.current_file:       # replaced on disk
+            self.m("#raw-editor", TextArea)._nico_path = None
+        await self._switch_file(path)
+
+    async def _entry_create(self, entry: dict, kind: str) -> None:
+        name = await self._ask(Prompt(T["sidebar.newDirPrompt" if kind == "dir" else "sidebar.newFilePrompt"],
+                                      "" if kind == "dir" else "default.nix"))
+        if not name:
+            return
+        d = self._entry_call("create", {"parent_path": entry["path"], "name": name, "type": kind})
+        if d is None:
+            return
+        if kind == "file":
+            await self._open_made(d["path"])
+        else:
+            self._load_files()
+            self.open_picker(d["path"])
+
+    def _open_below(self, path: str) -> str | None:
+        """The open file seen from this entry: "" the entry itself, "/x.nix"
+        inside the directory, None when it lies elsewhere."""
+        if self.current_file == path:
+            return ""
+        return self.current_file[len(path):] if self.current_file.startswith(path + "/") else None
+
+    async def _entry_rename(self, entry: dict) -> None:
+        name = await self._ask(Prompt(T["sidebar.renamePrompt"], entry["name"]))
+        if not name or name == entry["name"]:
+            return
+        below = self._open_below(entry["path"])
+        # Saved first: a save after the renaming would write the old path anew.
+        if below is not None and not await self._save_before_switch():
+            return
+        d = self._entry_call("rename", {"path": entry["path"], "new_name": name})
+        if d is None:
+            return
+        self._load_files()
+        if below is not None:
+            self.m("#raw-editor", TextArea)._nico_path = None
+            await self._clear_fields()
+            self._open_file(d["new_path"] + below)
+        self.open_picker(d["new_path"])
+
+    async def _entry_delete(self, entry: dict) -> None:
+        if not await self._ask(Dialog(T["sidebar.delete"], escape_markup(
+                T["sidebar.deleteConfirm"].replace("{name}", entry["name"])), ok=T["sidebar.delete"])):
+            return
+        if self._entry_call("delete", {"path": entry["path"]}) is None:
+            return
+        if self._open_below(entry["path"]) is not None:
+            # What was typed belonged to the file that is gone: nothing of
+            # it may be written any more, or the save brings the file back.
+            if self.hm_timer is not None:
+                self.hm_timer.stop()
+            self.hm_timer = self.hm_pending = None
+            self.hm_failed = False
+            self.values = dict(self.saved)
+            self.m("#raw-editor", TextArea)._nico_path = None
+            await self._clear_fields()
+            self._open_file(REAL_FILE)
+        self._load_files()
+        self.open_picker(entry["path"].rpartition("/")[0] or None)
+
+    async def _entry_hardware(self, entry: dict) -> None:
+        d = self.client.request("GET", "/api/files/hardware-configs")
+        if d.get("error"):
+            self.notify(t_err(d["error"]), severity="error")
+            return
+        source = await self._ask(HardwareImport(self.client, d, entry["name"]))
+        if not source:
+            return
+        target = (entry["path"] + "/" if entry["path"] else "") + "hardware-configuration.nix"
+        if target == self.current_file and not await self._save_before_switch():
+            return
+        r = self._entry_call("import-hardware", {"target_dir": entry["path"], "source_path": source})
+        if r is None:
+            return
+        self.notify(T["sidebar.hwImportSuccessBackup" if r.get("backup_created")
+                      else "sidebar.hwImportSuccess"])
+        await self._open_made(r["target_path"])
 
     def close_picker(self) -> None:
         self.m("#file-picker", FilePicker).display = False

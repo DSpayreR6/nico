@@ -2163,7 +2163,7 @@
   "term.unsaved": "● не сохранено",
   "term.ctrlArrows": "Ctrl+←/→",
   "term.otherFile": "(Enter: другой файл)",
-  "term.hintPicker": "↑/↓ выбор · →/← открыть/закрыть каталог · Enter: открыть · Esc: отмена",
+  "term.hintPicker": "↑/↓ выбор · →/← открыть/закрыть каталог · Enter: открыть · M: создать, переименовать, удалить · Esc: отмена",
   "term.hintField": "Enter: далее · Esc: готово",
   "term.hintCard": "Enter: раскрыть или свернуть карточку (все поля) · Tab: далее · Esc: готово",
   "term.hintChapters": "↑/↓ выбор · Enter/пробел раскрыть · Enter на подпункте: изменить · F3: файлы",

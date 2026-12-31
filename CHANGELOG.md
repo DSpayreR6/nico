@@ -5,6 +5,8 @@
 ### New Features
 
 - *Tools → Search the config*: finds a term in the names and lines of all `.nix` files, with file and line number; tick boxes add `flake.lock` and all other files of the config directory (those read only). A click opens the file and hands the term to the search in the file, at that place. The last search stays until NiCo ends. Same in NiCo Terminal
+- NiCo Terminal: key M in the file list (or the right mouse button) creates, renames and deletes files and directories and imports a `hardware-configuration.nix`, as the ⋮ menu of the web does
+- NiCo Terminal: a config written by a newer NiCo is named at the start; editing needs a confirmation and makes a checkpoint first, as in the web
 - NiCo Terminal: Ctrl+F searches the open file – preview, text mode and the text windows such as the rebuild logs
 - CPU, RAM and swap bars next to the phases of the rebuild monitor, on every rebuild: a line holds the highest value of the run, at the end the bars drop and *max. N %* stays; memory turns yellow from 80 %, red from 95 %, zram is named. Without the release only the button *Show RAM/CPU*. Same in NiCo Terminal as one line, key L asks for the release
 - The switch *Hardware* under *Read this machine* is now *Hardware and system values* and also covers memory, CPU load and swap (`/proc/meminfo`, `/proc/stat`, `/proc/swaps`)

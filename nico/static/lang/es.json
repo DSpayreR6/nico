@@ -2163,7 +2163,7 @@
   "term.unsaved": "● sin guardar",
   "term.ctrlArrows": "Ctrl+←/→",
   "term.otherFile": "(Intro: otro archivo)",
-  "term.hintPicker": "↑/↓ elegir · →/← abrir/cerrar directorio · Intro: abrir · Esc: cancelar",
+  "term.hintPicker": "↑/↓ elegir · →/← abrir/cerrar directorio · Intro: abrir · M: crear, renombrar, eliminar · Esc: cancelar",
   "term.hintField": "Intro: siguiente · Esc: listo",
   "term.hintCard": "Intro: desplegar o plegar la tarjeta (todos los campos) · Tab: siguiente · Esc: listo",
   "term.hintChapters": "↑/↓ elegir · Intro/Espacio desplegar · Intro en un subapartado: editar · F3: archivos",

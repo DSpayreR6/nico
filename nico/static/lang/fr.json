@@ -2163,7 +2163,7 @@
   "term.unsaved": "● non enregistré",
   "term.ctrlArrows": "Ctrl+←/→",
   "term.otherFile": "(Entrée : autre fichier)",
-  "term.hintPicker": "↑/↓ choisir · →/← ouvrir/fermer le répertoire · Entrée : ouvrir · Échap : annuler",
+  "term.hintPicker": "↑/↓ choisir · →/← ouvrir/fermer le répertoire · Entrée : ouvrir · M : créer, renommer, supprimer · Échap : annuler",
   "term.hintField": "Entrée : suivant · Échap : terminé",
   "term.hintCard": "Entrée : déplier ou replier la carte (tous les champs) · Tab : suivant · Échap : terminé",
   "term.hintChapters": "↑/↓ choisir · Entrée/Espace déplier · Entrée sur un sous-élément : modifier · F3 : fichiers",

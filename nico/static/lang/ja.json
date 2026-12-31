@@ -2163,7 +2163,7 @@
   "term.unsaved": "● 未保存",
   "term.ctrlArrows": "Ctrl+←/→",
   "term.otherFile": "(Enter：別のファイル)",
-  "term.hintPicker": "↑/↓ 選択 · →/← ディレクトリを開く／閉じる · Enter：開く · Esc：キャンセル",
+  "term.hintPicker": "↑/↓ 選択 · →/← ディレクトリを開く／閉じる · Enter：開く · M：作成・名前変更・削除 · Esc：キャンセル",
   "term.hintField": "Enter：次へ · Esc：完了",
   "term.hintCard": "Enter：カードを開閉（全項目）· Tab：次へ · Esc：完了",
   "term.hintChapters": "↑/↓ 選択 · Enter/スペース 展開 · 子項目で Enter：編集 · F3：ファイル",

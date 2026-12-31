@@ -2231,7 +2231,7 @@
   "term.unsaved": "● ungespeichert",
   "term.ctrlArrows": "Strg+←/→",
   "term.otherFile": "(Enter: andere Datei)",
-  "term.hintPicker": "↑/↓ wählen · →/← Verzeichnis auf/zu · Enter: öffnen · Esc: abbrechen",
+  "term.hintPicker": "↑/↓ wählen · →/← Verzeichnis auf/zu · Enter: öffnen · M: anlegen, umbenennen, löschen · Esc: abbrechen",
   "term.hintField": "Enter: weiter · Esc: fertig",
   "term.hintCard": "Enter: Karte auf- oder zuklappen (alle Felder) · Tab: weiter · Esc: fertig",
   "term.hintChapters": "↑/↓ wählen · Enter/Leertaste aufklappen · Enter auf Unterpunkt: bearbeiten · F3: Dateien",

@@ -2163,7 +2163,7 @@
   "term.unsaved": "● 未保存",
   "term.ctrlArrows": "Ctrl+←/→",
   "term.otherFile": "（Enter：其他文件）",
-  "term.hintPicker": "↑/↓ 选择 · →/← 展开/收起目录 · Enter：打开 · Esc：取消",
+  "term.hintPicker": "↑/↓ 选择 · →/← 展开/收起目录 · Enter：打开 · M：新建、重命名、删除 · Esc：取消",
   "term.hintField": "Enter：下一项 · Esc：完成",
   "term.hintCard": "Enter：展开或收起卡片（全部字段）· Tab：下一项 · Esc：完成",
   "term.hintChapters": "↑/↓ 选择 · Enter/空格 展开 · 在子项上按 Enter：编辑 · F3：文件",
