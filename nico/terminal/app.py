@@ -71,31 +71,28 @@ def role_colours() -> dict[str, str]:
     """One meaning per colour, in the console and in a terminal window
     (Martin, 2026-12-30: blue and turquoise, inverted or not, said nothing):
 
-      here   inverse: the one place where the keys act now
-      do     blue: here something can be entered or pressed
-      rest   grey on black: only shown; the active column has a bright frame
+      here    blue: the cursor; also the line chosen in a list or tree
+              while the keys act in the next column
+      field   grey: here something can be entered or opened
+      do      grey: a button (filled, it has no frame in the console)
+      frame   grey; the active column turquoise (frame-here)
 
     Before, a button was blue while it was NOT active and an input field
-    while it was. Same idea as newt (blue entry fields) and lxdialog (one
-    look for the active item, whatever kind it is)."""
+    while it was. Same idea as lxdialog: blue is only the active item."""
     if CONSOLE:
-        # Textual turns ansi_red into a shade the console shows as magenta,
-        # and ansi_green into the bright one: these two as plain RGB.
-        return {"here": "ansi_white", "here-text": "ansi_black",
-                "here-hint": "ansi_bright_black",
-                "here-error": "#bb0000", "here-on": "#00aa00",
-                "do": "ansi_blue", "do-text": "ansi_bright_white",
-                "do-hint": "ansi_white", "do-error": "#bb0000",
-                "do-success": "ansi_blue", "do-warning": "ansi_blue",
-                "frame": "ansi_white", "frame-here": "ansi_bright_white"}
+        # ansi_red comes out of Textual as a shade the console shows as
+        # magenta: plain RGB.
+        return {"here": "ansi_blue", "here-text": "ansi_bright_white", "here-hint": "ansi_white",
+                "field": "ansi_black", "field-text": "ansi_bright_white", "field-hint": "ansi_white",
+                "do": "ansi_white", "do-text": "ansi_black", "do-key": "#0000aa",
+                "do-error": "#bb0000", "do-success": "ansi_white", "do-warning": "ansi_white",
+                "frame": "ansi_white", "frame-here": "ansi_bright_cyan"}
     v = _theme_vars()
-    return {"here": v["text"], "here-text": v["base"],
-            "here-hint": "#707070",
-            "here-error": "#a51d2d", "here-on": "#26a269",
-            "do": "#1c4a80", "do-text": v["text"],
-            "do-hint": "#a9bbd0", "do-error": "#8a1f24",
-            "do-success": "#1f6b41", "do-warning": "#7a5a0c",
-            "frame": "#6a6a70", "frame-here": v["text"]}
+    return {"here": "#1f6fd0", "here-text": v["text"], "here-hint": "#c4d8f0",
+            "field": "#48484e", "field-text": v["text"], "field-hint": "#a8a8ae",
+            "do": "#56565c", "do-text": v["text"], "do-key": v["yellow"],
+            "do-error": "#8a1f24", "do-success": "#1f6b41", "do-warning": "#7a5a0c",
+            "frame": "#6a6a70", "frame-here": "#33c7de"}
 
 
 def nico_theme() -> Theme:
@@ -4671,7 +4668,7 @@ class HelpScreen(Screen):
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['header.helpDocs'])}[/]   "
                      f"[$text-muted]Esc: {escape_markup(T['dialog.close'])}[/]", id="title")
         with Horizontal(id="body"):
-            tree: Tree[str] = MarkTree("", id="help-toc")
+            tree: Tree[str] = Tree("", id="help-toc")
             tree.show_root = False
             tree.border_title = T["term.chapters"]
             node = tree.root
@@ -5133,19 +5130,7 @@ class FileLine(Static):
         self.app.open_picker()
 
 
-class MarkTree(Tree):
-    """A tree that marks its line with ◄ while the keys act elsewhere: a
-    light bar there was the brightest thing on the screen and read as the
-    cursor (Martin, 2026-12-30)."""
-
-    def render_label(self, node, base_style, style):
-        text = super().render_label(node, base_style, style)
-        if node is self.cursor_node and not self.has_focus:
-            text.append(" ◄", base_style)
-        return text
-
-
-class FilePicker(MarkTree):
+class FilePicker(Tree):
     """The file tree inside the file box, shown while choosing."""
     BINDINGS = [Binding("escape", "close", T["dialog.close"]),
                 Binding("right", "expand", show=False),
@@ -5385,7 +5370,7 @@ class SettingsScreen(Screen):
         yield Static(f"[b {LOGO}]▌NiCo[/] [b]{escape_markup(T['admin.tab.einstellungen'])}[/]   "
                      f"[$text-muted]{T['term.escBack']}[/]", id="title")
         with Horizontal(id="body"):
-            tree: Tree[str] = MarkTree("", id="set-tree")
+            tree: Tree[str] = Tree("", id="set-tree")
             tree.show_root = False
             tree.border_title = T["admin.tab.einstellungen"]
             groups: dict[str, object] = {}
@@ -6468,42 +6453,40 @@ class NicoTerminal(App):
     .sn-hint { color: $text-muted; }
     #ps-manual { width: 1fr; }
     /* Switch: off = red on the left, on = green on the right (Martin) */
-    Switch > .switch--slider { color: $error; background: $do; }
-    Switch.-on > .switch--slider { color: $success; background: $do; }
-    Switch:focus > .switch--slider { color: $here-error; background: $here; }
-    Switch.-on:focus > .switch--slider { color: $here-on; background: $here; }
+    Switch > .switch--slider { color: $error; background: $field; }
+    Switch.-on > .switch--slider { color: $success; background: $field; }
+    Switch:focus > .switch--slider { background: $here; }
 
-    /* Roles, see role_colours(): blue = something can be done here … */
-    Input, Select > SelectCurrent, Switch, #fields TextArea, FileLine,
-    CollapsibleTitle, Button.-style-default {
-        background: $do; color: $do-text; background-tint: transparent; }
-    Input > .input--placeholder { color: $do-hint; text-style: italic; }
+    /* Roles, see role_colours(): grey = something can be done here … */
+    Input, Select > SelectCurrent, Switch, #fields TextArea, FileLine, CollapsibleTitle {
+        background: $field; color: $field-text; background-tint: transparent; }
+    Button.-style-default { background: $do; color: $do-text; background-tint: transparent; }
+    Input > .input--placeholder { color: $field-hint; text-style: italic; }
     Select > SelectCurrent Static#label, Select > SelectCurrent.-has-value Static#label,
-    Select > SelectCurrent .arrow { color: $do-text; }
+    Select > SelectCurrent .arrow { color: $field-text; }
     Input:disabled, Select:disabled > SelectCurrent, Switch:disabled,
     #fields TextArea:disabled, Button.-style-default:disabled {
         background: $panel; color: $text-muted; }
-    Button.-style-default.-error { background: $do-error; }
+    Button.-style-default.-error { background: $do-error; color: $foreground; }
     Button.-style-default.-success { background: $do-success; }
     Button.-style-default.-warning { background: $do-warning; }
-    /* … inverse = the keys act here, always exactly one place. */
+    /* … blue = the keys act here. */
     Input:focus, Select:focus > SelectCurrent, Switch:focus, #fields TextArea:focus,
     FileLine:focus, CollapsibleTitle:focus, Button.-style-default:focus {
         background: $here; color: $here-text; background-tint: transparent; }
-    Button.-style-default.-error:focus { color: $here-error; }
     Input:focus > .input--placeholder { color: $here-hint; }
     Input:focus > .input--cursor, Input:focus > .input--selection,
     #fields TextArea:focus > .text-area--cursor, #fields TextArea:focus > .text-area--selection {
-        background: $do; color: $do-text; }
+        background: $here-text; color: $here; }
     #fields TextArea > .text-area--cursor-line { background: transparent; }
     Select:focus > SelectCurrent Static#label, Select:focus > SelectCurrent.-has-value Static#label,
     Select:focus > SelectCurrent .arrow { color: $here-text; }
-    /* A tree without the keys keeps only a mark (MarkTree); a list shows
-       its choice in blue, since a button beside it acts on it. */
-    Tree > .tree--cursor { background: transparent; text-style: bold; }
-    Tree:focus > .tree--cursor { background: $here; color: $here-text; }
-    OptionList > .option-list--option-highlighted { background: $do; color: $do-text; }
-    OptionList:focus > .option-list--option-highlighted { background: $here; color: $here-text; }
+    /* The chosen line stays blue while the keys act elsewhere (Martin):
+       it says what the next column shows; the frame says where one is. */
+    Tree > .tree--cursor, Tree:focus > .tree--cursor,
+    OptionList > .option-list--option-highlighted,
+    OptionList:focus > .option-list--option-highlighted {
+        background: $here; color: $here-text; }
     #filebox { height: auto; }
     FileLine { height: 1; padding: 0 1; }
     FilePicker { height: 14; display: none; background: $surface; }
@@ -6583,14 +6566,13 @@ class NicoTerminal(App):
     #code { padding: 0 1; width: auto; }
     #info { height: 1; background: $panel; padding: 0 1; color: $text-muted; }
     #keybar { height: auto; background: $panel; align-horizontal: center; }
-    /* Blue as every button (Martin): key in yellow, label in white; the
-       bar itself stays dark. */
+    /* Filled as every button; the bar itself stays dark. */
     KeyButton { width: auto; height: 1; margin: 0; padding: 0 1;
                 background: $do; color: $do-text; }
     KeyButton.tight { padding: 0; }
     KeyButton.spaced { margin: 0 1 0 0; }
     KeyButton.tall { height: 3; padding: 1 2; }
-    KeyButton:hover { background: $primary; }
+    KeyButton:hover { text-style: underline; }
     .dialog { width: 60; height: auto; max-height: 80%; background: $surface;
               border: thick $accent; padding: 1 2; }
     .dialog.wide { width: 90; }
@@ -6690,7 +6672,7 @@ class NicoTerminal(App):
                     yield Button(T["git.initBtn"], id="banner-init", classes="small")
                 yield Button("✕", id=f"banner-x-{bid}", classes="small banner-x")
         with Horizontal(id="body"):
-            tree: Tree[str] = MarkTree("Panel", id="chapters")
+            tree: Tree[str] = Tree("Panel", id="chapters")
             tree.show_root = False
             tree.border_title = T["term.chapters"]
             self._fill_chapters(tree, SECTIONS)
@@ -8341,8 +8323,7 @@ class NicoTerminal(App):
         for key, label, action, short in KEYS:
             btn = self.m(f"#key-{action}", KeyButton)
             text = short if narrow else label
-            keycol = "ansi_bright_yellow" if CONSOLE else "$warning"
-            btn.update(f"[b {keycol}]{key.upper()}[/] [b]{text}[/]")
+            btn.update(f"[b $do-key]{key.upper()}[/] [b]{text}[/]")
             # Gap between the buttons as long as it fits (blue would merge);
             # below that no inner padding either.
             btn.set_class(spaced, "spaced")

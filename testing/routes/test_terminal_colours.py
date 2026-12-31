@@ -1,13 +1,13 @@
 """Test: NiCo Terminal, eine Bedeutung je Farbe (Martin, 2026-12-30: Blau und
 Türkis, mal invers, mal nicht, waren in der Textkonsole nicht zu deuten).
 
-  invers = hier wirken die Tasten, immer genau eine Stelle auf dem Bildschirm
-  blau   = hier kann man etwas eingeben oder drücken
-  Rest   = nur Anzeige
+  blau   = der Cursor; dazu bleibt die gewählte Zeile einer Liste blau, wenn
+           die Tasten in der nächsten Spalte wirken
+  grau   = alles andere, auch Felder und Knöpfe, die gerade nicht dran sind
+  türkis = Rahmen der aktiven Spalte
 
 Geprüft wird das fertige Bild, umgerechnet auf die 16 Farben der Konsole:
-Helle Flächen darf es nur im aktiven Element geben, auch hinter Menüs und
-Dialogen. Einmal als Textkonsole, einmal als Terminalfenster.
+Blaue Flächen darf es nur dort geben, auch hinter Menüs und Dialogen. Einmal als Textkonsole, einmal als Terminalfenster.
 Gemeinsamer Aufbau: terminal_env.py (eigene Config, eigener Server).
 """
 import asyncio, os, subprocess, sys
@@ -20,11 +20,11 @@ if MODE is None:
     sys.exit(1 if any(codes) else 0)
 
 from rich.color import ColorSystem  # noqa: E402
-from textual.widgets import Button, Input, Select, Switch, TextArea  # noqa: E402
+from textual.widgets import Button, Input, Select, Switch, TextArea, Tree  # noqa: E402
 from terminal_env import CO, check, client, finish  # noqa: E402
 from nico.terminal.app import Dialog, HelpScreen, NicoTerminal  # noqa: E402
 
-LIGHT, BLUE = (7, 15), (4, 12)      # console colours: light grey/white, blue
+BLUE = (4, 12)      # console colours: blue, bright blue
 
 
 def cells(app):
@@ -42,11 +42,15 @@ def cells(app):
 
 
 def one_place(app, where):
-    light = [c for c, n in cells(app).items() if n in LIGHT]
-    r = app.focused.region
-    stray = [c for c in light if not r.contains(*c)]
-    check(f"{MODE}: {where}: hell nur im aktiven Element", light and not stray,
-          (app.focused, len(light), stray[:3]))
+    blue = [c for c, n in cells(app).items() if n in BLUE]
+    here = app.focused.region
+    lists = [t.region for t in app.screen.query(Tree)]
+    stray = [c for c in blue if not here.contains(*c) and not any(r.contains(*c) for r in lists)]
+    check(f"{MODE}: {where}: Cursor blau, sonst nur die gewählte Zeile",
+          any(here.contains(*c) for c in blue) and not stray, (app.focused, len(blue), stray[:3]))
+    for r in lists:
+        rows = {y for x, y in blue if r.contains(x, y)}
+        check(f"{MODE}: {where}: je Liste höchstens eine Zeile blau", len(rows) <= 1, rows)
 
 
 async def run():
@@ -59,8 +63,11 @@ async def run():
         node.expand(); await p.pause(0.2)
         tree.select_node(node.children[0]); await p.pause(0.6)
         one_place(app, "Kartenzeile")
-        rows = "\n".join(s.text for s in app.screen._compositor.render_strips())
-        check(f"{MODE}: Kapitelliste ohne Tasten: nur das Zeichen", "Benutzer ◄" in rows)
+        check(f"{MODE}: gewählte Zeile im Baum bleibt blau",
+              any(n in BLUE and tree.region.contains(*c) for c, n in cells(app).items()))
+        turquoise = app.query_one("#fields").styles.border_top[1]
+        check(f"{MODE}: Rahmen der aktiven Spalte anders als die übrigen",
+              turquoise != app.query_one("#chapters").styles.border_top[1], turquoise)
         await p.press("enter"); await p.pause(0.4)
         for kind in (Input, Switch, Select, TextArea, Button):
             w = next(x for x in app.query("#fields " + kind.__name__)
@@ -69,10 +76,9 @@ async def run():
             app.query_one("#file-line").focus(); await p.pause(0.2)
             w.scroll_visible(animate=False); await p.pause(0.3)
             mid = lambda: (w.region.x + 1, w.region.y + w.region.height // 2)
-            check(f"{MODE}: {kind.__name__} in Ruhe blau",
-                  cells(app)[mid()] in BLUE or MODE == "window", (w, cells(app)[mid()]))
+            check(f"{MODE}: {kind.__name__} in Ruhe nicht blau", cells(app)[mid()] not in BLUE, w)
             w.focus(); await p.pause(0.4)
-            check(f"{MODE}: {kind.__name__} aktiv hell", cells(app)[mid()] in LIGHT, (w, cells(app)[mid()]))
+            check(f"{MODE}: {kind.__name__} aktiv blau", cells(app)[mid()] in BLUE, (w, cells(app)[mid()]))
             one_place(app, kind.__name__)
         await p.press("f4"); await p.pause(0.4)
         one_place(app, "Menü")
