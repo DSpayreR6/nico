@@ -46,8 +46,22 @@ const Search = (() => {
     return view ? { kind: 'code', el: view } : null;
   }
 
+  /** The text nodes of a code view without its line numbers: they stand in
+   *  the same container, and a search for a port like 22 hit them too. */
+  function _textNodes(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode: n => n.nodeType === Node.ELEMENT_NODE
+        ? (n.classList.contains('line-nums') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP)
+        : NodeFilter.FILTER_ACCEPT,
+    });
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    return nodes;
+  }
+
   function _textOf(t) {
-    return t.kind === 'text' ? t.el.value : t.el.textContent;
+    return t.kind === 'text' ? t.el.value : _textNodes(t.el).map(n => n.textContent).join('');
   }
 
   function _find(text, q) {
@@ -69,10 +83,9 @@ const Search = (() => {
   function _mark(root, list) {
     marks = list.map(() => []);
     if (!list.length) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
-    let pos = 0, n;
-    while ((n = walker.nextNode())) {
+    let pos = 0;
+    for (const n of _textNodes(root)) {
       nodes.push({ node: n, start: pos, end: pos + n.textContent.length });
       pos += n.textContent.length;
     }
@@ -224,6 +237,32 @@ const Search = (() => {
     refresh();
   }
 
+  /** Handed over from "Config durchsuchen" (searchwin.js): the bar opens with
+   *  the term filled in, at the hit clicked there. `hit` is a line of the
+   *  file on disk ({n, text}, configsearch.py); a form's preview may be laid
+   *  out differently, so the line's text decides and `n`, the hit's number in
+   *  the file, only between equal lines. Without `hit`: the first one. */
+  function openAt(q, hit = null) {
+    clearTimeout(debounce);
+    $('search-bar').classList.remove('hidden');
+    $('search-input').value = q;
+    query = q;
+    refresh();
+    if (hit && matches.length) {
+      const text = _textOf(target);
+      const same = matches.map((m, i) => i).filter(i => {
+        const from = text.lastIndexOf('\n', matches[i].start - 1) + 1;
+        const to   = text.indexOf('\n', matches[i].start);
+        return text.slice(from, to === -1 ? undefined : to).includes(hit.text);
+      });
+      const pool = same.length ? same : matches.map((m, i) => i);
+      idx = pool.reduce((a, b) => Math.abs(b - hit.n) < Math.abs(a - hit.n) ? b : a);
+      _count();
+      _show();
+    }
+    $('search-input').focus({ preventScroll: true });
+  }
+
   /** Closing is the moment the focus may move into the raw text: the user is
    *  done searching and wants to edit at the hit. */
   function close() {
@@ -253,5 +292,5 @@ const Search = (() => {
     $('search-next').addEventListener('click', () => step(1));
   }
 
-  return { init, open, close, refresh, remark, step, isOpen };
+  return { init, open, openAt, close, refresh, remark, step, isOpen };
 })();

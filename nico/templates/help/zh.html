@@ -28,6 +28,7 @@
             <a href="#k3-6">3.6 选项信息和建议</a>
             <a href="#k3-7">3.7 NiCo Tray 与从远程仓库更新</a>
             <a href="#k3-8">3.8 配置管理：本机配置与其他配置</a>
+            <a href="#k3-9">3.9 搜索：在文件中和整个配置中</a>
           </div>
         </li>
         <li>
@@ -241,6 +242,17 @@
             <li><strong>NiCo Tray</strong> 始终使用本机配置，不管当前打开的是哪个</li>
           </ul>
           <p><strong>设为本机配置</strong> 显示在当前打开的其他配置上。NiCo 会先检查它是否适合这台电脑的硬件；不适合则一切保持原样。原来的本机配置随后变成其他配置。<strong>移除</strong> 只是把其他配置从列表中去掉，文件保留。</p>
+        </div>
+
+        <div class="subchapter" id="k3-9">
+          <h3><span class="sub-num">3.9</span><span>搜索：在文件中和整个配置中</span></h3>
+          <p><kbd>Ctrl</kbd>+<kbd>F</kbd> 在当前打开的文件中搜索，预览和文本模式都可以。<strong>工具 → 搜索配置</strong> 搜索配置中的所有 <code>.nix</code> 文件。上方是名称或目录包含关键词的文件，下方是每处匹配及其文件和行号。不区分大小写。</p>
+          <ul class="help-list">
+            <li><strong>点击一处匹配</strong> 会打开该文件。文件内搜索已经打开，关键词已填好，位置已标出；按 <kbd>Enter</kbd> 跳到下一处。与每次切换文件一样，NiCo 会先保存已打开的内容</li>
+            <li><strong>也搜索 flake.lock</strong> 和 <strong>也搜索其他文件</strong> 会加入配置目录中的其余内容，例如脚本。这类文件在 NiCo 中只能阅读。<code>.git</code> 等隐藏文件和目录始终不搜索</li>
+            <li><strong>行号</strong> 在任何地方都从文件的第一行算起，与其他编辑器相同。NiCo 的头部行也计算在内；在文本模式下，它们带着行号显示在编辑器上方</li>
+          </ul>
+          <p>搜索的是已保存的状态。最后一次搜索会保留在窗口中，直到你退出 NiCo。</p>
         </div>
       </section>
 

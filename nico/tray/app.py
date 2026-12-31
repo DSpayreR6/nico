@@ -449,7 +449,7 @@ class TrayApp:
                 config_manager.save_app_settings({hostread.PROFILE: True})
             if key in ("always", "once"):
                 self._start_self_update()
-        self.tray.notify(title, t(self.tx, "hostRead.askProfile"),
+        self.tray.notify(t(self.tx, "header.helpUpdate"), t(self.tx, "hostRead.askProfile"),
                          actions=[("once", t(self.tx, "hostRead.once")),
                                   ("always", t(self.tx, "hostRead.release"))],
                          on_action=answer)

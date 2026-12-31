@@ -125,6 +125,10 @@ try:
           wait(lambda: js(RELOADED), 15))
 
     print("4. Neustart aus der Seite: keine Beendet-Meldung dazwischen")
+    # The page just reloaded: its start has to be through, or the server goes
+    # away under checkStatus, and that is step 5, not a restart.
+    check("Seite fertig gestartet", wait(lambda: js("return document.readyState === 'complete' && !!_pageInstance;"), 15))
+    time.sleep(1)
     js("nicoLeaving = true;")
     srv.shutdown(); srv.server_close()
     time.sleep(12)

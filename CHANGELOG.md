@@ -4,6 +4,8 @@
 
 ### New Features
 
+- *Tools → Search the config*: finds a term in the names and lines of all `.nix` files, with file and line number; tick boxes add `flake.lock` and all other files of the config directory (those read only). A click opens the file and hands the term to the search in the file, at that place. The last search stays until NiCo ends. Same in NiCo Terminal
+- NiCo Terminal: Ctrl+F searches the open file – preview, text mode and the text windows such as the rebuild logs
 - CPU, RAM and swap bars next to the phases of the rebuild monitor, on every rebuild: a line holds the highest value of the run, at the end the bars drop and *max. N %* stays; memory turns yellow from 80 %, red from 95 %, zram is named. Without the release only the button *Show RAM/CPU*. Same in NiCo Terminal as one line, key L asks for the release
 - The switch *Hardware* under *Read this machine* is now *Hardware and system values* and also covers memory, CPU load and swap (`/proc/meminfo`, `/proc/stat`, `/proc/swaps`)
 - Help chapter 3.4 lists all six reading switches: what NiCo reads, what for, and what is missing without the release
@@ -14,6 +16,12 @@
 
 ### Bug Fixes
 
+- Text mode numbered the lines from below NiCo's header lines; it now shows the number the line has in the file, like any other editor, and the header lines carry their numbers too. The messages about a syntax error name the same number. Same in NiCo Terminal, there also in the brick editor
+- Text mode dropped an empty line directly below NiCo's header, or at the very top of a file, and the next save removed it from the file
+- NiCo Terminal: *Open* at an error of a failed rebuild put the cursor too low in files with NiCo's header lines
+- Rebuild monitor: the package count of the download stood without a unit beside the remaining megabytes (*539 MB to go*, *365 of 426 to go*); it now reads *61 of 426 packages*
+- NiCo Tray notifications showed *NiCo Tray* twice, as the program and as the heading; the heading is now the message itself
+- Ctrl+F in the preview also hit the line numbers, e.g. when searching for a port
 - The suggestion of the safe rebuild read the free memory without any release; it now needs *Hardware and system values*, without it the default 1 × 4 stays with a button *Calculate for this machine*. Same in NiCo Terminal
 - Without a web browser on the machine, starting NiCo from the start menu could open the address in another program (e.g. Kate); NiCo Terminal now opens in a terminal window instead, and without a terminal program a desktop notification says so
 - NiCo Terminal on a text console: the active field was not recognizable, and the cursor could stand in a field of a closed card, so typing renamed that user; the cursor now stands on the card, Enter opens it and moves on to the next field, the active field has a blue background

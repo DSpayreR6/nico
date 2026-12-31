@@ -28,6 +28,7 @@
             <a href="#k3-6">3.6 Información y sugerencias de opciones</a>
             <a href="#k3-7">3.7 NiCo Tray y actualizaciones desde el repositorio remoto</a>
             <a href="#k3-8">3.8 Gestión de configuraciones: propia y otras</a>
+            <a href="#k3-9">3.9 Buscar: en el archivo y en toda la configuración</a>
           </div>
         </li>
         <li>
@@ -241,6 +242,17 @@
             <li><strong>NiCo Tray</strong> trabaja siempre con la configuración propia, sea cual sea la que esté abierta</li>
           </ul>
           <p><strong>Hacerla propia</strong> aparece en la otra configuración abierta. NiCo comprueba antes si encaja con el hardware de este equipo; si no encaja, todo queda como estaba. La configuración propia anterior pasa a ser otra. <strong>Quitar</strong> solo saca otra configuración de la lista; sus archivos se quedan.</p>
+        </div>
+
+        <div class="subchapter" id="k3-9">
+          <h3><span class="sub-num">3.9</span><span>Buscar: en el archivo y en toda la configuración</span></h3>
+          <p><kbd>Ctrl</kbd>+<kbd>F</kbd> busca en el archivo abierto, tanto en la vista previa como en el modo texto. <strong>Herramientas → Buscar en la configuración</strong> busca en todos los archivos <code>.nix</code> de tu configuración. Arriba están los archivos cuyo nombre o directorio contiene el término, debajo cada resultado con su archivo y su línea. No se distingue entre mayúsculas y minúsculas.</p>
+          <ul class="help-list">
+            <li><strong>Un clic en un resultado</strong> abre el archivo. La búsqueda en el archivo ya está abierta, con el término escrito y el lugar marcado; <kbd>Enter</kbd> pasa al siguiente. NiCo guarda antes lo que estaba abierto, como en cada cambio de archivo</li>
+            <li><strong>También flake.lock</strong> y <strong>También otros archivos</strong> añaden el resto del directorio de la configuración, por ejemplo scripts. NiCo muestra esos archivos solo para leer. Los archivos y directorios ocultos como <code>.git</code> quedan siempre fuera</li>
+            <li><strong>Los números de línea</strong> cuentan en todas partes desde la primera línea del archivo, como en cualquier otro editor. También cuentan las líneas de cabecera de NiCo; en el modo texto están encima del editor con sus números</li>
+          </ul>
+          <p>Se busca en el estado guardado. La última búsqueda permanece en la ventana hasta que cierres NiCo.</p>
         </div>
       </section>
 

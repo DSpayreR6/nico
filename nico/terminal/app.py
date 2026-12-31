@@ -40,6 +40,7 @@ from textual.widgets import (
     Button, Input, Label, OptionList, RichLog, Select, SelectionList,
     Collapsible, Static, Switch, TextArea, Tree,
 )
+from textual.widgets.text_area import Selection
 from textual.widgets._collapsible import CollapsibleTitle
 from textual.widgets.option_list import Option
 
@@ -598,14 +599,19 @@ def brick_err_text(data: dict) -> str:
 
 def split_nico_header(content: str) -> tuple[str, str]:
     """sidebar.js _splitNicoHeader: the lines up to # nico-version (within
-    the first six), and the rest without its leading empty line."""
+    the first six), and the rest exactly as it is in the file."""
     lines = content.split("\n")
     end = next((i for i in range(min(len(lines), 6))
                 if lines[i].startswith("# nico-version:")), -1)
     if end == -1:
         return "", content
-    body = "\n".join(lines[end + 1:])
-    return "\n".join(lines[:end + 1]), body[1:] if body.startswith("\n") else body
+    return "\n".join(lines[:end + 1]), "\n".join(lines[end + 1:])
+
+
+def header_lines(header: str) -> int:
+    """How many lines of the file stand above the text editor. Shown is
+    always the file's number: these plus the editor's own line."""
+    return header.count("\n") + 1 if header else 0
 
 
 def panel_mode(content: str, default: str) -> str:
@@ -3656,6 +3662,216 @@ class ImportSources(ModalScreen[str | None]):
         fit_scroll(self, "#is-body")
 
 
+def find_spans(text: str, q: str) -> list[tuple[int, int]]:
+    """search.js _find: every place of `q`, upper and lower case alike."""
+    return [m.span() for m in re.finditer(re.escape(q), text, re.I)] if q else []
+
+
+def select_span(ta: TextArea, spans: list, idx: int, scroll: bool = True) -> None:
+    """The current hit in a text field: selected and scrolled to."""
+    if idx < 0:
+        return
+    at = ta.document.get_location_from_index
+    ta.selection = Selection(at(spans[idx][0]), at(spans[idx][1]))
+    if scroll:
+        ta.scroll_cursor_visible(center=True)
+
+
+class FindBar(Horizontal):
+    """The web's search bar (search.js): one search for whatever text is
+    shown - `text()` gives it, `paint(spans, idx, scroll)` shows the hits."""
+    BINDINGS = [Binding("escape", "close", show=False),
+                Binding("down", "step(1)", show=False), Binding("up", "step(-1)", show=False)]
+
+    def __init__(self, text, paint, leave) -> None:
+        super().__init__(classes="findbar")
+        self.text, self.paint, self.leave = text, paint, leave
+        self.q, self.spans, self.idx = "", [], -1
+        self.display = False
+
+    def compose(self) -> ComposeResult:
+        yield Input(placeholder=T["search.placeholder"], classes="find-q")
+        yield Static("", classes="find-count")
+        yield Button("↑", classes="small find-prev")
+        yield Button("↓", classes="small find-next")
+        yield Button("✕", classes="small find-close")
+
+    def show_bar(self) -> None:
+        self.display = True
+        self.query_one(Input).focus()
+        self.rerun()
+
+    def open_at(self, q: str, hit: dict | None = None) -> None:
+        """search.js openAt: the term handed over, at the hit chosen there.
+        The line's text decides, its number in the file only between equal
+        lines: a form's preview may be laid out differently."""
+        self.display = True
+        field = self.query_one(Input)
+        with field.prevent(Input.Changed):
+            field.value = q
+        self.q = q
+        field.focus()
+        self.rerun(paint=False)
+        if hit and self.spans:
+            text = self.text()
+
+            def line(at: int) -> str:
+                end = text.find("\n", at)
+                return text[text.rfind("\n", 0, at) + 1:end if end != -1 else None]
+            every = range(len(self.spans))
+            pool = [i for i in every if hit["text"] in line(self.spans[i][0])] or every
+            self.idx = min(pool, key=lambda i: abs(i - hit["n"]))
+        self._show()
+
+    def rerun(self, keep: bool = False, paint: bool = True) -> None:
+        """Search again in what is shown now. keep: the text changed under
+        the search (another file, typing) - the position stays, no jump."""
+        if not self.display:
+            return
+        self.spans = find_spans(self.text(), self.q)
+        self.idx = -1 if not self.spans else \
+            min(max(self.idx, 0), len(self.spans) - 1) if keep else 0
+        if paint:
+            self._show(scroll=not keep)
+
+    def _show(self, scroll: bool = True) -> None:
+        self.query_one(".find-count", Static).update(
+            "" if not self.q else f"{self.idx + 1}/{len(self.spans)}" if self.spans
+            else T["search.noResults"])
+        if scroll:
+            # Once the bar has its place: opening it makes the text lower,
+            # and the hit ended up one line below the edge.
+            self.call_after_refresh(lambda: self.paint(self.spans, self.idx, True))
+        else:
+            self.paint(self.spans, self.idx, False)
+
+    def action_step(self, step: int) -> None:
+        self.spans = find_spans(self.text(), self.q)     # typed on meanwhile
+        self.idx = (min(self.idx, len(self.spans) - 1) + step) % len(self.spans) \
+            if self.spans else -1
+        self._show()
+
+    def action_close(self) -> None:
+        self.display = False
+        self.spans, self.idx = [], -1
+        self.paint([], -1, False)
+        self.leave()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        event.stop()
+        self.q = event.value.strip()
+        self.rerun()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self.action_step(1)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        if event.button.has_class("find-close"):
+            self.action_close()
+        else:
+            self.action_step(1 if event.button.has_class("find-next") else -1)
+
+
+class SearchWindow(ModalScreen[None]):
+    """searchwin.js SearchWin: field, switches, status, result list. What is
+    searched comes from outside (the app's _config_search), so the searches
+    planned next use the same window. `run(q, on)` gives {status, groups:
+    [{title, note, rows: [{label, text, pick}]}]} or {error}; `memory` is
+    kept by the app until NiCo ends: the row chosen last."""
+    BINDINGS = [Binding("escape", "close", T["dialog.close"])]
+
+    def __init__(self, title: str, placeholder: str, options: list, note: str,
+                 last: dict, run, memory: dict) -> None:
+        super().__init__()
+        self.t, self.placeholder, self.options, self.note = title, placeholder, options, note
+        self.last, self.run, self.memory = last, run, memory
+        self.picks: list = []
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog wide searchwin"):
+            yield Label(self.t, classes="dialog-title")
+            with Horizontal(classes="sw-row"):
+                yield Input(self.last.get("q", ""), placeholder=self.placeholder, id="sw-q")
+                yield Button(T["csearch.go"], id="sw-go")
+            with Horizontal(classes="sw-row"):
+                for key, label in self.options:
+                    yield Switch(bool(self.last.get(key)), id=f"sw-on-{key}")
+                    yield Label(label, classes="sw-label")
+            if self.note:
+                yield Static(f"[$warning]{escape_markup(self.note)}[/]", id="sw-note")
+            yield Static("", id="sw-status")
+            yield OptionList(id="sw-hits")
+            with Horizontal(classes="dialog-buttons"):
+                yield Button(T["dialog.close"], id="sw-close", variant="primary")
+
+    def on_mount(self) -> None:
+        self.query_one("#sw-q", Input).focus()
+        if self.last.get("q"):
+            self._search()
+
+    @staticmethod
+    def _line(text: str, q: str, indent: str = "") -> Content:
+        """Plain text (code is full of brackets), the term marked."""
+        out = Content(indent + text)
+        for a, b in find_spans(text, q):
+            out = out.stylize("bold underline", a + len(indent), b + len(indent))
+        return out
+
+    def _search(self) -> None:
+        q = self.query_one("#sw-q", Input).value.strip()
+        hits, status = self.query_one("#sw-hits", OptionList), self.query_one("#sw-status", Static)
+        hits.clear_options()
+        self.picks = []
+        status.update("")
+        if not q:
+            return
+        on = {k: self.query_one(f"#sw-on-{k}", Switch).value for k, _l in self.options}
+        res = self.run(q, on)
+        status.update(escape_markup(res.get("error") or res.get("status", "")))
+        for g in res.get("groups") or []:
+            hits.add_option(Option(Content(g["title"] + (f"   {g['note']}" if g["note"] else "")),
+                                   disabled=True))
+            self.picks.append(None)
+            for r in g["rows"]:
+                hits.add_option(Option(self._line(r["text"], q, f"  {r['label']}  " if r["label"]
+                                                  else "  "), disabled=r["pick"] is None))
+                self.picks.append(r["pick"])
+        first = next((i for i, p in enumerate(self.picks) if p), None)
+        if first is None:
+            return
+        sig = (q, tuple(sorted(on.items())))
+        if self.memory.get("sig") != sig:
+            self.memory.update(sig=sig, row=first)
+        row = self.memory["row"]
+        hits.highlighted = row if row < len(self.picks) and self.picks[row] else first
+        hits.focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.memory["row"] = event.option_index
+        self.picks[event.option_index]()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self._search()
+
+    def on_switch_changed(self, event: Switch.Changed) -> None:
+        """A switch changes what the list means: search again at once."""
+        event.stop()
+        if self.query_one("#sw-q", Input).value.strip():
+            self._search()
+            event.switch.focus()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "sw-go":
+            self._search()
+        elif event.button.id == "sw-close":
+            self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
 class ViewerText(TextArea):
     """Read-only text where Ctrl+A selects everything (TextArea's own
     Ctrl+A goes to the line start, F7 is taken by the app)."""
@@ -3667,19 +3883,30 @@ class TextViewer(ModalScreen[None]):
     Ctrl+C copies the selection (as a browser page allows)."""
     BINDINGS = [Binding("escape", "close", T["dialog.close"])]
 
-    def __init__(self, title: str, text: str) -> None:
+    def __init__(self, title: str, text: str, find: tuple | None = None,
+                 numbers: bool = False) -> None:
         super().__init__()
         self.t, self.text = title, text
+        self.find, self.numbers = find, numbers    # (term, hit) to open at
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide viewer"):
             yield Label(self.t, classes="dialog-title")
-            yield ViewerText(self.text, read_only=True, id="tv-text", soft_wrap=True)
+            yield FindBar(lambda: self.text, self._paint,
+                          lambda: self.query_one("#tv-text", TextArea).focus())
+            yield ViewerText(self.text, read_only=True, id="tv-text", soft_wrap=True,
+                             show_line_numbers=self.numbers)
             with Horizontal(classes="dialog-buttons"):
                 yield Button(T["dialog.close"], id="close", variant="primary")
 
     def on_mount(self) -> None:
         self.query_one("#tv-text", TextArea).focus()
+        if self.find:
+            # Once laid out: before, there is no height to scroll in.
+            self.call_after_refresh(self.query_one(FindBar).open_at, *self.find)
+
+    def _paint(self, spans: list, idx: int, scroll: bool) -> None:
+        select_span(self.query_one("#tv-text", TextArea), spans, idx, scroll)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(None)
@@ -4298,14 +4525,16 @@ class BrickEdit(ModalScreen[bool]):
     the editor open when the server refuses."""
     BINDINGS = [Binding("escape", "cancel", T["dialog.cancel"])]
 
-    def __init__(self, name: str, content: str, save) -> None:
+    def __init__(self, name: str, content: str, save, first: int = 1) -> None:
         super().__init__()
         self.name_, self.content, self.save = name, content, save
+        self.first = first             # the file's number of the first line
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog wide brick-edit"):
             yield Label(f"Nix-Brick: {self.name_}", classes="dialog-title")
-            ta = TextArea(self.content, id="be-text", show_line_numbers=True, soft_wrap=False)
+            ta = TextArea(self.content, id="be-text", show_line_numbers=True, soft_wrap=False,
+                          line_number_start=self.first)
             ta.placeholder = T["brix.placeholder"]
             yield ta
             with Horizontal(classes="dialog-buttons"):
@@ -5233,7 +5462,7 @@ MENUS["nixos"] = [("save", T["header.nixosSave"]), ("validate", T["header.nixosV
 MENUS["tools"] = [("reload", T["tools.reload"]), ("settype", T["tools.setType"]),
                   ("brixinsert", T["tools.brixInsert"]), ("brix", "Nix-Brix …"),
                   ("secfilter", T["sections.filterTitle"] + " …"),
-                  ("configs", T["header.cfgMgr"])]
+                  ("configs", T["header.cfgMgr"]), ("search", T["csearch.title"])]
 FIELDS.update({f[0]: f for sub in hm_sections("bash").values()
                for fields in sub.values() for f in fields})
 FIELDS.update({f[0]: f for sub in fl_sections().values()
@@ -6385,6 +6614,8 @@ CONSOLE_CSS = """
 .-console Switch, .-console TextArea { border: solid $frame; }
 .-console Input:focus, .-console Select:focus > SelectCurrent, .-console Switch:focus,
 .-console TextArea:focus { border: solid $frame-here; }
+.-console .dialog OptionList { border: solid $frame; }
+.-console .dialog OptionList:focus { border: solid $frame-here; }
 .-console #raw-editor, .-console #raw-editor:focus, .-console Button { border: none; }
 .-console TextArea { background: ansi_black; }
 .-console .field-row Button { height: 1; margin: 1 0 0 0; }
@@ -6448,6 +6679,19 @@ class NicoTerminal(App):
     .list-buttons { height: auto; }
     #fields TextArea { height: 6; }
     #ps-hits { height: 12; }
+    .findbar { height: auto; }
+    .findbar Input { width: 1fr; }
+    .findbar Button { min-width: 5; width: 5; }
+    .find-count { width: auto; min-width: 8; padding: 1 1 0 1; }
+    /* The hit the search stands on: blue as every chosen line. */
+    #raw-editor > .text-area--selection, #tv-text > .text-area--selection {
+        background: $here; color: $here-text; }
+    .dialog.searchwin { height: 90%; max-height: 90%; }
+    .sw-row { height: 3; }
+    .sw-row Input { width: 1fr; }
+    .sw-label { padding: 1 2 0 1; }
+    #sw-hits { height: 1fr; }
+    #sw-hits > .option-list--option-disabled { color: $field-hint; }
     .sn-grid { height: auto; }
     .sn-cell { width: 1fr; height: auto; }
     .sn-hint { color: $text-muted; }
@@ -6576,6 +6820,7 @@ class NicoTerminal(App):
     .dialog { width: 60; height: auto; max-height: 80%; background: $surface;
               border: thick $accent; padding: 1 2; }
     .dialog.wide { width: 90; }
+    .dialog { max-width: 100%; }      /* a text console has 80 columns */
     .dialog-title { text-style: bold; color: $accent; padding: 0 0 1 0; }
     .dialog-body { padding: 0 0 1 0; }
     .dialog-buttons { height: 3; align-horizontal: right; }
@@ -6591,6 +6836,8 @@ class NicoTerminal(App):
     """
     BINDINGS = [Binding(k, a, l, priority=True) for k, l, a, _s in KEYS] + [
         Binding("escape", "back", T["import.manualBack"]),
+        # Priority: Ctrl+F deletes a word in Textual's text fields.
+        Binding("ctrl+f", "find", show=False, priority=True),
         # Not priority: inside a text field Ctrl+←/→ keeps jumping by word.
         Binding("ctrl+left", "pane(-1)", T["term.paneLeft"]),
         Binding("ctrl+right", "pane(1)", T["term.paneRight"]),
@@ -6651,6 +6898,7 @@ class NicoTerminal(App):
         self.import_asked = False        # the assistant asked already
         self.last_import_dir = "/etc/nixos"   # save.js _lastImportDir
         self.sec_cfg: dict | None = None      # section_filter, hidden_sections
+        self.search_seen: dict = {}           # SearchWindow: the row chosen last
 
     def get_theme_variable_defaults(self) -> dict[str, str]:
         """The CSS is read before on_mount sets the theme."""
@@ -6690,6 +6938,7 @@ class NicoTerminal(App):
                         yield Switch(id="panel-toggle")
                         yield Static(T["panelToggle.panel"], id="panel-toggle-label")
                     yield self._build_picker()
+                yield FindBar(self._find_text, self._find_paint, lambda: self._go("right"))
                 with ScrollableContainer(id="codebox") as cb:
                     cb.border_title = T["term.nixCode"]
                     yield Static(id="code", expand=False)
@@ -8373,13 +8622,115 @@ class NicoTerminal(App):
                 ed.load_text(raw["orig"])
                 ed._nico_path, ed._nico_fill = raw["path"], raw["orig"]
             hd = self.m("#raw-header", Static)
-            hd.update(raw["header"] + "\n" + "─" * 40 if raw["header"] else "")
+            above = header_lines(raw["header"])
+            ed.line_number_start = above + 1
+            width = len(str(above + ed.document.line_count))
+            rows = [f"{i:>{width}}  {line}" for i, line in enumerate(raw["header"].split("\n"), 1)]
+            hd.update(Content("\n".join(rows + ["─" * 40])) if above else "")
             hd.display = bool(raw["header"])
-        self.m("#code", Static).update(
-            Syntax(code, "nix", theme="ansi_dark", line_numbers=True,
-                   word_wrap=False, highlight_lines=lines))
+        self._code_lines = lines
+        self._draw_code()
+        self.m("FindBar", FindBar).rerun(keep=True)
         self.m("#file-line", FileLine).update(
             f"▸ [b]{self.current_file}[/]   [$text-muted]{T['term.otherFile']}[/]")
+
+    def _draw_code(self, spans: list = (), idx: int = -1) -> None:
+        """The code column, with the hits of the search marked."""
+        code = self.code_text
+        syn = Syntax(code, "nix", theme="ansi_dark", line_numbers=True,
+                     word_wrap=False, highlight_lines=self._code_lines)
+
+        def pos(at: int) -> tuple[int, int]:
+            return code.count("\n", 0, at) + 1, at - code.rfind("\n", 0, at) - 1
+        here = "bold white on blue" if CONSOLE else "bold {here-text} on {here}".format(
+            **role_colours())
+        for i, (a, b) in enumerate(spans):
+            syn.stylize_range(here if i == idx else "bold underline", pos(a), pos(b))
+        self.m("#code", Static).update(syn)
+
+    # ── Ctrl+F: the search in the open file (search.js)
+    def _find_text(self) -> str:
+        return self.m("#raw-editor", TextArea).text if self.raw is not None else self.code_text
+
+    def _find_paint(self, spans: list, idx: int, scroll: bool) -> None:
+        if self.raw is not None:
+            if scroll:                 # typing on: the cursor stays the user's
+                select_span(self.m("#raw-editor", TextArea), spans, idx)
+            return
+        self._draw_code(spans, idx)
+        if scroll and idx >= 0:
+            box, code, at = self.m("#codebox"), self.code_text, spans[idx][0]
+            row = code.count("\n", 0, at)
+            col = at - code.rfind("\n", 0, at) + 6        # behind the line numbers
+            width = box.size.width or 40
+            box.scroll_to(x=0 if col < width - 5 else col - width // 2,
+                          y=max(0, row - box.size.height // 2), animate=False)
+
+    def action_find(self) -> None:
+        if isinstance(self.screen, TextViewer):
+            self.screen.query_one(FindBar).show_bar()
+        elif self._on_main():
+            self._go("right")
+            self.m("FindBar", FindBar).show_bar()
+
+    # ── F5 → Config durchsuchen (searchwin.js openConfigSearch)
+    async def _config_search(self) -> None:
+        def show(f: dict, q: str, hit: dict | None):
+            def pick() -> None:
+                if f["view"] == "editor":
+                    self.screen.dismiss(None)
+                    self.run_worker(self._reveal_hit(f["path"], q, hit))
+                    return
+                d = self.client.request("GET", "/api/search/file?path="
+                                        + urllib.parse.quote(f["path"]))
+                if "content" not in d:
+                    self.notify(t_err(d.get("error")), severity="error")
+                    return
+                self.push_screen(TextViewer(f"{f['path']} ({T['csearch.readOnly']})", d["content"],
+                                            find=(q, hit) if hit else None, numbers=True))
+            return pick if f["view"] else None
+
+        def run(q: str, on: dict) -> dict:
+            d = self.client.search(q, on)
+            if d.get("error"):
+                return {"error": t_err(d["error"])}
+            groups = []
+            if d["names"]:
+                groups.append({"title": T["csearch.names"], "note": str(len(d["names"])),
+                               "rows": [{"label": "", "text": f["path"], "pick": show(f, q, None)}
+                                        for f in d["names"]]})
+            for f in d["files"]:
+                if f["lines"]:             # beyond the listed lines: none
+                    note = [tr("csearch.hits", f["count"])] + \
+                        ([T["csearch.readOnly"]] if f["view"] == "viewer" else [])
+                    groups.append({"title": f["path"], "note": " · ".join(note),
+                                   "rows": [{"label": tr("csearch.line", l["line"]), "text": l["text"],
+                                             "pick": show(f, q, l)} for l in f["lines"]]})
+            status = [tr("csearch.summary", d["total"], len(d["files"])) if groups
+                      else tr("csearch.none", q)]
+            if d["truncated"]:
+                status.append(T["csearch.truncated"])
+            if d["skipped"]:
+                status.append(tr("csearch.skipped", len(d["skipped"])))
+            return {"status": " · ".join(status), "groups": groups}
+
+        dirty = self.values != self.saved or self._raw_dirty()
+        self.push_screen(SearchWindow(
+            T["csearch.title"], T["csearch.placeholder"],
+            [("lock", T["csearch.optLock"]), ("other", T["csearch.optOther"])],
+            T["csearch.unsaved"] if dirty else "",
+            self.client.request("GET", "/api/search/last"), run,
+            self.search_seen.setdefault("config", {})))
+
+    async def _reveal_hit(self, path: str, q: str, hit: dict | None) -> None:
+        """sidebar.js revealHit: open the file, hand the term to its search."""
+        if path != self.current_file:
+            await self._switch_file(path)
+        if self.current_file != path:
+            return                          # saving failed or was declined
+        self._go("right")
+        # Once laid out: a column just shown has no height to scroll in yet.
+        self.call_after_refresh(self.m("FindBar", FindBar).open_at, q, hit)
 
     # ── File picker: the file box grows while choosing
     def open_picker(self) -> None:
@@ -9116,6 +9467,7 @@ class NicoTerminal(App):
         tid = event.text_area.id or ""
         if tid == "raw-editor":
             self._refresh_title()
+            self.m("FindBar", FindBar).rerun(keep=True)
             return
         if tid.startswith("us-extra_nix-"):
             self._user_field(int(tid[13:]), "extra_nix", event.text_area.text)
@@ -9235,6 +9587,7 @@ class NicoTerminal(App):
                    "brixinsert": lambda: self.run_worker(self._brick_insert()),
                    "brix": lambda: self.run_worker(self._brick_list()),
                    "configs": lambda: self._f4(self._config_manager),
+                   "search": lambda: self._f4(self._config_search),
                    "secfilter": lambda: self.run_worker(self._section_filter_menu()),
                    "save": lambda: self._f4(self._commit),
                    "dryrun": lambda: self._f4(self._dry_run),
@@ -9723,7 +10076,10 @@ class NicoTerminal(App):
                 return False
             self.notify(T["brix.editSaved"])
             return True
-        if await self._ask(BrickEdit(name, inner, save)):
+        # The line below the brick's start marker, numbered as in the file.
+        at = next((i for i, l in enumerate(self.code_text.split("\n"), 1) if re.match(
+            rf"\s*# <brick: .*#\d+ {re.escape(name)}\b", l)), 0)
+        if await self._ask(BrickEdit(name, inner, save, at + 1)):
             self._brick_refresh()
 
     async def _brick_rename(self, name: str) -> None:
@@ -10534,8 +10890,10 @@ class NicoTerminal(App):
             await self._switch_file(path)
         if self.raw is not None and line:
             ta = self.m("#raw-editor", TextArea)
-            ta.cursor_location = (max(0, line - 1), 0)
-            ta.scroll_cursor_visible()
+            # `line` counts over the whole file, the editor from below the header.
+            row = line - 1 - header_lines(self.raw["header"])
+            ta.cursor_location = (max(0, min(row, ta.document.line_count - 1)), 0)
+            self.call_after_refresh(ta.scroll_cursor_visible, center=True)
             ta.focus()
 
     def _restore_rebuild(self) -> None:

@@ -2,8 +2,8 @@
 
 VM-Test 2026-11-19, F und G (Zuschnitt Martin 2026-11-20): Eine Datei, die
 NiCo nur im Raw-Editor öffnet, bekommt links eine Warnung mit Grund – bei
-einem Syntaxfehler mit der Zeile, wie der Raw-Editor sie zählt (ohne NiCos
-Kopfzeilen). Nach dem Raw-Speichern prüft NiCo neu: wieder lesbar →
+einem Syntaxfehler mit der Zeile der Datei, wie der Raw-Editor sie zeigt
+(seit 2026-12-31 mit NiCos Kopfzeilen). Nach dem Raw-Speichern prüft NiCo neu: wieder lesbar →
 Warnung weg, Datei bleibt Raw (#r), Panel-Schalter erscheint auf „Panel aus“;
 wieder kaputt → Warnung zurück, Schalter weg.
 
@@ -75,7 +75,8 @@ def ui():
               detail: document.getElementById('unmappable-detail')?.textContent || '',
               toggle: !!tg && !tg.classList.contains('hidden'),
               mode: document.getElementById('panel-toggle-btn')?.dataset.mode,
-              editorLine: ta ? ta.value.split('\\n').indexOf('  };.') + 1 : -1};""")
+              editorLine: ta && ta.value.includes('\\n  };.') ? +document.querySelector('.raw-line-nums').firstChild
+                .textContent.split('\\n')[ta.value.split('\\n').indexOf('  };.')] : -1};""")
 
 def set_raw(old, new):
     d.execute_script("""
@@ -97,6 +98,7 @@ try:
     check("Warnung links sichtbar", st["warn"], st)
     check("Raw-Editor offen", st["editorLine"] > 0, st)
     check(f"Zeile wie im Editor ({st['editorLine']})", f"Zeile {st['editorLine']} " in st["text"], st["text"])
+    check("und wie in der Datei", broken.split("\n").index("  };.") + 1 == st["editorLine"], st)
     check("„nicht baubar“ genannt", "nicht baubar" in st["text"], st["text"])
     check("Nix-Meldung darunter", "syntax error" in st["detail"], st["detail"])
     check("kein Panel-Schalter", not st["toggle"], st)

@@ -2097,6 +2097,8 @@ textarea:focus {
   color: var(--teal);
   line-height: 1;
 }
+.rph-fetch-remain:not(:empty)::before,
+.rph-fetch-copy:not(:empty)::before { content: "· "; }
 .rph-fetch-remain {
   font-size: 9px;
   color: var(--subtext0);
@@ -4182,21 +4184,36 @@ button.rollback-btn.gen-state-running:hover { background: rgba(166,227,161,.12);
   line-height: 1.6;
 }
 .raw-header-block {
+  display: flex;
   flex-shrink: 0;
   background: var(--mantle, #181825);
   cursor: default;
   user-select: none;
 }
-.raw-header-pre {
+.raw-header-block .raw-header-pre {
   margin: 0;
   padding: 10px 16px;
+  flex: 1;
+  min-width: 0;
   font-family: var(--mono, monospace);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--overlay1, #7f849c);
   background: transparent;
   white-space: pre;
   overflow-x: auto;
+}
+/* The header's own lines of the file, numbered on into the editor below. */
+.raw-header-nums {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: 10px 10px 10px 8px;
+  font-family: var(--mono, monospace);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--overlay0, #6c7086);
+  text-align: right;
+  white-space: pre;
 }
 .raw-header-sep {
   height: 1px;
@@ -4762,3 +4779,31 @@ body.pro-mode .pro-hidden { display: none !important; }
 .cfgmgr-missing { font-size: 11px; color: var(--red); }
 .cfgmgr-row .settings-buttons { display: flex; gap: 6px; flex-shrink: 0; }
 #setup-cancel-btn { margin-left: 8px; }
+
+/* ── Search window of the Tools menu (searchwin.js) ──────────────────────── */
+.modal.searchwin { width: min(860px, 92vw); max-width: none; padding: 24px 28px; display: flex; flex-direction: column;
+                   overflow: hidden; }
+.searchwin-row { display: flex; gap: 8px; align-items: flex-start; }
+.searchwin-row input { flex: 1; min-width: 0; }
+.searchwin-row button { flex-shrink: 0; padding: 9px 18px; }
+.searchwin .toggle-row { text-transform: none; letter-spacing: 0; font-weight: 400; }
+#searchwin-note { margin: 4px 0; color: var(--yellow); }
+#searchwin-status { margin-top: 8px; }
+/* The field stays in sight, only the list scrolls - also in a small window. */
+.searchwin-results { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.searchwin-group { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 4px;
+                   font-size: 12px; font-weight: 600; color: var(--subtext1); overflow-wrap: anywhere; }
+.searchwin-group .hint { flex-shrink: 0; font-weight: 400; }
+.searchwin-hit { display: flex; gap: 12px; width: 100%; text-align: left; padding: 5px 10px;
+                 background: transparent; color: var(--text); border: 0; border-radius: 4px;
+                 font-size: 12px; font-weight: 400; }
+.searchwin-hit:hover:not(:disabled), .searchwin-hit:focus-visible { background: var(--surface1); }
+.searchwin-hit.visited { box-shadow: inset 3px 0 0 var(--blue); }
+.searchwin-label { flex-shrink: 0; min-width: 72px; color: var(--overlay0); }
+.searchwin-label:empty { display: none; }
+.searchwin-hit code { font-family: var(--mono); overflow-wrap: anywhere; }
+.searchwin-mark { background: #f9e2af55; color: inherit; border-radius: 2px; }
+.searchwin-file { white-space: pre-wrap; }
+.searchwin-no { display: inline-block; min-width: 4ch; margin-right: 12px; text-align: right;
+                color: var(--overlay0); user-select: none; }
+.searchwin-at { background: #f9e2af33; }

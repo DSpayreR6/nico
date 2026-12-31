@@ -299,5 +299,9 @@ function initConfigManager() {
     document.getElementById('misc-dropdown')?.classList.add('hidden');
     openConfigManager();
   });
+  document.getElementById('cfgsearch-btn')?.addEventListener('click', () => {
+    document.getElementById('misc-dropdown')?.classList.add('hidden');
+    openConfigSearch();
+  });
   document.getElementById('setup-cancel-btn')?.addEventListener('click', () => location.reload());
 }

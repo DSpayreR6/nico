@@ -883,8 +883,17 @@ const Sidebar = (() => {
     }
     if (headerEnd === -1) return { header: '', body: content };
     const header = lines.slice(0, headerEnd + 1).join('\n');
-    const body   = lines.slice(headerEnd + 1).join('\n');
-    return { header, body: body.startsWith('\n') ? body.slice(1) : body };
+    // An empty line after the header belongs to the file and stays in the
+    // text: left out, it was gone after the next save, and every line number
+    // was one too low (Martin, 2026-12-31: the file is the truth).
+    return { header, body: lines.slice(headerEnd + 1).join('\n') };
+  }
+
+  /** NiCo's header lines above the text editor. The editor's own lines are
+   *  counted from the first line behind them; shown is always the number in
+   *  the file: header + own line. */
+  function _headerLines() {
+    return _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
   }
 
   function _getPanelModeFromContent(content) {
@@ -1040,15 +1049,13 @@ const Sidebar = (() => {
   }
 
   /** The warning left of a raw-only file: why, and for a syntax error where.
-   *  Nix counts the lines of the whole file, the raw editor starts below
-   *  NiCo's header lines - the line is shifted to match what the user sees. */
+   *  Nix counts the lines of the whole file, and so does the text editor. */
   function _setUnmappableText(reason) {
     const txt = document.getElementById('unmappable-text');
     const det = document.getElementById('unmappable-detail');
     if (!txt || !det) return;
     if (reason?.kind === 'parse') {
-      const hdr  = _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
-      const line = reason.line ? (reason.line > hdr ? reason.line - hdr : reason.line) : null;
+      const line = reason.line || null;
       txt.textContent = line ? t('sidebar.unmappableParseLine', line) : t('sidebar.unmappableParse');
       det.textContent = reason.message || '';
       det.classList.toggle('hidden', !reason.message);
@@ -1090,8 +1097,7 @@ const Sidebar = (() => {
     if (!show) return;
     let text, detail = '';
     if (reason?.kind === 'parse') {
-      const hdr  = _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
-      const line = reason.line ? (reason.line > hdr ? reason.line - hdr : reason.line) : null;
+      const line = reason.line || null;
       text   = line ? t('sidebar.proParseLine', line) : t('sidebar.proParse');
       detail = reason.message || '';
     } else if (reason?.kind === 'bricks') {
@@ -1913,11 +1919,13 @@ const Sidebar = (() => {
     _rawEditHeader = header;
     _rawEditOrig   = body;
 
-    const lineCount = body.split('\n').length;
-    const lineNums  = Array.from({length: lineCount}, (_, i) => i + 1).join('\n');
+    const first = _headerLines() + 1;       // the file's number of the editor's line 1
+    const numbers = (from, count) => Array.from({ length: count }, (_, i) => from + i).join('\n');
+    const lineNums = numbers(first, body.split('\n').length);
 
     const headerHtml = header
       ? `<div class="raw-header-block">
+           <div class="raw-header-nums" aria-hidden="true">${numbers(1, first - 1)}</div>
            <pre class="raw-header-pre language-nix">${escHtml(header)}</pre>
          </div>
          <div class="raw-header-sep"></div>`
@@ -1929,17 +1937,22 @@ const Sidebar = (() => {
         <div class="raw-line-nums" aria-hidden="true">${lineNums}</div>
         <div class="text-editor">
           <pre class="text-editor-view" aria-hidden="true"><code class="language-nix"></code></pre>
-          <textarea id="raw-file-editor" class="raw-file-editor" spellcheck="false" wrap="off">${escHtml(body)}</textarea>
+          <textarea id="raw-file-editor" class="raw-file-editor" spellcheck="false" wrap="off"></textarea>
         </div>
       </div>
     `;
     elPreviewPanel.appendChild(rawDiv);
     const _ta  = rawDiv.querySelector('#raw-file-editor');
+    // Not in the HTML above: there the parser drops an empty first line.
+    _ta.value = body;
     const _lns = rawDiv.querySelector('.raw-line-nums');
+    const _hnums = rawDiv.querySelector('.raw-header-nums');
+    const alignNums = () => { if (_hnums) _hnums.style.width = `${_lns.offsetWidth}px`; };
+    alignNums();
     _ta.addEventListener('scroll', () => { _lns.scrollTop = _ta.scrollTop; });
     _ta.addEventListener('input',  () => {
-      const c = _ta.value.split('\n').length;
-      _lns.textContent = Array.from({length: c}, (_, i) => i + 1).join('\n');
+      _lns.textContent = numbers(first, _ta.value.split('\n').length);
+      alignNums();
     });
     // The header lines are colored like the rest.
     const _hdr = rawDiv.querySelector('.raw-header-pre');
@@ -1969,10 +1982,10 @@ const Sidebar = (() => {
 
   /** Where Nix stopped reading (open or save of a file Nix cannot read):
    *  `reason` is unmappable_reason, its line counted over the whole file.
-   *  The text editor starts below NiCo's header lines, so the line is
-   *  shifted like in _setUnmappableText. null clears the mark. */
+   *  The text editor holds the text below NiCo's header lines, so the line
+   *  is shifted. null clears the mark. */
   function _markParseError(reason) {
-    const hdr = _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
+    const hdr = _headerLines();
     // Typed on while the check ran: the spot belongs to an older text.
     const ta = document.getElementById('raw-file-editor');
     const current = !ta || ta.value === _rawEditOrig;
@@ -1980,6 +1993,14 @@ const Sidebar = (() => {
       ? { line: reason.line - hdr, col: reason.col || null }
       : null;
     _paintTextEditor?.();
+  }
+
+  /** A hit of "Config durchsuchen": open the file (saving what is open, as
+   *  every switch does) and hand the term to the file search. */
+  async function revealHit(path, query, hit) {
+    await selectFile(path, path.split('/').pop());
+    if (activeFile?.path !== path) return;      // saving failed or was declined
+    Search.openAt(query, hit);
   }
 
   /** Open `path` at the line Nix named after a failed rebuild or dry run
@@ -1993,7 +2014,7 @@ const Sidebar = (() => {
     if (activeFile?.path !== path || _rawEditPath !== path || !line) return;
     const ta = document.getElementById('raw-file-editor');
     if (!ta) return;
-    const hdr = _rawEditHeader ? _rawEditHeader.split('\n').length : 0;
+    const hdr = _headerLines();
     const l = line - hdr;
     const lines = ta.value.split('\n');
     if (l < 1 || l > lines.length) return;
@@ -2300,6 +2321,7 @@ const Sidebar = (() => {
     init,
     selectFile,
     revealLine,
+    revealHit,
     flakeSave: _flakeSave,
     setActiveFile,
     closeTreeContextMenu: _closeTreeContextMenu,

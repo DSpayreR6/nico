@@ -126,6 +126,11 @@ class Client:
         """/api/file: content, file_type, panel flags of one file."""
         return self._call("GET", f"/api/file?path={urllib.parse.quote(path)}")
 
+    def search(self, q: str, on: dict) -> dict:
+        """/api/search: names and lines over the whole config."""
+        return self.request("GET", "/api/search?" + urllib.parse.urlencode(
+            {"q": q, **{k: int(bool(v)) for k, v in on.items()}}))
+
     def write_file(self, path: str, content: str, base, overwrite: bool = False,
                    force: bool = False) -> dict:
         """POST /api/file (the web's text editor): the answer as it comes,

@@ -106,7 +106,8 @@ try:
     print("1. Kopfzeile")
     items = d.execute_script("return [...document.querySelectorAll('#misc-dropdown button')].map(b => b.textContent.trim())")
     check("Symbol Tools vorhanden", d.execute_script("return !!document.querySelector('#misc-btn .ni-icon-boxes')"))
-    check("genau ein Eintrag „Config-Verwaltung“", items == [DE["header.cfgMgr"]], items)
+    check("Einträge: Config-Verwaltung, Config durchsuchen",
+          items == [DE["header.cfgMgr"], DE["csearch.title"]], items)
 
     print("\n2. Fenster")
     d.execute_script("document.getElementById('misc-btn').click()")

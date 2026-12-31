@@ -1055,7 +1055,6 @@ function attachRebuildMonitor(fromIndex = 0) {
   let maxBuildTotal     = 0;
   let maxDlExpected     = 0;
   let maxCopiedTotal    = 0;
-  let maxCopiedExpected = 0;
   let prefetchTotalBytes = 0;
   // The planned size is announced before the first transfer: shown at once,
   // with the last counts, and a note while it is still being determined.
@@ -1136,32 +1135,26 @@ function attachRebuildMonitor(fromIndex = 0) {
     buildPkgEl.textContent = pkg || '';
   }
 
-  function _setDlProgress(done, expected, copiedDone = 0, copiedTotal = 0, copiedExpected = 0, copiedLabel = '') {
-    lastDl = [done, expected, copiedDone, copiedTotal, copiedExpected, copiedLabel];
+  function _setDlProgress(done, expected, copiedDone = 0, copiedTotal = 0) {
+    lastDl = [done, expected, copiedDone, copiedTotal];
     maxDlExpected = Math.max(maxDlExpected, expected || 0);
     maxCopiedTotal = Math.max(maxCopiedTotal, copiedTotal || 0);
-    maxCopiedExpected = Math.max(maxCopiedExpected, copiedExpected || 0);
 
     const stableExpected = prefetchTotalBytes > 0
       ? Math.max(maxDlExpected, prefetchTotalBytes)
       : maxDlExpected;
     const stableCopiedTotal = maxCopiedTotal;
-    const stableCopiedExpected = maxCopiedExpected;
     const remain = Math.max(0, stableExpected - (done || 0));
-    const copiedRemain = Math.max(0, stableCopiedTotal - (copiedDone || 0));
 
     fetchDoneEl.textContent   = stableExpected > 0
       ? t('rebuild.progLoaded', _fmtBytes(done || 0)) : '';
     fetchRemainEl.textContent = stableExpected > 0
       ? t('rebuild.progRemain', _fmtBytes(remain))
       : (sizePending ? t('rebuild.dlSizePending') : '');
-    if (stableCopiedTotal > 0) {
-      let copiedText = t('rebuild.progCopyRemain', copiedRemain, stableCopiedTotal);
-      if (stableCopiedExpected > 0) copiedText += ` (${_fmtBytes(Math.max(0, stableCopiedExpected - (done || 0)))})`;
-      fetchCopyEl.textContent = copiedText;
-    } else {
-      fetchCopyEl.textContent = '';
-    }
+    // Packages, named as such: "noch 365 von 426" beside "noch 539 MB" read
+    // like the same thing twice (Martin, 2026-12-31).
+    fetchCopyEl.textContent = stableCopiedTotal > 0
+      ? t('rebuild.progPackages', copiedDone || 0, stableCopiedTotal) : '';
   }
 
   /**
@@ -1350,8 +1343,6 @@ function attachRebuildMonitor(fromIndex = 0) {
         msg.dl_expected || 0,
         msg.copied_done || 0,
         msg.copied_total || 0,
-        msg.copied_expected || 0,
-        msg.copied_label || '',
       );
 
     } else if (msg.type === 'done') {

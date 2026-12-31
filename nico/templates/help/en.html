@@ -28,6 +28,7 @@
             <a href="#k3-6">3.6 Option info and suggestions</a>
             <a href="#k3-7">3.7 NiCo Tray and updates from the remote repository</a>
             <a href="#k3-8">3.8 Config management: own and other configs</a>
+            <a href="#k3-9">3.9 Searching: in the file and in the whole config</a>
           </div>
         </li>
         <li>
@@ -244,6 +245,17 @@
             <li><strong>NiCo Tray</strong> always works with the own config, whichever one is open</li>
           </ul>
           <p><strong>Make own config</strong> is offered for the open other config. NiCo first checks whether it fits this machine's hardware; if it does not, everything stays as it was. The previous own config then becomes another config. <strong>Remove</strong> only takes another config off the list; its files stay.</p>
+        </div>
+
+        <div class="subchapter" id="k3-9">
+          <h3><span class="sub-num">3.9</span><span>Searching: in the file and in the whole config</span></h3>
+          <p><kbd>Ctrl</kbd>+<kbd>F</kbd> searches the file that is open, in the preview as well as in text mode. <strong>Tools → Search the config</strong> searches all <code>.nix</code> files of your config. At the top are the files whose name or directory contains the term, below them every match with its file and line. Upper and lower case make no difference.</p>
+          <ul class="help-list">
+            <li><strong>A click on a match</strong> opens the file. The search in the file is then already open, with the term filled in and the place marked; <kbd>Enter</kbd> goes to the next one. NiCo saves what was open first, as with every change of file</li>
+            <li><strong>Also flake.lock</strong> and <strong>Also other files</strong> add the rest of the config directory, for example scripts. NiCo shows such files read only. Hidden files and directories such as <code>.git</code> are always left out</li>
+            <li><strong>Line numbers</strong> count from the first line of the file everywhere, as in any other editor. NiCo's header lines count too; in text mode they stand above the editor with their numbers</li>
+          </ul>
+          <p>The saved state is searched. The last search stays in the window until you quit NiCo.</p>
         </div>
       </section>
 

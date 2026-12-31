@@ -240,6 +240,7 @@
                     title="Tools"><span class="ni-icon ni-icon-boxes" aria-hidden="true"></span></button>
             <div id="misc-dropdown" class="help-dropdown hidden">
               <button id="cfgmgr-btn" data-i18n="header.cfgMgr">Config-Verwaltung</button>
+              <button id="cfgsearch-btn" data-i18n="csearch.title">Config durchsuchen</button>
             </div>
           </div>
           <button id="admin-btn" class="btn-header-icon"
@@ -1915,6 +1916,25 @@
   </div>
 
   <!-- ── Generischer Content-Viewer ────────────────────────────────────── -->
+  <!-- The search window of the Tools menu (searchwin.js). Before the viewer:
+       a read-only file opens above it. -->
+  <div id="searchwin-overlay" class="overlay hidden">
+    <div class="modal modal-wide searchwin">
+      <div class="modal-header">
+        <h2 id="searchwin-title"></h2>
+        <button id="searchwin-close" class="btn-icon" data-i18n-title="dialog.close" title="Schließen"><span class="ni-icon ni-icon-x" aria-hidden="true"></span></button>
+      </div>
+      <div class="searchwin-row">
+        <input type="text" id="searchwin-input" spellcheck="false" autocomplete="off">
+        <button id="searchwin-go" class="btn-green" data-i18n="csearch.go">Suchen</button>
+      </div>
+      <div id="searchwin-options"></div>
+      <div id="searchwin-note" class="hint hidden"></div>
+      <div id="searchwin-status" class="pkg-search-status"></div>
+      <div id="searchwin-results" class="searchwin-results"></div>
+    </div>
+  </div>
+
   <div id="viewer-overlay" class="overlay hidden">
     <div class="modal modal-wide">
       <div class="modal-logo" id="viewer-title"></div>
@@ -2706,6 +2726,7 @@
   <script src="/static/js/rebuild.js?v={{ static_v }}"></script>
   <script src="/static/js/form.js?v={{ static_v }}"></script>
   <script src="/static/js/search.js?v={{ static_v }}"></script>
+  <script src="/static/js/searchwin.js?v={{ static_v }}"></script>
   <script src="/static/js/ui.js?v={{ static_v }}"></script>
   <script src="/static/js/sidebar.js?v={{ static_v }}"></script>
 </body>

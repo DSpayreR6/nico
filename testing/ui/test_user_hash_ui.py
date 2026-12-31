@@ -24,7 +24,7 @@ Geprüft (die Karte allein, über renderAllUsers / getAllUsers):
 
 Start wie die anderen Browser-Tests (testing/ui/README.md), Profil standard.
 """
-import os, pathlib, sys, threading
+import os, pathlib, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 from nico.server import create_app
@@ -165,6 +165,9 @@ try:
     js("c.querySelector('.extra-user-body').classList.add('open');"
        "c.querySelector('.eu-has-password').click();")
     pw = d.find_element("css selector", "#users-list .eu-password")
+    for _ in range(50):              # the card opens with a transition
+        if pw.is_displayed() and pw.size["height"] > 0: break
+        time.sleep(0.1)
     pw.send_keys("geheim")
     check("ohne Namen: Hinweis", noname() is True)
     d.find_element("css selector", "#users-list .eu-username").send_keys("anna")

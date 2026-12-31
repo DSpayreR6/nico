@@ -28,6 +28,7 @@
             <a href="#k3-6">3.6 Informations et suggestions sur les options</a>
             <a href="#k3-7">3.7 NiCo Tray et mises à jour depuis le dépôt distant</a>
             <a href="#k3-8">3.8 Gestion des configurations : propre et autres</a>
+            <a href="#k3-9">3.9 Rechercher : dans le fichier et dans toute la configuration</a>
           </div>
         </li>
         <li>
@@ -241,6 +242,17 @@
             <li><strong>NiCo Tray</strong> travaille toujours avec la configuration propre, quelle que soit celle qui est ouverte</li>
           </ul>
           <p><strong>Définir comme propre</strong> est proposé pour l'autre configuration ouverte. NiCo vérifie d'abord qu'elle correspond au matériel de cette machine ; sinon, tout reste comme avant. L'ancienne configuration propre devient alors une autre configuration. <strong>Retirer</strong> enlève seulement une autre configuration de la liste ; ses fichiers restent.</p>
+        </div>
+
+        <div class="subchapter" id="k3-9">
+          <h3><span class="sub-num">3.9</span><span>Rechercher : dans le fichier et dans toute la configuration</span></h3>
+          <p><kbd>Ctrl</kbd>+<kbd>F</kbd> cherche dans le fichier ouvert, dans l'aperçu comme en mode texte. <strong>Outils → Rechercher dans la configuration</strong> cherche dans tous les fichiers <code>.nix</code> de ta configuration. En haut figurent les fichiers dont le nom ou le répertoire contient le terme, en dessous chaque résultat avec son fichier et sa ligne. Les majuscules et minuscules ne comptent pas.</p>
+          <ul class="help-list">
+            <li><strong>Un clic sur un résultat</strong> ouvre le fichier. La recherche dans le fichier est alors déjà ouverte, le terme saisi et l'endroit marqué ; <kbd>Enter</kbd> passe au suivant. NiCo enregistre d'abord ce qui était ouvert, comme à chaque changement de fichier</li>
+            <li><strong>Aussi flake.lock</strong> et <strong>Aussi les autres fichiers</strong> ajoutent le reste du répertoire de configuration, par exemple des scripts. NiCo n'affiche ces fichiers qu'en lecture. Les fichiers et répertoires cachés comme <code>.git</code> restent toujours exclus</li>
+            <li><strong>Les numéros de ligne</strong> comptent partout à partir de la première ligne du fichier, comme dans tout autre éditeur. Les lignes d'en-tête de NiCo comptent aussi ; en mode texte, elles se trouvent au-dessus de l'éditeur avec leurs numéros</li>
+          </ul>
+          <p>La recherche porte sur l'état enregistré. La dernière recherche reste dans la fenêtre jusqu'à ce que tu quittes NiCo.</p>
         </div>
       </section>
 

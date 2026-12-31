@@ -94,7 +94,7 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
     early_alive = trayp.poll() is None
     conn.send_and_get_reply(message_bus.RequestName("org.kde.StatusNotifierWatcher"))
 
-    state = {"bus": None, "notes": [], "sig": {}}
+    state = {"bus": None, "notes": [], "heads": [], "sig": {}}
     def pump(seconds, until=None):
         end = time.time() + seconds
         while time.time() < end:
@@ -108,7 +108,7 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
             if h.message_type == MessageType.method_call and m == "RegisterStatusNotifierItem":
                 state["bus"] = msg.body[0]; conn.send(new_method_return(msg))
             elif h.message_type == MessageType.method_call and m == "Notify":
-                state["notes"].append(msg.body[4]); conn.send(new_method_return(msg, "u", (1,)))
+                state["notes"].append(": ".join(x for x in msg.body[3:5] if x)); state["heads"].append((msg.body[0], msg.body[3])); conn.send(new_method_return(msg, "u", (1,)))
             elif h.message_type == MessageType.signal:
                 state["sig"][m] = state["sig"].get(m, 0) + 1
             elif h.message_type == MessageType.method_return and h.fields.get(HeaderFields.reply_serial) in state.get("wait", {}):
@@ -122,6 +122,19 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
         pump(5, lambda: state["wait"][serial] is not None)
         return state["wait"].pop(serial).body
 
+    print("3b. Überschrift der Meldungen (Martin, 2026-12-31: „NiCo Tray“ stand doppelt)")
+    import json as _json
+    from nico.headline import LIMIT, split
+    for lf in sorted((ROOT / "nico" / "static" / "lang").glob("*.json")):
+        tx = _json.loads(lf.read_text(encoding="utf-8"))
+        keys = ["tray.starting", "tray.noTray", "tray.updNone", "tray.updAvailable", "tray.updAuto", "tray.updRunning",
+                "tray.updInterrupted", "tray.updNo", "tray.switchDone", "tray.switchFailed", "tray.quitRefused",
+                "tray.selfUpdRunning", "tray.selfUpdDone", "tray.selfUpdFailed", "tray.selfUpdTerminal",
+                "poweroff.failedBuild", "poweroff.started", "poweroff.unknownDesktop"]
+        bad = [k for k in keys if not split(tx[k])[0] or len(split(tx[k])[0]) > LIMIT
+               or split(tx[k])[0] in ("NiCo", tx["tray.title"])]
+        check(f"{lf.stem}: jede Meldung hat eine eigene Überschrift", not bad, bad)
+    check("kurze Meldung: nur Überschrift", split("NiCo wird gestartet …") == ("NiCo wird gestartet …", ""))
     print("4. Über D-Bus")
     check("ohne Tray-Wächter: wartet, statt sich zu beenden", early_alive, trayp.returncode)
     check("NiCo Tray meldet sich beim Tray an, sobald es ihn gibt",
@@ -166,6 +179,9 @@ if os.environ.get("TRAY_TEST_BUS") == "1":
     pump(3, lambda: state["notes"])
     check("Beenden abgelehnt → Grund als Benachrichtigung",
           any("NiCo bleibt offen" in n and "Rebuild" in n for n in state["notes"]), state["notes"])
+
+    check("Überschrift wiederholt den Programmnamen nicht", state["heads"]
+          and all(app == "NiCo Tray" and head not in (app, "") for app, head in state["heads"]), state["heads"])
 
     print("   N2: Bau anzeigen")
     def watch_n(color, seconds=4):

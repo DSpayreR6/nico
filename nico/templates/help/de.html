@@ -28,6 +28,7 @@
             <a href="#k3-6">3.6 Infos und Vorschläge zu Optionen</a>
             <a href="#k3-7">3.7 NiCo Tray und Updates vom Remote-Repository</a>
             <a href="#k3-8">3.8 Config-Verwaltung: eigene und fremde Configs</a>
+            <a href="#k3-9">3.9 Suchen: in der Datei und in der ganzen Config</a>
           </div>
         </li>
         <li>
@@ -244,6 +245,17 @@
             <li><strong>NiCo Tray</strong> arbeitet immer mit der eigenen Config, egal welche gerade offen ist</li>
           </ul>
           <p><strong>Als eigene festlegen</strong> steht bei der offenen fremden Config. NiCo prüft vorher, ob sie zur Hardware dieses Rechners passt; passt sie nicht, bleibt alles, wie es war. Die bisherige eigene Config wird dann zur fremden. <strong>Entfernen</strong> nimmt eine fremde Config nur aus der Liste, ihre Dateien bleiben.</p>
+        </div>
+
+        <div class="subchapter" id="k3-9">
+          <h3><span class="sub-num">3.9</span><span>Suchen: in der Datei und in der ganzen Config</span></h3>
+          <p><kbd>Strg</kbd>+<kbd>F</kbd> sucht in der Datei, die gerade offen ist, in der Vorschau wie im Textmodus. <strong>Tools → Config durchsuchen</strong> sucht in allen <code>.nix</code>-Dateien deiner Config. Oben stehen die Dateien, deren Name oder Verzeichnis den Begriff enthält, darunter jede Fundstelle mit Datei und Zeile. Groß- und Kleinschreibung ist egal.</p>
+          <ul class="help-list">
+            <li><strong>Klick auf eine Fundstelle</strong> öffnet die Datei. Die Suche in der Datei ist dann schon offen, der Begriff eingetragen und die Stelle markiert; mit <kbd>Enter</kbd> geht es zur nächsten. Was offen war, speichert NiCo vorher, wie bei jedem Dateiwechsel</li>
+            <li><strong>Auch flake.lock</strong> und <strong>Auch sonstige Dateien</strong> nehmen den Rest des Config-Verzeichnisses dazu, etwa Skripte. Solche Dateien zeigt NiCo nur zum Lesen. Versteckte Dateien und Verzeichnisse wie <code>.git</code> bleiben immer außen vor</li>
+            <li><strong>Zeilennummern</strong> zählen überall ab der ersten Zeile der Datei, wie in jedem anderen Editor. Auch die Kopfzeilen von NiCo zählen mit; im Textmodus stehen sie mit ihren Nummern über dem Editor</li>
+          </ul>
+          <p>Durchsucht wird der gespeicherte Stand. Die letzte Suche bleibt im Fenster stehen, bis du NiCo beendest.</p>
         </div>
       </section>
 

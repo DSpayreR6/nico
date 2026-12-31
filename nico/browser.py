@@ -124,6 +124,7 @@ def _message(key: str) -> None:
     text = lang.load(lang.choose())[key]
     print(text)
     try:
+        from .headline import split
         from jeepney import DBusAddress, new_method_call
         from jeepney.io.blocking import open_dbus_connection
         conn = open_dbus_connection(bus="SESSION")
@@ -133,7 +134,7 @@ def _message(key: str) -> None:
                                interface="org.freedesktop.Notifications")
             conn.send_and_get_reply(new_method_call(
                 addr, "Notify", "susssasa{sv}i",
-                ("NiCo", 0, "nico", "NiCo", text, [], {}, 0)), timeout=5)
+                ("NiCo", 0, "nico", *split(text), [], {}, 0)), timeout=5)
         finally:
             conn.close()
     except Exception:       # no session bus, no message service: printed only

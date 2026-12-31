@@ -960,6 +960,7 @@ function bindUI() {
   // One search for every file (search.js); Ctrl+F opens it instead of the
   // browser's own search
   Search.init();
+  SearchWin.init();
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
       e.preventDefault();

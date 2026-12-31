@@ -126,7 +126,12 @@ class Tray:
                on_action: Callable[[str], None] | None = None) -> None:
         """A desktop notification. With actions [(key, label), …] it carries
         buttons and stays until answered; on_action(key) is called for the
-        one clicked (update available: Install / Later)."""
+        one clicked (update available: Install / Later). The tray's own name
+        as title is replaced by the message (headline.py): the desktop
+        already shows it above."""
+        if title == self.title:
+            from ..headline import split
+            title, body = split(body)
         addr = DBusAddress("/org/freedesktop/Notifications", bus_name=NOTIFY, interface=NOTIFY)
         flat = [x for pair in (actions or []) for x in pair]
         timeout = 0 if actions else 6000
